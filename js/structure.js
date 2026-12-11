@@ -463,9 +463,9 @@ export class Block {
       if (this.mode === 'drop' && this.floorAcc >= Math.max(4, nx * nz * 0.5)) {
         this.floorAcc = 0;
         // bang... bang.. bang. bang-bang-whoosh: the pause per floor shrinks to nothing
-        this.hold = 0.24 * Math.exp(-this.beats / 7) * (0.85 + Math.random() * 0.3); if (this.hold < 0.02) this.hold = 0;
+        this.hold = 0.14 * Math.exp(-this.beats / 7) * (0.85 + Math.random() * 0.3); if (this.hold < 0.02) this.hold = 0;
         this.beats++;
-        if (this.hold > 0.05 && city.onFloorBeat) city.onFloorBeat(this);
+        if (this.hold > 0.03 && city.onFloorBeat) city.onFloorBeat(this);
       }
       city.rumble += crushed;
       city.checkEmpty(this.b);
