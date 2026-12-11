@@ -9,7 +9,7 @@ const BOX = new THREE.BoxGeometry(1, 1, 1);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const _iq = new THREE.Quaternion(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _t3 = new THREE.Vector3(), _t4 = new THREE.Vector3(), _t5 = new THREE.Vector3(), _t6 = new THREE.Vector3();
 let _evB = new Uint8Array(0), _evQ = new Int32Array(0), _evS = new Uint8Array(0);
-const _a1 = new THREE.Vector3(), _a2 = new THREE.Vector3(), _a3 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _contacts = [], _cOther = [];
+const _a1 = new THREE.Vector3(), _a2 = new THREE.Vector3(), _a3 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _contacts = [], _cOther = [], _cStat = [];
 const UP = new THREE.Vector3(0, 1, 0);
 export const T = { OFFICE: 1, APT: 2, CORE: 3, HERIT: 4, PARK: 5, CORR: 6 };
 const FLOOR = { 1: [0.42, 0.45, 0.5], 2: [0.64, 0.48, 0.32], 3: [0.62, 0.61, 0.58], 4: [0.5, 0.35, 0.22], 5: [0.6, 0.6, 0.58], 6: [0.56, 0.53, 0.48] };
@@ -583,7 +583,7 @@ export class Block {
     _m.compose(this.pos, this.quat, _w.set(1, 1, 1));
     const e = _m.elements, { nx, ny, nz, ox, oy, oz, cw, ch, cd, cells, com } = this;
     const hx = -(Math.sign(e[1]) || 1) * cw / 2, hy = -(Math.sign(e[5]) || 1) * ch / 2, hz = -(Math.sign(e[9]) || 1) * cd / 2;
-    const C = _contacts, CO = _cOther; C.length = 0; CO.length = 0;
+    const C = _contacts, CO = _cOther, CS = _cStat; C.length = 0; CO.length = 0; CS.length = 0;
     let crushed = 0, maxPen = 0, ground = 0;
     // other falling bodies near enough to touch
     const rad = 0.5 * Math.hypot(nx * cw, ny * ch, nz * cd), near = [];
@@ -634,7 +634,8 @@ export class Block {
           // a neighbour that isn't already falling holds about 15% more often; our piece breaks on it instead
           if (!other || Math.random() < 0.89) city.crushStatic(sb, si, this.vel);
           if (Math.random() < (other ? 0.68 : 0.6)) crushed += this.crushOwn(i, wx, wy, wz, city, true);
-          C.push(wx, wy, wz, other ? 0.35 : 0.25, 0); CO.push(null);
+          // a neighbour's side: sticky friction (code -1), never a push upward; our own stub: crush through it
+          C.push(wx, wy, wz, other ? -1 : 0.25, 0); CO.push(null); CS[C.length / 5 - 1] = other ? sb : null;
           continue;
         }
       } else if (-vn > VC || (-vn > 1.2 && Math.random() < -vn / 6)) { crushed += this.crushOwn(i, wx, wy, wz, city, true); C.push(wx, wy, wz, 0.4, 0); CO.push(null); continue; }
@@ -645,10 +646,34 @@ export class Block {
     if (nC) {
       // sequential impulses; crushing contacts only take part of the approach speed out
       const n = _up;
+      let nSide = 0;
+      for (let c = 0; c < C.length; c += 5) if (C[c + 3] < 0) nSide++;
+      const stick = nSide ? Math.min(0.25, 1.5 / nSide) : 0;
       for (let it = 0; it < 2; it++) for (let c = 0; c < C.length; c += 5) {
         const o = CO[c / 5];
         _t3.set(C[c] - this.pos.x, C[c + 1] - this.pos.y, C[c + 2] - this.pos.z);
         _t4.crossVectors(this.angVel, _t3).add(this.vel);
+        if (C[c + 3] < 0) {
+          // sticky side contact: soak up part of the sideways motion and any upward motion; leave the fall alone
+          if (it) continue;
+          _t5.set(-_t4.x * stick, -Math.max(0, _t4.y), -_t4.z * stick);
+          const dv = _t5.length();
+          if (dv < 1e-4) continue;
+          _t6.copy(_t5).divideScalar(dv);
+          const J = _t5.copy(_t6).multiplyScalar(dv / this.kAlong(_t3, _t6));
+          // what the piece loses goes into the building it hit: a sideways shove (the would-be bounce included)
+          const sbh = CS[c / 5];
+          if (sbh) {
+            const hv = Math.hypot(_t4.x, _t4.z) || 1, up = Math.max(0, -J.y);
+            sbh.shoveX = (sbh.shoveX || 0) - J.x + (_t4.x / hv) * up * 0.5;
+            sbh.shoveZ = (sbh.shoveZ || 0) - J.z + (_t4.z / hv) * up * 0.5;
+            const lvl = Math.floor(C[c + 1] / sbh.ch);
+            sbh.shoveY = Math.max(sbh.shoveY || 0, lvl);
+            if (!sbh._shoveMark) { sbh._shoveMark = true; city.markDirty(sbh, 0.15); }
+          }
+          this.impulse(_t3, J);
+          continue;
+        }
         if (o) { _a1.set(C[c] - o.pos.x, C[c + 1] - o.pos.y, C[c + 2] - o.pos.z); _t4.sub(_t5.crossVectors(o.angVel, _a1).add(o.vel)); }
         const vn = _t4.y;
         if (vn >= 0) continue;
@@ -1226,11 +1251,22 @@ export class City {
       if (s > 0) { bx0[y] = Math.min(bx0[y], x * b.cw); bx1[y] = Math.max(bx1[y], (x + 1) * b.cw); bz0[y] = Math.min(bz0[y], z * b.cd); bz1[y] = Math.max(bz1[y], (z + 1) * b.cd); }
     }
     let M = 0, MX = 0, MZ = 0, fail = -1, type = null, fcx = 0, fcz = 0, weak = false, lean = null;
+    // a shove from falling debris: momentum turned into a sideways lean of everything below the hit
+    let shX = 0, shZ = 0, shL = 0, shY = -1;
+    if (b.shoveX || b.shoveZ) {
+      shX = b.c * b.shoveX - b.s * b.shoveZ; shZ = b.s * b.shoveX + b.c * b.shoveZ; shL = Math.hypot(shX, shZ); shY = b.shoveY;
+      b.shoveX *= 0.6; b.shoveZ *= 0.6; if (Math.abs(b.shoveX) + Math.abs(b.shoveZ) < 1) b.shoveX = b.shoveZ = b.shoveY = 0; // pressure builds while debris keeps leaning on it
+    }
+    b._shoveMark = false;
     for (let s = ny - 2; s >= 0; s--) {
       M += Ld[s + 1]; MX += LX[s + 1]; MZ += LZ[s + 1];
       if (M <= 0 || !b.S0[s]) continue;
       const cap = S[s] / b.S0[s], loadf = M / Math.max(1, b.M0[s]), need = cap / Math.max(0.05, loadf);
-      const cx = MX / M, cz = MZ / M;
+      let cx = MX / M, cz = MZ / M, shoved = false;
+      if (shL > 0 && s <= shY) {
+        const d = Math.min(12 * shL / M, 0.6 * Math.min(b.W, b.D));
+        cx += (shX / shL) * d; cz += (shZ / shL) * d; shoved = d > 0.5;
+      }
       const outside = S[s] > 0 && (cx < bx0[s] || cx > bx1[s] || cz < bz0[s] || cz > bz1[s]);
       // eccentricity: how far the load sits from the centre of what still holds it, relative to the footprint
       let ecc = 0, ex = 0, ez = 0;
@@ -1238,6 +1274,7 @@ export class City {
       let f = null;
       if (S[s] <= 0 || need < 0.35) f = S[s] > 0 && ecc > 0.43 ? 'tip' : 'crush';
       else if (outside && cap < 0.92 && M > 15) f = 'tip';
+      else if (shoved && ecc > 0.28 && Math.random() < 0.5 + ecc) f = 'tip'; // pushed hard enough to go over
       else if (need < 0.85 && M > 8) {
         weak = true;
         // dice: the closer to failure, the likelier; repeated creaks raise the odds
