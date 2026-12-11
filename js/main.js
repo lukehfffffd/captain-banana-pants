@@ -562,12 +562,21 @@ function heatVision(dt) {
   heatLight.position.copy(end); heatLight.intensity = 60;
   if (!hit) return;
   const lvl = lv('heat');
-  fx.sparks(end, 2, 1, 0.6, 0.25, 9, 0.35);
-  if (Math.random() < 0.5) fx.flash(end, 1.2 + lvl * 0.3, 1, 0.5, 0.15, 0.08);
+  if (Math.random() < 0.5) fx.flash(end, 0.8 + lvl * 0.2, 1, 0.55, 0.2, 0.06);
   if (ray.kind === 'cell') {
-    // a laser, not a blast: a thin cut every few hundredths of a second along wherever the beam sweeps
+    // a laser: it slices clean through whatever it crosses (a thin cut along the beam, several metres deep)
+    // and leaves nothing to see but a glowing line. The building only shows it when it moves.
     H.heatAcc = (H.heatAcc || 0) + dt * (1 + lvl * 0.5);
-    if (H.heatAcc > 0.03) { H.heatAcc = 0; city.heroActing = true; const cut = city.smash(end, 0.35 + lvl * 0.08, camF, -1, 63, 0.3 + lvl * 0.05); city.heroActing = false; if (cut && Math.random() < 0.3) audio.hit(0.4); }
+    if (H.heatAcc > 0.03) {
+      H.heatAcc = 0;
+      const depth = 8 + lvl * 3;
+      for (let t = 0; t <= depth; t += 0.8) city.laserCut(_v.copy(end).addScaledVector(camF, t), 0.55 + lvl * 0.08, 0.3);
+    }
+    // scar on the surface, nudged toward the viewer so it sits on the facade
+    const sp = _w.copy(end).addScaledVector(camF, -0.12);
+    if (H.scarP && performance.now() - H.scarT < 120 && H.scarP.distanceTo(sp) < 4) fx.scarLine(H.scarP, sp);
+    else fx.scarLine(sp, sp);
+    (H.scarP || (H.scarP = new THREE.Vector3())).copy(sp); H.scarT = performance.now();
   } else if (ray.kind === 'ground') fx.stamp(end.x, end.z, 2, 0, 0.08);
   for (const tr of trams.list) if (tr.state !== 'dead' && tr.state !== 'held' && trams.hits(tr, end, 2)) { trams.fling(tr, _v.set(Math.random() - 0.5, 1, Math.random() - 0.5).multiplyScalar(18)); fx.flash(end, 14, 1, 0.5, 0.15, 0.5); audio.boom(0.7); }
 }

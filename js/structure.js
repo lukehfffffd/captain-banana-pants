@@ -251,11 +251,14 @@ function hideCell(det, i) {
   }
 }
 const cellEmpty = (o, i) => !(o.slab[i] | o.roof[i] | o.cols[i] | o.wall[i] | o.fac[i] | o.beam[i]);
-const vsup = (o, i) => o.cols[i] || (o.wall[i] && (o.cells[i] === T.CORE || (o.cells[i] === T.HERIT && o.wall[i] & 3) || (o.cells[i] === T.APT && o.wall[i] & 1)));
+// structural view of a cell: laser cuts (cutC/cutW) count as missing even though they still render
+const colsOf = (o, i) => (o.cutC ? o.cols[i] & ~o.cutC[i] : o.cols[i]);
+const wallOf = (o, i) => (o.cutW ? o.wall[i] & ~o.cutW[i] : o.wall[i]);
+const vsup = (o, i) => { const w = wallOf(o, i); return colsOf(o, i) || (w && (o.cells[i] === T.CORE || (o.cells[i] === T.HERIT && w & 3) || (o.cells[i] === T.APT && w & 1))); };
 function supportOf(o, i) {
-  const t = o.cells[i];
-  let s = pc(o.cols[i]) * (t === T.PARK ? 1.4 : 1);
-  if (o.wall[i]) { if (t === T.CORE) s += 5; else if (t === T.HERIT) s += 1.5 * pc(o.wall[i] & 3); else if (t === T.APT && o.wall[i] & 1) s += 0.5; }
+  const t = o.cells[i], w = wallOf(o, i);
+  let s = pc(colsOf(o, i)) * (t === T.PARK ? 1.4 : 1);
+  if (w) { if (t === T.CORE) s += 5; else if (t === T.HERIT) s += 1.5 * pc(w & 3); else if (t === T.APT && w & 1) s += 0.5; }
   return s;
 }
 const loadOf = (o, i) => pc(o.slab[i]) + pc(o.roof[i]) + (o.cells[i] === T.CORE && o.wall[i] ? 6 : 0) + (o.cells[i] ? 1 : 0);
@@ -465,6 +468,7 @@ export class Block {
       city.rumble += crushed;
       city.checkEmpty(this.b);
     }
+    if (this.count <= 0 && this.mode === 'drop' && this.beats >= 2 && city.fx.endCloud) city.fx.endCloud(this.pos.x, groundHeight(this.pos.x, this.pos.z), this.pos.z, Math.max(this.nx * this.cw, this.nz * this.cd) * 0.5);
     if (this.count <= 0 || this.pos.y < -400) { this.b.chunkCells -= Math.max(0, this.count); this.count = 0; city.checkEmpty(this.b); this.dispose(); }
   }
   // pancaking: the structure loses its sideways stiffness (a slow sway wave up the section plus kinks at
@@ -788,6 +792,34 @@ export class City {
     this.scene.add(b.detail.group);
     this.hideShell(b);
     if (!b.inDetailed) { b.inDetailed = true; this.detailed.push(b); }
+  }
+  // Laser: slice supports without a mark (apart from the glowing scar). Cuts only change the load path;
+  // what was cut vanishes when the building actually goes.
+  laserCut(p, r, ry) {
+    let n = 0;
+    const ir2 = 1 / (r * r), iry2 = 1 / (ry * ry), hit = new Set();
+    this.forCells(p, Math.max(r, ry), (b, i, lx, ly, lz) => {
+      elems(b, i, (part, bit, x0, x1, y0, y1, z0, z1) => {
+        if (part !== 2 && part !== 3 && part !== 5) return;
+        const dx = Math.max(x0 - lx, 0, lx - x1), dy = Math.max(y0 - ly, 0, ly - y1), dz = Math.max(z0 - lz, 0, lz - z1);
+        if ((dx * dx + dz * dz) * ir2 + dy * dy * iry2 > 1) return;
+        if (part === 5) return; // beams carry nothing in the load model; nothing to record
+        const arr = part === 2 ? (b.cutC || (b.cutC = new Uint8Array(b.N))) : (b.cutW || (b.cutW = new Uint8Array(b.N)));
+        if (arr[i] & (1 << bit)) return;
+        arr[i] |= 1 << bit; n++; hit.add(b);
+      });
+    });
+    for (const b of hit) { b.cut = true; this.markDirty(b, 0.25); }
+    return n;
+  }
+  // when a cut building fails, the cut parts are really gone
+  applyCuts(b) {
+    if (!b.cut) return;
+    for (let i = 0; i < b.N; i++) {
+      if (b.cutC && b.cutC[i]) { b.cols[i] &= ~b.cutC[i]; b.cutC[i] = 0; }
+      if (b.cutW && b.cutW[i]) { b.wall[i] &= ~b.cutW[i]; b.cutW[i] = 0; }
+    }
+    b.cut = false;
   }
   // the hero has broken in: this building's glass turns real (see-through) from now on
   reveal(b) {
@@ -1127,7 +1159,7 @@ export class City {
   // Load-path evaluation. Deterministic failure for clear cases; a weighted dice roll for weakened
   // levels so damage that is "nearly" a full level still pancakes, and lopsided damage often tips.
   evaluate(b) {
-    if (b.removed || !b.detail) return;
+    if (b.removed) return;
     const { nx, ny, nz, cells } = b, N = cells.length, L = nx * nz;
     // 1) grounded search: vertical via columns/walls, sideways via slabs (max 2 cells of cantilever)
     if (_evB.length < N) { _evB = new Uint8Array(N * 1.5 | 0); _evQ = new Int32Array(N * 6 | 0); _evS = new Uint8Array(N * 1.5 | 0); }
@@ -1146,6 +1178,7 @@ export class City {
     const lost = [];
     for (let i = 0; i < N; i++) if (cells[i] && best[i] === 255) lost.push(i);
     if (lost.length) {
+      this.applyCuts(b);
       const seen = _evS.subarray(0, N).fill(0);
       for (const s of lost) {
         if (seen[s]) continue;
@@ -1201,6 +1234,7 @@ export class City {
       return;
     }
     b.creaks = 0;
+    this.applyCuts(b);
     const list = [];
     for (let i = (fail + 1) * L; i < N; i++) if (cells[i]) list.push(i);
     if (!list.length) return;

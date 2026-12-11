@@ -194,6 +194,7 @@ export class FX {
     this.shards = new Bodies(scene, 2200, sg, shardMat, false);
     this.dust = new Billboards(scene, 2200, false);
     this.glow = new Billboards(scene, 900, true);
+    this.scar = new Billboards(scene, 1500, true); // laser cut lines on facades
     this.rings = [];
     const rg = new THREE.RingGeometry(0.86, 1, 64); rg.rotateX(-Math.PI / 2);
     for (let k = 0; k < 6; k++) {
@@ -242,6 +243,25 @@ export class FX {
     const s = cell * (1.3 + Math.random() * 0.9), dx = p.x - c.x, dz = p.z - c.z, l = Math.hypot(dx, dz) || 1;
     const out = 1.5 + Math.random() * 2.5;
     this.dust.spawn(p.x, p.y, p.z, (dx / l) * out, vy * 0.6 + Math.random(), (dz / l) * out, s, s * 0.5, 0.55, 1.6 + Math.random() * 1.4, 0.7, 0.65, 0.58, -0.05);
+  }
+  // laser scar: a thin glowing line between two surface points that cools over ~20 s
+  scarLine(a, b) {
+    this.scarT = 23;
+    const d = a.distanceTo(b), n = Math.min(24, Math.max(1, Math.ceil(d / 0.22)));
+    for (let k = 0; k < n; k++) {
+      const t = n === 1 ? 1 : k / (n - 1);
+      this.scar.spawn(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 0, 0, 0, 0.32, 0, 1, 16 + Math.random() * 6, 1, 0.55, 0.18);
+    }
+  }
+  // the end of a pancake: a big, slow, billowing cloud rolling out from the base
+  endCloud(x, y, z, R) {
+    const n = Math.min(40, 14 + Math.round(R * 0.8));
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * Math.PI * 2, r = R * (0.3 + Math.random() * 0.9), sp = 3 + Math.random() * 6;
+      const s = R * (0.6 + Math.random() * 0.8) + 12;
+      this.dust.spawn(x + Math.cos(a) * r, y + 2 + Math.random() * R * 0.4, z + Math.sin(a) * r, Math.cos(a) * sp, 0.8 + Math.random() * 2.2, Math.sin(a) * sp,
+        s, s * 0.6, 0.65, 9 + Math.random() * 6, 0.7, 0.66, 0.6, -0.05);
+    }
   }
   crushBurst(x, y, z, c, v) {
     if (this.budget > 0 && Math.random() < 0.5) {
@@ -324,6 +344,7 @@ export class FX {
     this.shards.update(dt, city, this.tick);
     this.dust.uni.uLight.value.copy(this.light);
     this.dust.update(dt); this.glow.update(dt);
+    if (this.scarT > 0) { this.scarT -= dt; this.scar.update(dt); } // only while scars are alive
     for (const o of this.rings) {
       if (o.t >= o.life) { o.m.visible = false; continue; }
       o.t += dt; const t = Math.min(1, o.t / o.life);
