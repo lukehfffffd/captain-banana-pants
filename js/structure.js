@@ -435,7 +435,7 @@ export class Block {
       const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12], wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13], wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
       let hit = wy < groundHeight(wx, wz) + ch * 0.45;
       if (hit) ground++;
-      else if (city.cellAt(wx, wy, wz) && city.hitB !== this.b) { if (Math.random() < 0.85) city.crushStatic(city.hitB, city.hitI, this.vel); hit = true; }
+      else if (city.cellAt(wx, wy, wz) && city.hitB !== this.b) { if (Math.random() < 0.89) city.crushStatic(city.hitB, city.hitI, this.vel); hit = true; }
       else if (city.hitB === this.b && city.cellAt(wx, wy, wz)) { city.crushStatic(city.hitB, city.hitI, this.vel); hit = true; }
       if (hit) {
         city.queuePlate(this, i, this.vel);
@@ -459,7 +459,9 @@ export class Block {
       this.angVel.x += -rzs * k; this.angVel.z += rxs * k;
       if (this.angVel.length() > this.wcap) this.angVel.setLength(this.wcap);
       if (_v.set(0, 1, 0).applyQuaternion(this.quat).y < 0.87) { this.toBody(city); return; }
-      if (this.mode === 'drop' && crushed >= Math.max(4, nx * nz * 0.4)) {
+      this.floorAcc = (this.floorAcc || 0) + crushed;
+      if (this.mode === 'drop' && this.floorAcc >= Math.max(4, nx * nz * 0.5)) {
+        this.floorAcc = 0;
         // bang... bang.. bang. bang-bang-whoosh: the pause per floor shrinks to nothing
         this.hold = 0.24 * Math.exp(-this.beats / 7) * (0.85 + Math.random() * 0.3); if (this.hold < 0.02) this.hold = 0;
         this.beats++;
@@ -468,8 +470,26 @@ export class Block {
       city.rumble += crushed;
       city.checkEmpty(this.b);
     }
-    if (this.count <= 0 && this.mode === 'drop' && this.beats >= 2 && city.fx.endCloud) city.fx.endCloud(this.pos.x, groundHeight(this.pos.x, this.pos.z), this.pos.z, Math.max(this.nx * this.cw, this.nz * this.cd) * 0.5);
+    // the big cloud starts about a second before the last floors hit the street
+    this.crushRate = (this.crushRate || 0) + ((crushed / Math.max(dt, 1e-3)) - (this.crushRate || 0)) * Math.min(1, dt * 1.5);
+    this.maybeCloud(city, false);
+    if (this.count <= 0 && !this.clouded && this.mode === 'drop' && this.y0 - this.pos.y > this.ch * 2 && city.fx.endCloud) city.fx.endCloud(this.pos.x, groundHeight(this.pos.x, this.pos.z), this.pos.z, Math.max(this.nx * this.cw, this.nz * this.cd) * 0.5);
     if (this.count <= 0 || this.pos.y < -400) { this.b.chunkCells -= Math.max(0, this.count); this.count = 0; city.checkEmpty(this.b); this.dispose(); }
+  }
+  // the big cloud at the end of a collapse, started about a second before the last of it reaches the street.
+  // One per building at a time; a chain that started as a pancake counts too.
+  maybeCloud(city, body) {
+    if (this.clouded || !city.fx.endCloud || this.y0 - this.pos.y < this.ch * 2) return;
+    if (body && !this.fromDrop) return;
+    const gh = groundHeight(this.pos.x, this.pos.z);
+    const top = body ? this.pos.y + this.ch : this.pos.y + ((this.oy + this.ny) * this.ch - this.com.y);
+    // time left: from the rate floors are being eaten (or plain distance and speed, whichever says sooner)
+    const left = this.count / Math.max(1, this.crushRate || 0);
+    if (left > 1.1 && top - gh > Math.max(this.ch * 1.5, -this.vel.y * 1.0 + this.ch)) return;
+    this.clouded = true;
+    if (city.time - (this.b.cloudT || -99) < 6) return;
+    this.b.cloudT = city.time;
+    city.fx.endCloud(this.pos.x, gh, this.pos.z, Math.max(this.b.W, this.b.D) * 0.5);
   }
   // pancaking: the structure loses its sideways stiffness (a slow sway wave up the section plus kinks at
   // the crush front) and a band of dust sits on the crush line, hiding the gap between falling and standing floors
@@ -608,11 +628,11 @@ export class Block {
       if (sb) {
         // standing structure: solid columns/walls under a slow, mostly vertical contact carry it;
         // anything else gives way (and a fast hit takes our cell with it)
-        const other = sb !== this.b, tough = other ? 1.15 : 1;
+        const other = sb !== this.b, tough = other ? 1.1 : 1;
         const solid = vsup(sb, si) && pen < ch * 0.6 * tough && -vn < VC * 1.6 * tough;
         if (!solid) {
           // a neighbour that isn't already falling holds about 15% more often; our piece breaks on it instead
-          if (!other || Math.random() < 0.85) city.crushStatic(sb, si, this.vel);
+          if (!other || Math.random() < 0.89) city.crushStatic(sb, si, this.vel);
           if (Math.random() < (other ? 0.68 : 0.6)) crushed += this.crushOwn(i, wx, wy, wz, city, true);
           C.push(wx, wy, wz, other ? 0.35 : 0.25, 0); CO.push(null);
           continue;
@@ -697,6 +717,7 @@ export class Block {
         if (empty) for (const j of city.joints) if ((upr && j.B === this) || (!upr && j.A === this)) j.slack += ch;
       }
     }
+    this.maybeCloud(city, true);
     this.lying = e[5] < 0.72;
     // slight flex: the floors near the grinding end kink and sag as it goes
     let front = -1;
@@ -1083,6 +1104,7 @@ export class City {
       if (sub.length < 6) { for (const i of sub) if (src === src.b) this.crushStatic(src, i, null); continue; }
       const blk = this.spawnBlock(src, sub, 'body');
       blk.groan = groan;
+      if (src !== src.b && src.mode === 'drop') blk.fromDrop = true;
       if (p0) {
         // inherit the parent's motion, but only as much spin as something this big can have
         blk.angVel.copy(a0); if (a0.length() > src.wcap) blk.angVel.setLength(src.wcap);
