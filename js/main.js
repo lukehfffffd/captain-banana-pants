@@ -1,0 +1,732 @@
+// main.js: renderer, world assembly, controls, abilities, camera, HUD, upgrades
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { genCity, genScatter, groundHeight, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater } from './world.js';
+import { makeFacadeMaterial, makeConcrete, makeGroundMaterial, makeWaterMaterial, U } from './materials.js';
+import { City } from './structure.js';
+import { Frags } from './frag.js';
+import { FX } from './fx.js';
+import { Hero } from './hero.js';
+import { Trams } from './trams.js';
+import { DayNight } from './sky.js';
+import { Audio } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const setStatus = (t) => { const s = $('status'); if (s) s.textContent = t; };
+setStatus('Building Melbourne…');
+
+// ---------- settings & save ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cavendish.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cavendish.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+};
+const settings = Object.assign({ quality: 'high', timeSpeed: 1, sens: 1, volume: 0.7, furniture: 1 }, store.get('settings', {}));
+const DAY_MINUTES = 40; // real minutes per in-game day at 1x
+
+// ---------- renderer ----------
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+let maxDPR = settings.quality === 'high' ? Math.min(devicePixelRatio, 1.5) : 1;
+let dpr = maxDPR;
+renderer.setPixelRatio(dpr);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(68, 1, 0.3, 12000);
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: settings.quality === 'high' ? 4 : 0 });
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.85);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
+  composer.setPixelRatio(dpr); composer.setSize(w, h);
+  bloom.resolution.set(w * dpr * 0.5, h * dpr * 0.5);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+// ---------- world ----------
+const sky = new DayNight(scene, renderer);
+if (settings.dayMode === 'noon') sky.hour = 12.5; else if (settings.dayMode === 'night') sky.hour = 0;
+sky.sun.shadow.mapSize.setScalar(settings.quality === 'high' ? 2048 : 1024);
+const mats = {
+  shell: makeFacadeMaterial(true), panel: makeFacadeMaterial(false),
+  furn: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }),
+  slab: makeConcrete(0xffffff, true), col: makeConcrete(0xffffff, false), wall: makeConcrete(0xffffff, false),
+  // falling sections get their own set so each can buckle independently (programs are shared)
+  block: (uBk) => ({ slab: makeConcrete(0xffffff, true, uBk), col: makeConcrete(0xffffff, false, uBk), wall: makeConcrete(0xffffff, false, uBk), panel: makeFacadeMaterial(false, uBk) }),
+};
+const fx = new FX(scene);
+const { specs } = genCity();
+const city = new City(scene, mats, fx, specs);
+const frags = new Frags(scene, mats.shell, city);
+city.frags = frags;
+city.furniture = !!settings.furniture;
+// plates landing kick up dust where they hit, and the heavy ones thud
+const fragDust = (p, s, n, life) => { for (let k = 0; k < n && fx.dustBudget > 0; k++) { fx.dustBudget--; const q = s * (0.7 + Math.random() * 0.6); fx.dust.spawn(p.x + (Math.random() - 0.5) * s, p.y + 0.5, p.z + (Math.random() - 0.5) * s, (Math.random() - 0.5) * 1.5, 0.5 + Math.random(), (Math.random() - 0.5) * 1.5, q, q * 0.5, 0.55, life, 0.68, 0.63, 0.56, -0.05); } };
+// cracking throws chips and a puff; at end of life a slab crumbles into dust where it lies
+frags.onCrack = (p, f) => { fragDust(p, 2 + f.h.x * 0.5, 1, 4); for (let k = 0; k < 3 && fx.budget > 0; k++, fx.budget--) fx.debris.spawn(p.x, p.y + 0.5, p.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6, 0.25 + Math.random() * 0.4, fx.concrete((Math.random() - 0.5) * 0.15), 6); };
+// crumbling is an emitter: while a slab shrinks, small dense puffs pour off random points on its
+// surface, so what disappears turns into dust right where it was
+const _fp = new THREE.Vector3();
+let crumbleBudget = 0;
+frags.onCrumble = (f) => { f.emit = 0; };
+frags.onCrumbleTick = (f, dt) => {
+  const area = f.h.x * f.h.z * 4;
+  f.emit += dt * Math.min(40, 8 + area * 1.2);
+  while (f.emit >= 1 && crumbleBudget > 0) {
+    f.emit--; crumbleBudget--;
+    const sc = Math.max(0.2, f.scale);
+    _fp.set((Math.random() - 0.5) * 2 * f.h.x * sc, (Math.random() - 0.5) * 2 * f.h.y * sc, (Math.random() - 0.5) * 2 * f.h.z * sc).applyQuaternion(f.quat).add(f.pos);
+    const q = 4 * (0.9 + Math.random() * 1.4 + Math.min(1.5, Math.sqrt(area) * 0.12));
+    fx.dust.spawn(_fp.x, _fp.y, _fp.z, f.vel.x * 0.3 + (Math.random() - 0.5) * 0.8, f.vel.y * 0.2 + Math.random() * 0.5, f.vel.z * 0.3 + (Math.random() - 0.5) * 0.8, q, q * 0.35, 0.85, 1.8 + Math.random() * 1.6, 0.66, 0.62, 0.56, 0.4);
+    if (Math.random() < 0.15 && fx.budget > 0) { fx.budget--; fx.debris.spawn(_fp.x, _fp.y, _fp.z, f.vel.x * 0.5, f.vel.y * 0.5, f.vel.z * 0.5, 0.12 + Math.random() * 0.2, fx.concrete((Math.random() - 0.5) * 0.15), 3); }
+  }
+};
+frags.onImpact = (p, j, f) => {
+  if (fx.dustBudget > 0 && Math.random() < 0.5) { fx.dustBudget--; const s = 3 + f.h.x * 0.6; fx.dust.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 2, 0.6, (Math.random() - 0.5) * 2, s, s * 0.5, 0.5, 4 + Math.random() * 3, 0.68, 0.63, 0.56, -0.05); }
+  if (j > 8 && p.distanceTo(H.pos) < 250 && Math.random() < 0.3) audio.hit(1);
+};
+const trams = new Trams(scene);
+const hero = new Hero(scene);
+const audio = new Audio();
+
+// ground: a coarse grid over everything (15 m in the city, opening out to the horizon) plus a fine
+// 7.5 m patch that follows the camera, so ripples and craters keep their shape where you are looking
+const PATCH = 300, PSTEP = 7.5, groundHole = { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) };
+let groundPatch = null;
+{
+  const coords = [];
+  for (let x = 0; x <= 1395; x += 15) coords.push(x);
+  for (let x = 1425; x <= 1800; x += 30) coords.push(x);
+  let x = 1800, step = 30; while (x < 7000) { step *= 1.15; x += step; coords.push(Math.min(x, 7000)); }
+  const axis = [...coords.slice(1).map((v) => -v).reverse(), ...coords];
+  const n = axis.length, pos = new Float32Array(n * n * 3), idx = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = (j * n + i) * 3; pos[o] = axis[i]; pos[o + 2] = axis[j]; pos[o + 1] = groundHeight(axis[i], axis[j]); }
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + n; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const ground = new THREE.Mesh(g, makeGroundMaterial(groundHole)); ground.receiveShadow = true; scene.add(ground);
+  // fine patch
+  const m = (2 * PATCH) / PSTEP, pp = new Float32Array((m + 1) * (m + 1) * 3), pi = [];
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const o = (j * (m + 1) + i) * 3; pp[o] = -PATCH + i * PSTEP; pp[o + 2] = -PATCH + j * PSTEP; }
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = j * (m + 1) + i, b = a + m + 1; pi.push(a, b, a + 1, b, b + 1, a + 1); }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setIndex(pi);
+  groundPatch = new THREE.Mesh(pg, makeGroundMaterial()); groundPatch.receiveShadow = true; groundPatch.frustumCulled = false; scene.add(groundPatch);
+  groundPatch.userData.cx = NaN;
+}
+function updateGroundPatch(cam) {
+  // snap to the coarse grid so the patch edges sit on coarse vertices; stay inside the 15 m core
+  const cx = Math.max(-1395 + PATCH, Math.min(1395 - PATCH, Math.round(cam.x / 15) * 15));
+  const cz = Math.max(-1395 + PATCH, Math.min(1395 - PATCH, Math.round(cam.z / 15) * 15));
+  const P = groundPatch;
+  if (cx === P.userData.cx && cz === P.userData.cz) return;
+  P.userData.cx = cx; P.userData.cz = cz;
+  P.position.set(cx, 0, cz);
+  const a = P.geometry.attributes.position;
+  for (let k = 0; k < a.count; k++) a.array[k * 3 + 1] = groundHeight(cx + a.array[k * 3], cz + a.array[k * 3 + 2]);
+  a.needsUpdate = true; P.geometry.computeVertexNormals(); P.geometry.computeBoundingSphere();
+  groundHole.value.set(cx - PATCH, cz - PATCH, cx + PATCH, cz + PATCH);
+}
+// river and harbour water
+{
+  const wm = makeWaterMaterial();
+  const pts = [], idx = [];
+  const xs = []; for (let x = -7000; x <= 7000; x += 20) xs.push(x);
+  xs.forEach((x, k) => { const z = riverZ(x); pts.push(x, WATER_Y, z - RIVER_HW - 10, x, WATER_Y, z + RIVER_HW + 10); if (k) { const a = (k - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const river = new THREE.Mesh(g, wm); river.receiveShadow = true; scene.add(river);
+  const hg = new THREE.PlaneGeometry(HARBOUR[1] - HARBOUR[0] + 20, HARBOUR[3] - HARBOUR[2] + 20).rotateX(-Math.PI / 2);
+  const h = new THREE.Mesh(hg, wm); h.position.set((HARBOUR[0] + HARBOUR[1]) / 2, WATER_Y + 0.02, (HARBOUR[2] + HARBOUR[3]) / 2); scene.add(h);
+}
+// bridges
+{
+  const m = new THREE.MeshStandardMaterial({ color: 0x8d877c, roughness: 0.85 });
+  const rail = new THREE.MeshStandardMaterial({ color: 0x2d3034, roughness: 0.5, metalness: 0.6 });
+  for (const [x, w] of [[200, 34], [-200, 26], [-620, 22], [520, 6]]) {
+    const z = riverZ(x), len = RIVER_HW * 2 + 50;
+    const d = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, len), m); d.position.set(x, -0.5, z); d.castShadow = d.receiveShadow = true; scene.add(d);
+    for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, len), rail); r.position.set(x + s * (w / 2 - 0.2), 0.6, z); scene.add(r); }
+    for (const dz of [-25, 0, 25]) { const p = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 8, 4), m); p.position.set(x, -5, z + dz); scene.add(p); }
+  }
+}
+// trees, street lamps, rooftop decor
+const scatter = genScatter();
+{
+  const trunkG = new THREE.CylinderGeometry(0.25, 0.4, 5, 5).translate(0, 2.5, 0);
+  const crownG = new THREE.IcosahedronGeometry(3.6, 0).translate(0, 7, 0);
+  const n = scatter.trees.length;
+  const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 0.9 }), n);
+  const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+  scatter.trees.forEach(([x, z, s], i) => {
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6);
+    m.compose(new THREE.Vector3(x, groundHeight(x, z), z), q, new THREE.Vector3(s, s * (0.85 + Math.random() * 0.4), s));
+    trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m);
+    crowns.setColorAt(i, c.setHSL(0.22 + Math.random() * 0.08, 0.45, 0.22 + Math.random() * 0.1));
+  });
+  for (const o of [trunks, crowns]) { o.castShadow = true; o.receiveShadow = true; scene.add(o); }
+  // street lamps along grid streets
+  const lamps = [];
+  for (const x of [-800, -600, -400, -200, 0, 200, 400, 600, 800]) for (let z = -900; z < 410; z += 30) for (const s of [-1, 1]) lamps.push([x + s * 16, z + 15]);
+  for (const z of [400, 200, 0, -200, -400]) for (let x = -1380; x < 1240; x += 30) for (const s of [-1, 1]) lamps.push([x + 15, z + s * 16]);
+  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.1, 7, 4).translate(0, 3.5, 0), new THREE.MeshStandardMaterial({ color: 0x33363a, roughness: 0.6, metalness: 0.5 }), lamps.length);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffc27a, emissiveIntensity: 0 });
+  const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.18, 0.9).translate(0, 7.05, 0), headMat, lamps.length);
+  lamps.forEach(([x, z], i) => { m.makeTranslation(x, 0, z); pole.setMatrixAt(i, m); head.setMatrixAt(i, m); });
+  scene.add(pole, head);
+  sky.lampMat = headMat;
+}
+// rooftop plant and landmark decor, tied to cells so they fall when the roof goes
+const decorMeshes = [];
+{
+  // every roof ornament is an instance of a shared piece, tied to the cell it stands on
+  const haloMat = new THREE.MeshStandardMaterial({ color: 0x223040, emissive: 0xcfe6ff, emissiveIntensity: 0, roughness: 0.4 });
+  sky.haloMat = haloMat;
+  const KINDS = {
+    plant: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x9a9893, roughness: 0.8, metalness: 0.2 })],
+    metal: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xb9bec4, roughness: 0.35, metalness: 0.85 })],
+    mast: [new THREE.CylinderGeometry(0.5, 1, 1, 6), new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 0.8, roughness: 0.3 })],
+    pad: [new THREE.CylinderGeometry(1, 1, 1, 16), new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.7 })],
+    halo: [new THREE.BoxGeometry(1, 1, 1), haloMat],
+    pyr: [new THREE.ConeGeometry(0.71, 1, 4).rotateY(Math.PI / 4), new THREE.MeshStandardMaterial({ color: 0x6f8f86, roughness: 0.55, metalness: 0.5 })],
+    stone: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xcdb48c, roughness: 0.9 })],
+  };
+  const pieces = Object.fromEntries(Object.keys(KINDS).map((k) => [k, []]));
+  const put = (kind, b, cell, lx, ly, lz, sx, sy, sz, rot = 0) => pieces[kind].push({ b, cell, lx, ly, lz, sx, sy, sz, rot });
+  for (const b of city.buildings) {
+    if (b.styles[0].style === 5 || b.H < 14) continue;
+    const boxes = b.boxes;
+    let hi = 0; for (let k = 1; k < boxes.length; k++) if (boxes[k][3] > boxes[hi][3]) hi = k;
+    boxes.forEach((bx, k) => {
+      const y = bx[3], top = y * b.ch, w = (bx[1] - bx[0]) * b.cw, d = (bx[5] - bx[4]) * b.cd;
+      const cellAt = (lx, lz) => ((y - 1) * b.nz + Math.min(bx[5] - 1, Math.floor(lz / b.cd))) * b.nx + Math.min(bx[1] - 1, Math.floor(lx / b.cw));
+      const x0 = bx[0] * b.cw, z0 = bx[4] * b.cd, cx = x0 + w / 2, cz = z0 + d / 2;
+      // plant on lower roofs and on the main roof unless an ornament takes it
+      const kind = k === hi ? b.decorKind : null;
+      if (b.styles[0].style !== 3 && kind !== 'helipad' && kind !== 'pyramid') {
+        const n = 1 + ((b.id + k) % 3);
+        for (let j = 0; j < n; j++) {
+          const lx = x0 + w * (0.2 + 0.6 * (((b.id * 13 + j * 7 + k) % 10) / 10)), lz = z0 + d * (0.2 + 0.6 * (((b.id * 3 + j * 5 + k) % 10) / 10));
+          const pw = Math.min(w * 0.4, 3 + ((b.id + j) % 4)), pd = Math.min(d * 0.4, 3 + ((b.id * j) % 3)), ph = 1.5 + ((b.id + j) % 3);
+          put('plant', b, cellAt(lx, lz), lx, top + ph / 2, lz, pw, ph, pd);
+        }
+      }
+      if (k !== hi || !kind) return;
+      const c = cellAt(cx, cz);
+      if (kind === 'mast') { const h = 18 + (b.id % 5) * 6; put('plant', b, c, cx, top + 2, cz, 5, 4, 5); put('mast', b, c, cx, top + 4 + h / 2, cz, 1, h, 1); }
+      else if (kind === 'helipad') { const r = Math.min(w, d) * 0.42; put('pad', b, c, cx, top + 0.9, cz, r, 0.5, r); put('halo', b, c, cx, top + 1.2, cz, r * 1.3, 0.1, 0.3); put('halo', b, c, cx, top + 1.2, cz, 0.3, 0.1, r * 1.3); }
+      else if (kind === 'fins' || kind === 'halo') {
+        const h = kind === 'fins' ? 6 + (b.id % 4) * 2 : 1.2, m = kind === 'fins' ? 'metal' : 'halo';
+        for (const [lx, lz, sx, sz] of [[cx, z0 + 0.2, w, 0.4], [cx, z0 + d - 0.2, w, 0.4], [x0 + 0.2, cz, 0.4, d], [x0 + w - 0.2, cz, 0.4, d]]) put(m, b, cellAt(Math.min(lx, x0 + w - 0.1), Math.min(lz, z0 + d - 0.1)), lx, top + h / 2, lz, sx, h, sz);
+        if (kind === 'fins') for (let t = 0; t < 4; t++) { const lx = x0 + w * (t + 0.5) / 4; put('metal', b, cellAt(lx, cz), lx, top + h / 2, cz, 0.3, h, d * 0.96); }
+      } else if (kind === 'pyramid') { const s = Math.min(w, d); put('pyr', b, c, cx, top + s * 0.22, cz, s, s * 0.44, s); }
+      else if (kind === 'parapet') {
+        for (const [lx, lz, sx, sz] of [[cx, z0 + 0.25, w, 0.5], [cx, z0 + d - 0.25, w, 0.5], [x0 + 0.25, cz, 0.5, d], [x0 + w - 0.25, cz, 0.5, d]]) put('stone', b, cellAt(Math.min(lx, x0 + w - 0.1), Math.min(lz, z0 + d - 0.1)), lx, top + 0.7, lz, sx, 1.4, sz);
+        if (w > 10) put('stone', b, cellAt(cx, z0 + 0.3), cx, top + 1.8, z0 + 0.3, Math.min(8, w * 0.35), 2.2, 0.6);
+      }
+    });
+  }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
+  for (const k in pieces) {
+    const L = pieces[k];
+    if (!L.length) continue;
+    const im = new THREE.InstancedMesh(KINDS[k][0], KINDS[k][1], L.length);
+    L.forEach((r, i) => {
+      const p = r.b.toWorld(r.lx, r.ly, r.lz, new THREE.Vector3());
+      m.compose(p, q.setFromAxisAngle(UPV, r.b.yaw + r.rot), new THREE.Vector3(r.sx, r.sy, r.sz)); im.setMatrixAt(i, m);
+      r.b.decor.push({ cell: r.cell, alive: true, inst: i, mesh: im, p });
+    });
+    im.castShadow = k !== 'halo'; im.receiveShadow = true; scene.add(im);
+  }
+  // landmarks
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd9a83a, roughness: 0.3, metalness: 0.9 });
+  const copper = new THREE.MeshStandardMaterial({ color: 0x5f8f7a, roughness: 0.6, metalness: 0.4 });
+  const ochre = new THREE.MeshStandardMaterial({ color: 0xc9944e, roughness: 0.8 });
+  for (const b of city.buildings) {
+    if (!b.decorKind) continue;
+    const addDecor = (mesh, lx, lz, cellY) => {
+      const ix = Math.min(b.nx - 1, Math.floor(lx / b.cw)), iz = Math.min(b.nz - 1, Math.floor(lz / b.cd));
+      scene.add(mesh); mesh.castShadow = true;
+      b.decor.push({ cell: (cellY * b.nz + iz) * b.nx + ix, alive: true, obj: mesh, p: mesh.position.clone() });
+    };
+    if (b.decorKind === 'station') {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), copper);
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 6, 20), ochre);
+      const g = new THREE.Group(); g.add(drum); dome.position.y = 3; g.add(dome);
+      g.position.set(b.x0 + b.W - 14, b.H + 3, b.z0 + 14);
+      addDecor(g, b.W - 14, 14, b.ny - 1);
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(7, 16, 7), ochre); tower.position.set(b.x0 + b.W * 0.42, b.H + 8, b.z0 + 6);
+      addDecor(tower, b.W * 0.42, 6, b.ny - 1);
+    } else if (b.decorKind === 'spire') {
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.6, 40, 6), new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 0.8, roughness: 0.3 }));
+      sp.position.set(b.x0 + b.W / 2, b.H + 20, b.z0 + b.D / 2); addDecor(sp, b.W / 2, b.D / 2, b.ny - 1);
+    } else if (b.decorKind === 'star') {
+      const y = Math.floor(b.ny * 0.72);
+      const star = new THREE.Group();
+      for (let k = 0; k < 8; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(2, 14, 26), gold); f.rotation.y = (k / 8) * Math.PI; star.add(f); }
+      star.position.set(b.x0 + b.W / 2, y * b.ch, b.z0 + b.D / 2);
+      addDecor(star, b.W / 2, b.D / 2, y);
+    }
+  }
+}
+const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+city.onDecor = (d) => {
+  if (!d.alive) return;
+  d.alive = false;
+  if (d.mesh) { d.mesh.setMatrixAt(d.inst, _zero); d.mesh.instanceMatrix.needsUpdate = true; }
+  if (d.obj) d.obj.removeFromParent();
+  for (let k = 0; k < 4; k++) fx.debris.spawn(d.p.x, d.p.y, d.p.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0.8 + Math.random() * 1.5, fx.concrete(0), 10);
+};
+city.onFloorBeat = (c) => { if (c.pos.distanceTo(H.pos) < 700) { audio.hit(3); shake = Math.max(shake, 0.25); } };
+city.onChunk = (c) => {
+  audio.collapse();
+  shake = Math.max(shake, 0.6);
+  fx.burstDust(c.pos.clone().setY(c.oy * c.ch), 8, 5, 16);
+  toast(c.count > 300 ? 'Collapse!' : 'Section down');
+};
+
+// ---------- upgrades ----------
+const UPG = [
+  { id: 'smash', name: 'Peel Force', key: 'Ram', desc: 'Wider hole when you ram through a building.', costs: [3e3, 12e3, 40e3, 120e3, 350e3] },
+  { id: 'speed', name: 'Top Speed', key: 'Shift', desc: 'Faster boost flight. Faster means harder hits.', costs: [2e3, 8e3, 25e3, 80e3, 200e3] },
+  { id: 'grab', name: 'Grab & Throw', key: 'F', desc: 'Lift a tram overhead and hurl it. Thrown trams carve through buildings.', costs: [2.5e3] },
+  { id: 'pound', name: 'Ground Pound', key: 'E', desc: 'Drop straight down through every floor, then a shockwave.', costs: [6e3, 20e3, 60e3, 150e3] },
+  { id: 'heat', name: 'Heat Vision', key: 'Right mouse', desc: 'Hold to cut concrete at the crosshair.', costs: [15e3, 40e3, 100e3, 250e3] },
+  { id: 'charge', name: 'Charged Dash', key: 'Hold left mouse', desc: 'Hold to charge, release to launch. Ends in a blast.', costs: [30e3, 90e3, 220e3] },
+  { id: 'meteor', name: 'Meteor Dive', key: 'R', desc: 'From above 40 m, dive at the crosshair. Impact grows with height.', costs: [80e3, 200e3, 500e3] },
+];
+const save = Object.assign({ spent: 0, earned: 0, lv: {} }, store.get('save', {}));
+const lv = (id) => save.lv[id] || 0;
+const wallet = () => save.earned + city.tonnes - save.spent;
+function persist() { store.set('save', { spent: save.spent, earned: save.earned + city.tonnes, lv: save.lv }); }
+
+// ---------- input ----------
+const keys = new Set();
+let yaw = Math.PI, pitch = -0.12, camDist = 7, locked = false, started = false, menuOpen = false;
+let lmb = false, rmb = false, lmbT = 0, dragLook = false, lastMX = 0, lastMY = 0, dragMoved = 0;
+addEventListener('keydown', (e) => {
+  if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); if (started) toggleMenu(); return; }
+  if (e.code === 'Escape' && menuOpen) { toggleMenu(); return; }
+  if (menuOpen) return;
+  keys.add(e.code);
+  if (e.code === 'Space') e.preventDefault();
+  if (!started) return;
+  if (e.code === 'KeyE') groundPound();
+  if (e.code === 'KeyR') meteor();
+  if (e.code === 'KeyF') grab();
+  if (e.code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
+  if (e.code === 'KeyP') { settings.timeSpeed = settings.timeSpeed ? 0 : 1; settings.dayMode = String(settings.timeSpeed); store.set('settings', settings); toast(settings.timeSpeed ? 'Day cycle on' : 'Day cycle paused'); }
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); lmb = rmb = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('mousedown', (e) => {
+  if (!started || menuOpen) return;
+  if (!locked) requestLock();
+  if (e.button === 0) { lmb = true; lmbT = 0; dragMoved = 0; if (lv('charge') === 0 && locked) punch(0); }
+  if (e.button === 2) rmb = true;
+  if (!locked) { dragLook = true; lastMX = e.clientX; lastMY = e.clientY; }
+});
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) {
+    if (lmb && started && !menuOpen) {
+      if (lv('charge') > 0 && lmbT > 0.2) punch(Math.min(1, lmbT / 1.2));
+      else if (lv('charge') > 0 || (!locked && dragMoved < 6)) punch(0);
+    }
+    lmb = false;
+  }
+  if (e.button === 2) rmb = false;
+  dragLook = false;
+});
+addEventListener('mousemove', (e) => {
+  if (!started || menuOpen) return;
+  let dx = 0, dy = 0;
+  if (locked) { dx = e.movementX; dy = e.movementY; }
+  else if (dragLook) { dx = (e.clientX - lastMX) * 1.4; dy = (e.clientY - lastMY) * 1.4; lastMX = e.clientX; lastMY = e.clientY; dragMoved += Math.abs(dx) + Math.abs(dy); }
+  yaw -= dx * 0.0022 * settings.sens; pitch -= dy * 0.0022 * settings.sens;
+  pitch = Math.max(-1.45, Math.min(1.35, pitch));
+});
+addEventListener('wheel', (e) => { if (started && !menuOpen) camDist = Math.max(3.5, Math.min(40, camDist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: true });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
+function requestLock() {
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { /* sandbox may refuse */ }
+}
+
+// ---------- hero state ----------
+const H = {
+  pos: new THREE.Vector3(200, 70, 470), vel: new THREE.Vector3(), face: Math.PI,
+  mode: 'fly', modeT: 0, dashPower: 0, punchT: 0, cool: { punch: 0, pound: 0, meteor: 0 }, held: null, sonic: false, target: new THREE.Vector3(),
+};
+let shake = 0, hitStop = 0, slowMo = 0;
+const SLOW = 3;
+const CRUISE = 30, SMASH_V = 20;
+const camF = new THREE.Vector3(), camR = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _p = new THREE.Vector3();
+const ray = { p: new THREE.Vector3(), kind: null, t: 0, b: null, i: -1 };
+// the hero's hit volume: a human-sized ellipsoid, about one floor tall (upgrades widen it more than they heighten it)
+const smashR = () => 1.3 + lv('smash') * 0.6;
+const smashRY = () => 1.5 + lv('smash') * 0.25;
+const boostV = () => 85 + lv('speed') * 28;
+
+function aimRay(maxD = 900) { return city.raycast(camera.position, camF, maxD, ray); }
+
+// the hero's body removes exactly the elements it passes through; nearby windows blow out
+function smashAt(p, r, dir, fxl = 2, ry = r) {
+  let n = city.smash(p, r, dir, fxl, 63, ry);
+  const glass = city.lastGlass;
+  for (const tr of trams.list) {
+    if ((tr.state === 'route' || tr.state === 'wreck') && trams.hits(tr, p, r + 0.5)) {
+      trams.fling(tr, _w.copy(dir).multiplyScalar(0.8).add(_v.set(0, 12, 0)));
+      audio.bell(); n += 2; addScore(40);
+    }
+  }
+  if (n) {
+    city.shatter(p, r * 1.8, dir, 0.25);
+    fx.debris.push(p, r * 3, 14);
+    frags.blast(p, r * 3, 10);
+    audio.hit(Math.min(6, n * 0.5)); if (glass) audio.glass(); shake = Math.max(shake, Math.min(0.5, 0.1 + n * 0.02));
+  }
+  return n;
+}
+function addScore(t) { city.tonnes += t; }
+
+let ripK = 0, crK = 0;
+// ground impact: a ripple runs out through the street, a crater stays, and the foundations nearby take damage
+function groundImpact(p, R, power) {
+  U.rip.value[ripK++ % 4].set(p.x, p.z, U.time.value, Math.min(6, 1.8 + power * 1.4));
+  U.cr.value[crK++ % 12].set(p.x, p.z, Math.min(30, 8 + R * 0.35), Math.min(2.8, 0.7 + power * 0.6));
+  fx.stamp(p.x, p.z, R * 0.45, 0.5, 0.15); // the crater shader draws the floor; this just dirties the street round it
+  fx.stamp(p.x, p.z, R * 0.8, 0.3, 0.05);
+  fx.chunkDust = 0; fx.noDust = 0.25; // the pound itself stays clean
+  const n = city.foundation(new THREE.Vector3(p.x, 3, p.z), R * 1.4, Math.min(0.9, 0.35 + power * 0.2));
+  slowMo = SLOW; // let the ripple and the damage read
+  if (n) audio.collapse();
+}
+function shockwave(p, R, power) {
+  const onGround = p.y - groundHeight(p.x, p.z) < 4;
+  if (onGround) groundImpact(p, R, power);
+  city.smash(p, R * 0.45, null, 1);
+  city.shatter(p, R * 1.3, null, 0.5);
+  frags.blast(p, R * 1.6, 14 * power);
+  for (const tr of trams.list) {
+    if (tr.state === 'dead' || tr.state === 'held') continue;
+    const d = tr.pos.distanceTo(p);
+    if (d < R * 1.4) { _v.copy(tr.pos).sub(p).setY(0).normalize().multiplyScalar(40 * power * (1 - d / (R * 1.4)) + 8).setY(14 + 20 * power); trams.fling(tr, _v); }
+  }
+  fx.debris.push(p, R * 1.5, 30 * power);
+  fx.ring(p.clone().setY(Math.max(groundHeight(p.x, p.z), p.y - 2)), R * 1.6, 0.8);
+  if (!onGround) fx.burstDust(p, R * 0.8, 18, R * 0.6);
+  fx.flash(p, R * 0.8, 1, 0.85, 0.6, 0.35);
+  fx.stamp(p.x, p.z, R * 0.6, 0.6, 0.4);
+  audio.boom(Math.min(2, 0.6 + R / 40));
+  shake = Math.max(shake, Math.min(1.4, 0.4 + R / 40));
+  hitStop = 0.05;
+}
+
+function punch(power) {
+  if (H.cool.punch > 0 || H.held) { if (H.held) throwHeld(); return; }
+  H.mode = 'dash'; H.modeT = 0.28 + power * 0.45; H.dashPower = power; H.punchT = 0.35;
+  H.vel.copy(camF).multiplyScalar(Math.max(H.vel.length(), 75 + power * 110 + lv('speed') * 10));
+  H.cool.punch = 0.35;
+  audio.whoosh();
+}
+function groundPound() {
+  if (!lv('pound') || H.cool.pound > 0) return toast(lv('pound') ? 'Recharging' : 'Ground Pound is locked. Press Tab.');
+  H.cool.pound = 1.2;
+  if (H.pos.y - groundHeight(H.pos.x, H.pos.z) > 4) { H.mode = 'pound'; H.vel.set(0, -120, 0); }
+  else shockwave(H.pos, 20 + lv('pound') * 8, 1.2 + lv('pound') * 0.4);
+}
+function meteor() {
+  if (!lv('meteor')) return toast('Meteor Dive is locked. Press Tab.');
+  if (H.cool.meteor > 0) return;
+  const alt = H.pos.y - groundHeight(H.pos.x, H.pos.z);
+  if (alt < 40) return toast('Fly higher than 40 m first');
+  if (!aimRay(2500)) { ray.p.copy(H.pos).addScaledVector(camF, 400); ray.p.y = 0; }
+  H.target.copy(ray.p); H.mode = 'meteor'; H.modeT = 6; H.meteorAlt = alt;
+  H.vel.copy(ray.p).sub(H.pos).normalize().multiplyScalar(190);
+  H.cool.meteor = 3; audio.sonic();
+}
+function grab() {
+  if (!lv('grab')) return toast('Grab & Throw is locked. Press Tab.');
+  if (H.held) return throwHeld();
+  const tr = trams.nearest(H.pos, 22);
+  if (!tr) return toast('No tram in reach');
+  tr.state = 'held'; H.held = tr; audio.bell();
+}
+function throwHeld() {
+  const tr = H.held; H.held = null;
+  tr.state = 'thrown';
+  trams.fling(tr, _v.copy(camF).multiplyScalar(95).add(H.vel));
+  audio.whoosh();
+}
+
+function stepHero(dt) {
+  const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const u = (keys.has('Space') ? 1 : 0) - (keys.has('KeyC') || keys.has('KeyX') || keys.has('ControlLeft') ? 1 : 0);
+  if (keys.has('ArrowLeft')) yaw += dt * 2; if (keys.has('ArrowRight')) yaw -= dt * 2;
+  const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  for (const k in H.cool) H.cool[k] = Math.max(0, H.cool[k] - dt);
+  H.punchT = Math.max(0, H.punchT - dt);
+  if (lmb) lmbT += dt;
+  let rad = smashR() + Math.min(0.6, H.vel.length() / 150), ry = smashRY();
+  H.bashT = Math.max(0, (H.bashT || 0) - dt);
+  if (H.mode === 'fly') {
+    _v.set(0, 0, 0).addScaledVector(camF, f).addScaledVector(camR, r); _v.y += u;
+    if (_v.lengthSq() > 1) _v.normalize();
+    const sp = boost ? boostV() : CRUISE;
+    if (_v.lengthSq() > 0.01) H.vel.lerp(_w.copy(_v).multiplyScalar(sp), 1 - Math.exp(-dt * (boost ? 1.8 : 3.2)));
+    else H.vel.multiplyScalar(Math.exp(-dt * 2.6));
+  } else {
+    H.modeT -= dt;
+    if (H.mode === 'dash') { rad *= 1.2 + H.dashPower * 0.6; ry *= 1.1 + H.dashPower * 0.3; if (H.modeT <= 0) { if (H.dashPower > 0.4 || H.dashHit) shockwave(H.pos, 9 + H.dashPower * 16 * (1 + lv('charge') * 0.3), 0.8 + H.dashPower); H.dashHit = false; H.mode = 'fly'; } }
+    if (H.mode === 'pound') rad *= 1.4;
+    if (H.mode === 'meteor') { rad *= 2; ry *= 2; H.vel.copy(H.target).sub(H.pos).normalize().multiplyScalar(190); if (H.modeT <= 0) H.mode = 'fly'; }
+  }
+  const speed = H.vel.length();
+  const smashing = speed > SMASH_V || H.mode !== 'fly';
+  if (speed > 100 && !H.sonic) { H.sonic = true; audio.sonic(); fx.ring(H.pos, 12, 0.5, 0xffffff); }
+  if (speed < 80) H.sonic = false;
+  // sub-stepped move
+  const steps = Math.max(1, Math.ceil((speed * dt) / 1.2));
+  const sdt = dt / steps;
+  let destroyed = 0;
+  for (let s = 0; s < steps; s++) {
+    H.pos.addScaledVector(H.vel, sdt);
+    if (smashing) {
+      const n = smashAt(H.pos, rad, H.vel, 2, ry);
+      destroyed += n;
+      if (n && H.mode === 'fly') H.vel.multiplyScalar(Math.pow(0.997, n));
+      if (n && H.mode === 'dash') H.dashHit = true;
+    } else if (city.collideSphere(H.pos, 0.9, _p)) {
+      // holding Space against a ceiling (or C against a floor) bashes through it, no run-up needed
+      const l0 = _p.length();
+      if (l0 > 1e-5 && H.bashT <= 0 && ((u > 0 && _p.y < -0.5 * l0) || (u < 0 && _p.y > 0.5 * l0))) {
+        const dirY = u > 0 ? 1 : -1;
+        const n = smashAt(_w.copy(H.pos).setY(H.pos.y + dirY * 1.1), smashR() + 0.4, _v.set(0, dirY * 25, 0), 2, 1.4);
+        if (n) { H.bashT = 0.12; H.punchT = 0.25; H.vel.y = dirY * 14; shake = Math.max(shake, 0.25); destroyed += n; continue; }
+      }
+      H.pos.add(_p);
+      const l = _p.length(); if (l > 1e-5) { _p.divideScalar(l); const vn = H.vel.dot(_p); if (vn < 0) H.vel.addScaledVector(_p, -vn); }
+    }
+    const g = Math.max(groundHeight(H.pos.x, H.pos.z), isWater(H.pos.x, H.pos.z) ? WATER_Y : -999) + 1.07;
+    if (H.pos.y < g) {
+      if (H.mode === 'pound') { H.pos.y = g; shockwave(H.pos, 20 + lv('pound') * 8, 1.2 + lv('pound') * 0.4); H.mode = 'fly'; H.vel.set(0, 0, 0); }
+      else if (H.mode === 'meteor') { H.pos.y = g; shockwave(H.pos, 22 + lv('meteor') * 9 + Math.min(H.meteorAlt, 320) * 0.08, 2 + lv('meteor') * 0.5); H.mode = 'fly'; H.vel.set(0, 0, 0); }
+      else {
+        if (H.vel.y < -45) { fx.burstDust(H.pos, 8, 8, 8); fx.stamp(H.pos.x, H.pos.z, 6, 0.3, 0.2); audio.hit(4); shake = 0.5; }
+        H.pos.y = g; if (H.vel.y < 0) H.vel.y = 0;
+      }
+    }
+  }
+  if (H.mode === 'meteor' && H.pos.distanceTo(H.target) < 4) { shockwave(H.pos, 22 + lv('meteor') * 9 + Math.min(H.meteorAlt, 320) * 0.08, 2 + lv('meteor') * 0.5); H.mode = 'fly'; H.vel.multiplyScalar(0.1); }
+  H.pos.y = Math.min(H.pos.y, 1500);
+  const lim = 6000; H.pos.x = Math.max(-lim, Math.min(lim, H.pos.x)); H.pos.z = Math.max(-lim, Math.min(lim, H.pos.z));
+  if (destroyed) hitStop = Math.max(hitStop, Math.min(0.035, destroyed * 0.006));
+  // heat vision
+  H.heat = rmb && lv('heat') > 0 && !menuOpen;
+  if (rmb && !lv('heat') && !H.heatWarned) { toast('Heat Vision is locked. Press Tab.'); H.heatWarned = true; }
+  if (!rmb) H.heatWarned = false;
+  if (H.heat) heatVision(dt);
+  beam.visible = H.heat;
+  // held tram rides overhead
+  if (H.held) {
+    const tr = H.held;
+    tr.pos.copy(H.pos); tr.pos.y += 1.3;
+    tr.quat.setFromAxisAngle(_w.set(0, 1, 0), H.face + Math.PI / 2);
+  }
+}
+
+// heat vision beam
+const beamMat = new THREE.MeshBasicMaterial({ color: 0xff5a1e, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+const beam = new THREE.Group();
+for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), beamMat); m.userData.s = s; beam.add(m); }
+beam.visible = false; scene.add(beam);
+const heatLight = new THREE.PointLight(0xff6a2a, 0, 40, 2); scene.add(heatLight);
+function heatVision(dt) {
+  const hit = aimRay(700);
+  const end = hit ? ray.p : _p.copy(camera.position).addScaledVector(camF, 700);
+  const eyes = hero.eyes(_w);
+  beam.children.forEach((m) => {
+    const o = _v.copy(eyes).addScaledVector(camR, m.userData.s * 0.06);
+    m.position.copy(o); m.lookAt(end); m.scale.set(1 + Math.random() * 0.25, 1 + Math.random() * 0.25, o.distanceTo(end));
+  });
+  heatLight.position.copy(end); heatLight.intensity = 60;
+  if (!hit) return;
+  const lvl = lv('heat');
+  fx.sparks(end, 2, 1, 0.6, 0.25, 9, 0.35);
+  if (Math.random() < 0.5) fx.flash(end, 1.2 + lvl * 0.3, 1, 0.5, 0.15, 0.08);
+  if (ray.kind === 'cell') {
+    // a laser, not a blast: a thin cut every few hundredths of a second along wherever the beam sweeps
+    H.heatAcc = (H.heatAcc || 0) + dt * (1 + lvl * 0.5);
+    if (H.heatAcc > 0.03) { H.heatAcc = 0; if (city.smash(end, 0.35 + lvl * 0.08, camF, -1, 63, 0.3 + lvl * 0.05) && Math.random() < 0.3) audio.hit(0.4); }
+  } else if (ray.kind === 'ground') fx.stamp(end.x, end.z, 2, 0, 0.08);
+  for (const tr of trams.list) if (tr.state !== 'dead' && tr.state !== 'held' && trams.hits(tr, end, 2)) { trams.fling(tr, _v.set(Math.random() - 0.5, 1, Math.random() - 0.5).multiplyScalar(18)); fx.flash(end, 14, 1, 0.5, 0.15, 0.5); audio.boom(0.7); }
+}
+
+// ---------- camera ----------
+const _cf = new THREE.Vector3(), _cr = new THREE.Vector3(), sstep = (x) => x * x * (3 - 2 * x);
+function updateCamera(dt) {
+  camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  camR.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  const speed = H.vel.length();
+  const target = _p.copy(H.pos).add(_v.set(0, 0.9, 0));
+  let dist = camDist * (1 + Math.min(0.6, speed / 250));
+  // ground-pound slow-mo: swing round to a three-quarter view from higher up and pull back, then return
+  const ct = SLOW - slowMo, cine = slowMo > 0 ? sstep(Math.min(1, ct / 0.45)) * sstep(Math.min(1, slowMo / 0.7)) : 0;
+  const cyaw = yaw + 0.8 * cine, cpitch = pitch + (-0.6 - pitch) * cine;
+  const cF = _cf.set(Math.sin(cyaw) * Math.cos(cpitch), Math.sin(cpitch), Math.cos(cyaw) * Math.cos(cpitch));
+  const cR = _cr.set(Math.cos(cyaw), 0, -Math.sin(cyaw));
+  dist += (Math.max(dist * 2.4, 26) - dist) * cine;
+  // pull in if a standing cell is between hero and camera
+  for (let k = 1; k <= 8; k++) {
+    const t = (k / 8) * dist;
+    const x = target.x - cF.x * t, y = target.y - cF.y * t + 0.5, z = target.z - cF.z * t;
+    if (city.cellAt(x, y, z)) { dist = Math.max(2.2, t - 1.2); break; }
+  }
+  camera.position.copy(target).addScaledVector(cF, -dist).addScaledVector(cR, 0.55 * (1 - cine));
+  camera.position.y += 0.5;
+  const gy = groundHeight(camera.position.x, camera.position.z) + 0.8;
+  if (camera.position.y < gy) camera.position.y = gy;
+  if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; camera.position.z += (Math.random() - 0.5) * shake; }
+  shake = Math.max(0, shake - dt * 1.6);
+  camera.lookAt(_w.copy(camera.position).add(cF));
+  const fov = 66 + Math.min(1, Math.max(0, (speed - 25) / 140)) * 24;
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+}
+
+// ---------- HUD & menu ----------
+const fmtT = (t) => (t >= 1e6 ? (t / 1e6).toFixed(2) + ' Mt' : t >= 1e4 ? (t / 1e3).toFixed(1) + ' kt' : Math.round(t).toLocaleString() + ' t');
+let toastT = 0;
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); toastT = 2.2; }
+let lastAfford = 0;
+function hud(dt) {
+  $('tonnes').textContent = fmtT(city.tonnes);
+  $('wallet').textContent = fmtT(wallet());
+  $('lev').textContent = city.levelled;
+  $('pct').textContent = ((city.cells / city.totalCells) * 100).toFixed(2) + '%';
+  $('clock').textContent = sky.timeString();
+  $('spd').textContent = Math.round(H.vel.length() * 3.6) + ' km/h';
+  $('alt').textContent = Math.round(H.pos.y - groundHeight(H.pos.x, H.pos.z)) + ' m';
+  const afford = UPG.filter((u) => lv(u.id) < u.costs.length && u.costs[lv(u.id)] <= wallet()).length;
+  if (afford > lastAfford) toast('Upgrade ready. Press Tab.');
+  lastAfford = afford;
+  $('tabhint').classList.toggle('glow', afford > 0);
+  const bar = UPG.filter((u) => ['grab', 'pound', 'heat', 'charge', 'meteor'].includes(u.id)).map((u) => `<span class="ab ${lv(u.id) ? '' : 'off'}"><b>${u.key}</b> ${u.name}</span>`).join('');
+  if (bar !== hud.bar) { $('abar').innerHTML = bar; hud.bar = bar; }
+  const charging = lv('charge') && lmb && lmbT > 0.1;
+  $('chargeWrap').classList.toggle('on', !!charging);
+  $('charge').style.width = charging ? Math.min(100, (lmbT / 1.2) * 100) + '%' : '0%';
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
+}
+function renderMenu() {
+  $('mwallet').textContent = fmtT(wallet());
+  $('upgrades').innerHTML = UPG.map((u) => {
+    const l = lv(u.id), max = u.costs.length, cost = u.costs[l];
+    const pips = Array.from({ length: max }, (_, k) => `<i class="${k < l ? 'on' : ''}"></i>`).join('');
+    const can = l < max && cost <= wallet();
+    const label = l >= max ? 'Maxed' : `${l ? 'Upgrade' : 'Unlock'} · ${fmtT(cost)}`;
+    return `<div class="up"><div class="uh"><span class="un">${u.name}</span><span class="uk">${u.key}</span></div><p>${u.desc}</p><div class="uf"><span class="pips">${pips}</span><button data-id="${u.id}" ${can ? '' : 'disabled'}>${label}</button></div></div>`;
+  }).join('');
+  $('q').value = settings.quality; $('ts').value = settings.dayMode || String(settings.timeSpeed); $('furn').value = String(settings.furniture); $('tod').value = sky.hour; $('vol').value = settings.volume; $('sens').value = settings.sens;
+}
+$('upgrades').addEventListener('click', (e) => {
+  const id = e.target.dataset?.id; if (!id) return;
+  const u = UPG.find((x) => x.id === id), l = lv(id);
+  if (l >= u.costs.length || u.costs[l] > wallet()) return;
+  save.spent += u.costs[l]; save.lv[id] = l + 1; persist(); renderMenu();
+});
+$('sandbox').addEventListener('click', () => { for (const u of UPG) save.lv[u.id] = u.costs.length; persist(); renderMenu(); toast('Sandbox: everything unlocked'); });
+$('resetUp').addEventListener('click', () => { save.lv = {}; save.spent = 0; save.earned = 0; city.tonnes = 0; persist(); renderMenu(); });
+$('q').addEventListener('change', (e) => { settings.quality = e.target.value; store.set('settings', settings); $('qnote').textContent = 'Reload the page to apply.'; });
+$('ts').addEventListener('change', (e) => { setDay(e.target.value); });
+function setDay(v) {
+  settings.dayMode = v;
+  if (v === 'noon') { settings.timeSpeed = 0; sky.hour = 12.5; }
+  else if (v === 'night') { settings.timeSpeed = 0; sky.hour = 0; }
+  else settings.timeSpeed = +v;
+  store.set('settings', settings);
+}
+$('furn').addEventListener('change', (e) => { settings.furniture = +e.target.value; city.furniture = !!settings.furniture; store.set('settings', settings); });
+$('tod').addEventListener('input', (e) => { sky.hour = +e.target.value; });
+$('vol').addEventListener('input', (e) => { settings.volume = +e.target.value; audio.setVolume(settings.volume); store.set('settings', settings); });
+$('sens').addEventListener('input', (e) => { settings.sens = +e.target.value; store.set('settings', settings); });
+$('resume').addEventListener('click', () => toggleMenu());
+function toggleMenu() {
+  menuOpen = !menuOpen;
+  $('menu').classList.toggle('on', menuOpen);
+  if (menuOpen) { renderMenu(); if (document.pointerLockElement) document.exitPointerLock(); keys.clear(); lmb = rmb = false; }
+  else requestLock();
+}
+$('go').addEventListener('click', () => {
+  started = true;
+  $('intro').classList.add('gone');
+  audio.start(); audio.setVolume(settings.volume);
+  requestLock();
+});
+setInterval(persist, 5000);
+addEventListener('beforeunload', persist);
+
+// ---------- loop ----------
+let last = performance.now(), acc = 0, frames = 0, frameMs = 16, lodT = 0;
+resize();
+setStatus('');
+$('go').disabled = false; $('go').textContent = 'Click to fly';
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  frameMs = frameMs * 0.95 + (dt * 1000) * 0.05;
+  if (menuOpen) dt = 0;
+  if (hitStop > 0) { hitStop -= dt; dt *= 0.25; }
+  if (slowMo > 0) { slowMo -= dt; const k = Math.max(0, slowMo / SLOW); dt *= 1 - 0.75 * Math.min(1, k * 1.6); }
+  U.time.value += dt;
+  fx.frameStart();
+  crumbleBudget = 60;
+  if (started && dt > 0) stepHero(dt);
+  updateCamera(Math.max(dt, 1e-3));
+  updateGroundPatch(camera.position);
+  if (dt > 0) {
+    city.update(dt);
+    frags.update(dt);
+    trams.update(dt, city, fx, (p, n) => { audio.hit(n); shake = Math.max(shake, 0.3); });
+    fx.update(dt, city);
+  }
+  // facing
+  const sp = H.vel.length();
+  const mv = sp > 6 ? Math.atan2(H.vel.x, H.vel.z) : yaw;
+  let dYaw = ((mv - H.face + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  H.face += dYaw * Math.min(1, (dt || 0.016) * 8);
+  const horiz = Math.hypot(H.vel.x, H.vel.z);
+  const flyBlend = Math.min(1, Math.max(0, (sp - 8) / 14));
+  const vp = Math.atan2(H.vel.y, horiz || 1e-3);
+  const lean = H.mode === 'pound' ? 0 : flyBlend * (Math.PI / 2 - vp) + (1 - flyBlend) * Math.min(0.3, sp * 0.03);
+  hero.update(dt || 0.016, H.pos, H.face, {
+    flyBlend, lean, bank: Math.max(-0.5, Math.min(0.5, -dYaw * 2)) * flyBlend, speed: sp, boost: keys.has('ShiftLeft') && sp > 50,
+    punch: H.punchT, charge: lv('charge') && lmb ? Math.min(1, lmbT / 1.2) : 0, grab: !!H.held, pound: H.mode === 'pound', heat: H.heat,
+  }, camera.position);
+  if (!H.heat) heatLight.intensity = 0;
+  sky.update(dt, (settings.timeSpeed * 24) / (DAY_MINUTES * 60), H.pos, camera.position);
+  if (sky.lampMat) sky.lampMat.emissiveIntensity = U.night.value * 3;
+  if (sky.haloMat) sky.haloMat.emissiveIntensity = 0.2 + U.night.value * 2.5;
+  fx.light.copy(sky.dayLight).addScalar(0.12);
+  bloom.strength = 0.22 + 0.5 * U.night.value;
+  bloom.threshold = 0.9 - 0.25 * U.night.value;
+  audio.frame(sp, city.rumble, H.heat);
+  if (city.blocks.length) { let near = 1e9; for (const c of city.blocks) near = Math.min(near, c.pos.distanceTo(H.pos)); shake = Math.max(shake, Math.min(0.7, city.rumble * 0.004) * Math.max(0.15, 1 - near / 600)); }
+  lodT -= dt; if (lodT <= 0) { city.lod(camera.position); lodT = 0.5; }
+  // adaptive resolution
+  if (++frames % 60 === 0) {
+    if (frameMs > 24 && dpr > 0.6) { dpr = Math.max(0.6, dpr - 0.1); resize(); }
+    else if (frameMs < 13 && dpr < maxDPR) { dpr = Math.min(maxDPR, dpr + 0.05); resize(); }
+  }
+  hud(dt);
+  composer.render();
+}
+requestAnimationFrame(frame);
+window.__game = { H, city, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };

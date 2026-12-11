@@ -1,0 +1,37 @@
+# Captain Cavendish: notes for later
+
+- **Kaiju mode: WyZilla.** An original kaiju, designed later, with its own silhouette and palette. Walks, leaps and climbs rather than flies. Size growth is an upgrade.
+- **Ant-cloud pedestrians (for Kaiju mode).** Thousands of GPU-instanced pedestrians run as a flow field on the street grid, with no per-person physics. They scatter away from the player and from impacts, and debris parts the crowd. Keep the simulation on the GPU or in a worker so CPU cost stays near zero.
+- **Banana first.** Kaiju mode is a separate game feel (walk, stomp, climb), built after the hero game is solid.
+- **More heroes:** pick from the menu.
+- **Cars and buses** on non-tram streets.
+- **Bridges** become destructible structures.
+
+## v3 follow-ups
+- Laneways: add overhead festoon lights, cafe awnings, maybe a walk-the-lanes mode.
+- Office plans beyond 'core' still sparse: add partition runs and lift lobbies per plan.
+- Laser/heat vision: sweep a cut line through a whole level (probabilistic pancake already supports it).
+- Shadows don't follow buckling (depth material is unpatched); fine while it stays subtle.
+
+## v4.2–4.6 (articulated collapse) — state for next session
+- Tipping sections become chains of 5–7-floor rigid bodies (Block mode 'body'), joined by 4 corner spring ties (City.joints, stepBodies, substeps of about 7 ms). Ties snap individually; `slack` grows as floors pancake.
+- Contacts in Block.bodyContacts: one probe per cell (lowest corner) vs ground, standing cells and other bodies. Fast or overloaded contacts crush. Neighbouring buildings hold 30% more often than the building's own stub.
+- Pancake-while-tumbling: while a segment bears on something, its low-end floors crush at 0.55→1 floors/s. Cells also flake off (3.5% per second plus spin and impact terms).
+- evaluate(): tall stacks (>8 floors above) often turn 'tip' into a leaning 'crush'. A drop switches to body at 30° tilt.
+- Plates (frag.js) capped at 8 m/s up and 20 m/s horizontal; bodies capped at 4 m/s up.
+- Open: "extraordinary arcs" not reproduced in stepped tests (max body vy 2 m/s, plates were up to 47 m/s before caps). If they persist, log the source in live play: hero blast vs plates vs bodies.
+- Tuning knobs: the pancake rate (`this.pk`), the flake rate (`this.flake`), the tall-stack crush chance in evaluate, and the 30% toughness in bodyContacts.
+- v4.7: whiplash root cause was a drop (pancake) block accumulating uncapped spin (~10 rad/s) from contact torque, then converting to a chain (top segment 1200 m/s). Now: per-body spin cap `wcap = min(1.5, 2.2*sqrt(g/size))` in all modes; chains inherit capped spin; energy clamp |v| ≤ sqrt(2g(y0-y)+16); ties critically damped plus relative-spin damping; full gravity for bodies.
+- v4.8: every collapse starts as a pancake ('drop'). Former 'tip' decisions strip the weak side's columns and give the drop block a lean (`axis*0.16`). It becomes a body chain only past 30° tilt (`toBody` at up.y < 0.87). Pure pancakes roughly ×2: lean only if ecc > 0.12, lean k = 0.05 + ecc×0.4 (max 0.2), contact-torque factor 0.1.
+- v4.9 (current, artifact version 1796995311-3ab0): neighbour toughness 1.15 (from 1.3); a neighbour cell is crushed by debris with probability 0.85; in drop mode, static neighbour cells are crushed with probability 0.85. User signed off on the collapse physics ("chunking breaking falling is spot on").
+
+## Next session
+- Characters etc. (user's plan for tomorrow): ant-cloud pedestrians, kaiju mode (WyZilla), hero polish.
+- Still open: verify live play for laser cut, furniture tints, plate arcs (capped), domino rate.
+- Test harness: scratchpad step.js steps city.update(0.05) in-page (the container renders at ~2.5 fps). Scenarios: t10 (lopsided topple), t12 (pancake), t18 (ground pound). Serve with `python3 -m http.server 8765` from /home/user/cavendish.
+- The artifact holds every game file plus notes.md; to restore, download the artifact files (slug f5a776ef-3b10-451c-b758-6ec10ea7f75b).
+
+## v5 (optimisation pass)
+- Ground: coarse 15 m grid (30 m and wider rings past 1400 m) plus a camera-following 7.5 m patch (600 m square, snapped to 15 m). The coarse ground drops 14 m under the patch (HOLE define, uniform uHole). The shader uses world position (`gwp`) so the patch can move. Ground triangles fell from 520k to about 150k; whole-frame triangles from 882k to 507k; SwiftShader frame rate up about 45%.
+- Collapse path: removed a duplicate rebuildDetail (about 23 ms hitch) in both the crush and tip branches; evaluate() reuses its BFS buffers instead of allocating per call.
+- Remaining hot spots: buildDetail itself (~20 ms per rebuild), evaluate (~8 ms) on large buildings. Candidates: rebuild only changed instance ranges; run evaluate over several frames.

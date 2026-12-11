@@ -1,0 +1,349 @@
+// world.js: Melbourne-ish layout (Hoddle Grid, Yarra, parks), terrain, building specs.
+// World axes: +x east, -z north. 1 unit = 1 metre.
+
+export const NS_X = [-800, -600, -400, -200, 0, 200, 400, 600, 800]; // Spencer .. Spring
+export const EW_Z = [400, 200, 0, -200, -400]; // Flinders, Collins, Bourke, Lonsdale, La Trobe
+export const RIVER_HW = 48;
+export const WATER_Y = -1.6;
+export const HARBOUR = [-1900, -1260, 140, 900];
+export const STADIUM = { x: -1060, z: -110, rx: 118, rz: 98 };
+export const PARKS = [
+  [-585, -415, -628, -415], // Flagstaff Gardens
+  [910, 1190, -260, 190], // Fitzroy Gardens
+  [830, 900, 40, 190], // Treasury Gardens
+];
+
+export function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const riverZ = (x) => 520 + 150 * (1 - Math.cos((x - 50) / 700));
+export const inRect = (x, z, r) => x > r[0] && x < r[1] && z > r[2] && z < r[3];
+export const isWater = (x, z) => Math.abs(z - riverZ(x)) < RIVER_HW || inRect(x, z, HARBOUR);
+
+export function groundHeight(x, z) {
+  let h = 0;
+  const d = Math.abs(z - riverZ(x));
+  if (d < RIVER_HW + 14) h = -7 * sm(RIVER_HW + 14, RIVER_HW - 6, d);
+  if (x > HARBOUR[0] - 14 && x < HARBOUR[1] + 14 && z > HARBOUR[2] - 14 && z < HARBOUR[3]) {
+    const din = Math.min(x - HARBOUR[0], HARBOUR[1] - x, z - HARBOUR[2]);
+    h = Math.min(h, -7 * sm(-14, 6, din));
+  }
+  const r = Math.hypot(x, z);
+  if (r > 2300) {
+    const hill = (0.5 + 0.5 * Math.sin(x * 0.0017) * Math.cos(z * 0.0013)) * 0.7 + 0.3 * (0.5 + 0.5 * Math.sin((x + z) * 0.0031));
+    h += hill * 38 * sm(2300, 3800, r) * sm(RIVER_HW + 40, RIVER_HW + 260, d);
+  }
+  return h;
+}
+
+// facade styles: 0 glass curtain, 1 concrete punched, 2 residential, 3 heritage, 4 gold crown, 5 shed/stadium,
+// 6 glass with deep vertical fins, 7 ribbon windows (continuous glass band over a concrete spandrel)
+export const STY = [[1.6, 0.9, 0.74], [3.2, 0.5, 0.45], [3.8, 0.8, 0.62], [3.4, 0.42, 0.5], [1.5, 0.92, 0.8], [6, 0, 0], [1.25, 0.8, 0.92], [3, 0.9, 0.42]];
+const FH = [3.8, 3.6, 3.15, 4.4, 3.3, 7, 3.8, 3.7];
+const clampi = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Pedestrian laneways between Elizabeth and Swanston: one north-south cut per half-block, jogging
+// along the little streets, so a walk from Flinders St station runs north with left and right turns.
+export const LANES = (() => {
+  const xs = [70, 118, 92, 142, 58, 104, 128, 80];
+  const out = [];
+  for (let j = 0; j < 4; j++) {
+    const zs = EW_Z[j] - 15, zn = EW_Z[j + 1] + 15, lz = (EW_Z[j] + EW_Z[j + 1]) / 2;
+    out.push([xs[j * 2] - 2.5, xs[j * 2] + 2.5, lz + 5, zs]);
+    out.push([xs[j * 2 + 1] - 2.5, xs[j * 2 + 1] + 2.5, zn, lz - 5]);
+  }
+  return out;
+})();
+
+function mkStyle(style, glass, frame, seed, R) {
+  const b = STY[style], j = () => 0.86 + R() * 0.28;
+  return { style, glass, frame, seed, bw: b[0] * j(), ww: Math.min(0.95, b[1] * j()), wh: Math.min(0.92, b[2] * j()) };
+}
+
+// Building spec with real massing. o.w/o.d = lot; o.tw/o.td = tower footprint (smaller = podium below).
+// Output boxes are disjoint cell ranges [x0,x1,y0,y1,z0,z1,styleIndex]; style 0 main, 1 podium, 2 crown.
+function spec(o) {
+  const R = mulberry(((o.seed ?? 1) * 7919 + 17) | 0);
+  const style = o.style;
+  const plan = o.plan || (style === 5 ? 'park' : style === 3 ? 'herit' : style === 2 ? 'corr' : (o.tw ?? o.w) < 24 && R() < 0.6 ? 'side' : 'core');
+  const cs = plan === 'herit' ? 5.6 : plan === 'corr' ? 6.6 : plan === 'park' ? 8.5 : 8;
+  const nx = Math.max(1, Math.round(o.w / cs)), nz = Math.max(1, Math.round(o.d / cs));
+  const fh = o.fh || FH[style];
+  const ny = Math.max(1, Math.round(o.h / fh));
+  const glass = o.glass ?? 0, frame = o.frame ?? 0, seed = o.seed ?? 1;
+  const styles = [mkStyle(style, glass, frame, seed, R)];
+  const boxes = [];
+  let podiumPark = false, coreBox = 0, top = 'flat', decor = o.decor || null;
+  if (o.simple || ny < 2) boxes.push([0, nx, 0, ny, 0, nz, 0]);
+  else {
+    let x0 = 0, x1 = nx, z0 = 0, z1 = nz, y = 0;
+    const tnx = o.tw ? clampi(Math.round(o.tw / cs), 1, nx) : nx, tnz = o.td ? clampi(Math.round(o.td / cs), 1, nz) : nz;
+    // podium: fills the lot, its own facade; sometimes a car park
+    if ((tnx < nx || tnz < nz) && ny > 9) {
+      const py = clampi(2 + Math.floor(R() * 5), 2, ny - 5);
+      const pst = [1, 3, 7, 1, 6, 2][(R() * 6) | 0];
+      podiumPark = pst === 1 && R() < 0.45;
+      styles.push(mkStyle(pst, (R() * 5) | 0, (R() * 4) | 0, seed + 3, R));
+      boxes.push([0, nx, 0, py, 0, nz, 1]);
+      y = py;
+      const pick = (n, t) => (R() < 0.5 ? (n - t) >> 1 : R() < 0.5 ? 0 : n - t);
+      x0 = pick(nx, tnx); x1 = x0 + tnx; z0 = pick(nz, tnz); z1 = z0 + tnz;
+    } else if (styles.length < 2) styles.push(styles[0]);
+    const w = x1 - x0, d = z1 - z0, hgt = ny - y;
+    const tall = ny * fh > 60;
+    // choose a top: the silhouette is what reads from a distance
+    const opts = tall
+      ? [['flat', 1], ['setback', 3], ['tiers', w >= 5 && d >= 5 ? 2 : 0], ['stagger', 2], ['crown', 3], ['notch', 2], ['split', w >= 4 || d >= 4 ? 2 : 0]]
+      : [['flat', 3], ['setback', hgt >= 3 ? 2 : 0], ['stagger', 2], ['court', w >= 3 && d >= 3 && hgt >= 2 ? 2 : 0], ['notch', 1]];
+    let tot = 0; for (const [, wgt] of opts) tot += wgt;
+    let r = R() * tot; top = 'flat';
+    for (const [k, wgt] of opts) { if ((r -= wgt) < 0) { top = k; break; } }
+    if (o.top) top = o.top;
+    coreBox = boxes.length;
+    const add = (a, b, c, e, f, g, s) => { if (b > a && e > c && g > f) boxes.push([a, b, c, e, f, g, s]); };
+    if (top === 'setback' && (w >= 3 || d >= 3) && hgt >= 3) {
+      const yb = y + clampi(Math.floor(hgt * (0.62 + R() * 0.22)), 1, hgt - 1);
+      add(x0, x1, y, yb, z0, z1, 0);
+      const ix = w >= 3 ? 1 : 0, iz = d >= 3 ? 1 : 0, side = R() < 0.4;
+      add(x0 + ix, x1 - (side ? 0 : ix), yb, ny, z0 + (side ? 0 : iz), z1 - iz, 0);
+    } else if (top === 'tiers' && w >= 5 && d >= 5 && hgt >= 6) {
+      const y1 = y + Math.floor(hgt * 0.5), y2 = y + Math.floor(hgt * 0.8);
+      add(x0, x1, y, y1, z0, z1, 0); add(x0 + 1, x1 - 1, y1, y2, z0 + 1, z1 - 1, 0); add(x0 + 2, x1 - 2, y2, ny, z0 + 2, z1 - 2, 0);
+    } else if ((top === 'stagger' || top === 'split') && (w >= 2 || d >= 2) && hgt >= 3) {
+      const drop = top === 'split' ? clampi(Math.floor(hgt * (0.25 + R() * 0.25)), 1, hgt - 1) : clampi(Math.floor(hgt * (0.08 + R() * 0.18)), 1, hgt - 1);
+      if (w >= d) { const m = x0 + Math.max(1, Math.floor(w * (0.35 + R() * 0.3))); const hiL = R() < 0.5; add(x0, m, y, hiL ? ny : ny - drop, z0, z1, 0); add(m, x1, y, hiL ? ny - drop : ny, z0, z1, 0); }
+      else { const m = z0 + Math.max(1, Math.floor(d * (0.35 + R() * 0.3))); const hiL = R() < 0.5; add(x0, x1, y, hiL ? ny : ny - drop, z0, m, 0); add(x0, x1, y, hiL ? ny - drop : ny, m, z1, 0); }
+    } else if (top === 'crown' && hgt >= 6) {
+      const yc = ny - (2 + Math.floor(R() * 3));
+      add(x0, x1, y, yc, z0, z1, 0);
+      const cst = [1, 6, 7, style][(R() * 4) | 0];
+      while (styles.length < 2) styles.push(styles[0]);
+      styles.push(mkStyle(cst, (R() * 5) | 0, (R() * 4) | 0, seed + 9, R));
+      const ins = w >= 4 && d >= 4 && R() < 0.6 ? 1 : 0;
+      add(x0 + ins, x1 - ins, yc, ny, z0 + ins, z1 - ins, 2);
+    } else if (top === 'notch' && w >= 2 && d >= 2 && hgt >= 3) {
+      const yb = y + clampi(Math.floor(hgt * (0.45 + R() * 0.35)), 1, hgt - 1);
+      add(x0, x1, y, yb, z0, z1, 0);
+      const cx = R() < 0.5, cz = R() < 0.5;
+      // remove one corner column above yb
+      const ax = cx ? x0 + 1 : x0, bx = cx ? x1 : x1 - 1;
+      add(x0, x1, yb, ny, cz ? z0 + 1 : z0, cz ? z1 : z1 - 1, 0);
+      add(ax, bx, yb, ny, cz ? z0 : z1 - 1, cz ? z0 + 1 : z1, 0);
+    } else if (top === 'court' && w >= 3 && d >= 3) {
+      // light well: a corner bay open above the ground floor
+      add(x0, x1, y, y + 1, z0, z1, 0);
+      const qx = x0 + Math.floor(w / 2), qz = z0 + Math.floor(d / 2);
+      add(x0, x1, y + 1, ny, z0, qz, 0);
+      add(x0, qx, y + 1, ny, qz, z1, 0);
+    } else { top = 'flat'; add(x0, x1, y, ny, z0, z1, 0); }
+    if (boxes.length === coreBox) boxes.push([x0, x1, y, ny, z0, z1, 0]);
+  }
+  while (styles.length < 3) styles.push(styles[styles.length - 1]);
+  // roof ornament
+  const H = ny * fh;
+  if (!decor && !o.simple && H > 18) {
+    const r = R();
+    if (style === 3) decor = r < 0.5 ? 'parapet' : null;
+    else if (H > 150) decor = r < 0.22 ? 'mast' : r < 0.4 ? 'fins' : r < 0.52 ? 'helipad' : r < 0.6 ? 'halo' : null;
+    else if (H > 40) decor = r < 0.12 ? 'pyramid' : r < 0.22 ? 'fins' : r < 0.3 ? 'mast' : null;
+  }
+  const colW = plan === 'corr' ? 0.3 : plan === 'park' ? 0.9 : plan === 'herit' ? 0.5 : 0.7;
+  const colD = plan === 'corr' ? 1.2 : colW;
+  return {
+    x0: o.x0, z0: o.z0, yaw: o.yaw || 0, nx, ny, nz, cw: o.w / nx, cd: o.d / nz, ch: fh,
+    style, glass, frame, seed, decor, plan, styles, boxes, coreBox, top, podiumPark,
+    beams: (plan === 'core' || plan === 'side' || plan === 'park') && R() < 0.4, colW, colD, rand: R, simple: !!o.simple,
+  };
+}
+
+export function genCity(seed = 1835) {
+  const R = mulberry(seed);
+  const specs = [], plazas = [];
+
+  const height = (cx, cz, zone) => {
+    if (zone === 'dock') return 30 + R() * 130;
+    if (zone === 'low') return 7 + Math.pow(R(), 2) * 32;
+    let h = 12 + Math.pow(R(), 1.8) * 85;
+    const qv = Math.exp(-(((cx + 50) / 450) ** 2 + ((cz + 380) / 240) ** 2));
+    if (R() < 0.07 + 0.3 * qv) h = 115 + R() * 110 + qv * 70;
+    if (cx > 380 && cz > -120) h *= 0.75; // "Paris end": lower and older
+    if (cz > 290) h *= 0.8;
+    return h;
+  };
+
+  const make = (x0, x1, z0, z1, zone) => {
+    const w = x1 - x0, d = z1 - z0;
+    if (w < 5 || d < 5) return;
+    const h = height((x0 + x1) / 2, (z0 + z1) / 2, zone);
+    let style;
+    if (h < 28) style = R() < 0.5 ? 3 : [1, 2, 7, 2][(R() * 4) | 0];
+    else if (h < 90) style = [0, 1, 2, 6, 3, 7, 0, 2][(R() * 8) | 0];
+    else style = [0, 0, 6, 2, 0, 6, 2][(R() * 7) | 0];
+    if (style === 3 && h > 46) style = 1;
+    let tw, td;
+    if (h > 60) { tw = Math.min(w, 20 + R() * 26); td = Math.min(d, 20 + R() * 26); if (h > 110) { tw = Math.min(tw, 46); td = Math.min(td, 46); } }
+    specs.push(spec({ x0, z0, w, d, tw, td, h, style, glass: (R() * 5) | 0, frame: (R() * 4) | 0, seed: R() * 1000 }));
+  };
+
+  const fill = (x0, x1, z0, z1, zone) => {
+    const cut = zone === 'cbd' ? LANES.find((l) => l[0] > x0 && l[1] < x1 && Math.abs((l[2] + l[3]) / 2 - (z0 + z1) / 2) < 30) : null;
+    let x = x0;
+    while (x < x1 - 6) {
+      let w = zone === 'dock' ? 30 + R() * 30 : zone === 'low' ? 12 + R() * 18 : 14 + R() * 30;
+      if (x1 - (x + w) < 12) w = x1 - x;
+      let lx0 = x, lx1 = x + w;
+      x += w;
+      if (cut && lx0 < cut[1] && lx1 > cut[0]) {
+        // the laneway passes through: split the lot around it
+        const segs = [[lx0, cut[0]], [cut[1], lx1]];
+        for (const [a, b] of segs) if (b - a > 6) make(a + 0.4, b - 0.4, z0 + 0.4, z1 - 0.4, zone);
+        continue;
+      }
+      if (R() < 0.18 && x < x1 - 20) x += 4; // laneway
+      const D = z1 - z0;
+      const lots = D > 60 && R() < 0.5 ? [[z0, z0 + D / 2 - 1], [z0 + D / 2 + 1, z1]] : [[z0, z1]];
+      for (const [a, b] of lots) {
+        if (R() < (zone === 'dock' ? 0.3 : 0.04)) { plazas.push([lx0, lx1, a, b]); continue; }
+        make(lx0 + 0.4, lx1 - 0.4, a + 0.4, b - 0.4, zone);
+      }
+    }
+  };
+
+  // Hoddle Grid: 8 x 4 blocks, each split by a little street
+  for (let i = 0; i < 8; i++) {
+    const x0 = NS_X[i] + 15, x1 = NS_X[i + 1] - 15;
+    for (let j = 0; j < 4; j++) {
+      const zs = EW_Z[j] - 15, zn = EW_Z[j + 1] + 15, lz = (EW_Z[j] + EW_Z[j + 1]) / 2;
+      fill(x0, x1, lz + 5, zs, 'cbd');
+      fill(x0, x1, zn, lz - 5, 'cbd');
+    }
+  }
+  // North of La Trobe to Franklin; Carlton band beyond
+  for (let i = 0; i < 8; i++) {
+    const x0 = NS_X[i] + 15, x1 = NS_X[i + 1] - 15;
+    if (i !== 1 && i !== 3 && i !== 4) { fill(x0, x1, -628, -525, 'cbd'); fill(x0, x1, -515, -415, 'cbd'); }
+    fill(x0, x1, -890, -776, 'low');
+    fill(x0, x1, -766, -652, 'low');
+  }
+  // Docklands
+  fill(-1250, -830, 215, 385, 'dock');
+  fill(-1390, -830, -385, -225, 'dock');
+  fill(-1390, -830, -628, -415, 'dock');
+  // East Melbourne
+  fill(1210, 1460, -400, -280, 'low');
+  fill(1210, 1460, -270, -60, 'low');
+  fill(1210, 1460, -50, 200, 'low');
+
+  // Landmark overrides inside the grid (approximate positions and heights)
+  const override = (x, z, h, style, glass = 0, top) => {
+    const k = specs.findIndex((s) => x > s.x0 && x < s.x0 + s.nx * s.cw && z > s.z0 && z < s.z0 + s.nz * s.cd);
+    if (k < 0) return;
+    const s = specs[k], W = s.nx * s.cw, D = s.nz * s.cd;
+    specs[k] = spec({ x0: s.x0, z0: s.z0, w: W, d: D, tw: Math.min(W, 46), td: Math.min(D, 46), h, style, glass, frame: 1, seed: s.seed, top });
+  };
+  override(-500, 250, 251, 0, 4, 'setback'); // Rialto-ish, Collins/King
+  override(240, -350, 270, 2, 1, 'stagger'); // Aurora-ish, Swanston/La Trobe
+  override(640, 240, 265, 0, 3, 'crown'); // 120 Collins-ish
+  override(-300, -330, 225, 6, 0);
+  override(-120, -300, 240, 2, 3, 'split');
+  override(100, -250, 205, 0, 1, 'tiers');
+
+  // Queen Vic Market area: new super-towers + market sheds
+  specs.push(spec({ x0: 40, z0: -500, w: 42, d: 40, h: 268, style: 0, glass: 3, frame: 1, seed: 11, decor: 'spire' }));
+  specs.push(spec({ x0: 125, z0: -590, w: 38, d: 36, h: 232, style: 2, glass: 1, frame: 0, seed: 12 }));
+  specs.push(spec({ x0: 40, z0: -610, w: 34, d: 34, h: 205, style: 6, glass: 4, frame: 2, seed: 13, top: 'notch' }));
+  specs.push(spec({ x0: 120, z0: -470, w: 44, d: 40, h: 90, style: 2, glass: 0, frame: 1, seed: 14 }));
+  for (let k = 0; k < 4; k++) specs.push(spec({ x0: -180, z0: -625 + k * 40, w: 160, d: 26, h: 7, style: 5, frame: 2, seed: 20 + k, simple: true, plan: 'park' }));
+
+  // Flinders Street Station (heritage, dome on the Swanston corner) and Parliament
+  specs.push(spec({ x0: -170, z0: 420, w: 360, d: 44, h: 13.2, style: 3, frame: 0, seed: 31, decor: 'station', simple: true }));
+  specs.push(spec({ x0: 830, z0: -70, w: 70, d: 100, h: 22, style: 3, frame: 1, seed: 32 }));
+
+  // Southbank: wasteland, plus a few giants
+  specs.push(spec({ x0: 20, z0: 630, w: 42, d: 38, h: 297, style: 4, glass: 4, frame: 2, seed: 41, top: 'flat' })); // Eureka-ish
+  specs.push(spec({ x0: -110, z0: 740, w: 44, d: 42, h: 317, style: 0, glass: 4, frame: 3, seed: 42, decor: 'star', top: 'flat' })); // Australia 108-ish
+  specs.push(spec({ x0: 175, z0: 700, w: 30, d: 30, h: 252, style: 2, glass: 0, frame: 1, seed: 43, top: 'stagger' }));
+  specs.push(spec({ x0: -280, z0: 705, w: 40, d: 36, h: 240, style: 6, glass: 1, frame: 0, seed: 44, top: 'crown' }));
+  specs.push(spec({ x0: 290, z0: 800, w: 36, d: 36, h: 210, style: 2, glass: 3, frame: 2, seed: 45 }));
+  specs.push(spec({ x0: -30, z0: 880, w: 34, d: 34, h: 190, style: 0, glass: 2, frame: 3, seed: 46 }));
+
+  // Docklands stadium: ring of curved segments
+  const N = 30;
+  for (let k = 0; k < N; k++) {
+    const a = (k / N) * Math.PI * 2, a2 = ((k + 1) / N) * Math.PI * 2;
+    const rmx = (STADIUM.rx + 80) / 2, rmz = (STADIUM.rz + 62) / 2;
+    const p1x = STADIUM.x + Math.cos(a) * rmx, p1z = STADIUM.z + Math.sin(a) * rmz;
+    const p2x = STADIUM.x + Math.cos(a2) * rmx, p2z = STADIUM.z + Math.sin(a2) * rmz;
+    const cx = (p1x + p2x) / 2, cz = (p1z + p2z) / 2;
+    const w = Math.hypot(p2x - p1x, p2z - p1z) * 1.04;
+    let nx = STADIUM.x - cx, nz = STADIUM.z - cz; const nl = Math.hypot(nx, nz); nx /= nl; nz /= nl;
+    const yaw = Math.atan2(nx, nz);
+    const d = 36, cs = Math.cos(yaw), sn = Math.sin(yaw);
+    // origin = centre - xAxis*w/2 - zAxis*d/2; xAxis=(cos,0,-sin), zAxis=(sin,0,cos)
+    const x0 = cx - cs * (w / 2) - sn * (d / 2), z0 = cz + sn * (w / 2) - cs * (d / 2);
+    specs.push(spec({ x0, z0, yaw, w, d, h: 35, style: 5, frame: 0, seed: 60 + k, fh: 5, simple: true, plan: 'park' }));
+  }
+
+  return { specs, plazas };
+}
+
+// Tram lanes: each street gives a pair of opposite lanes (index k and k^1)
+export function tramLanes() {
+  const streets = [
+    [-400, -900, -400, 418], [0, -900, 0, 418], [200, -900, 200, 1500],
+    [-1300, 400, 1240, 400], [-1300, 200, 815, 200], [-1300, 0, 815, 0], [-1300, -400, 815, -400],
+  ];
+  const lanes = [];
+  for (const [ax, az, bx, bz] of streets) {
+    for (const rev of [false, true]) {
+      const A = rev ? [bx, bz] : [ax, az], B = rev ? [ax, az] : [bx, bz];
+      const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const dx = (B[0] - A[0]) / len, dz = (B[1] - A[1]) / len;
+      lanes.push({ ax: A[0] + dz * 1.75, az: A[1] - dx * 1.75, dx, dz, len });
+    }
+  }
+  return lanes;
+}
+
+// Decorative scatter: trees
+export function genScatter(seed = 99) {
+  const R = mulberry(seed);
+  const trees = [], houses = [];
+  const inPark = (x, z) => PARKS.some((p) => inRect(x, z, p));
+  for (const p of PARKS) {
+    const area = (p[1] - p[0]) * (p[3] - p[2]);
+    const n = Math.floor(area / 260);
+    for (let k = 0; k < n; k++) {
+      const x = p[0] + 6 + R() * (p[1] - p[0] - 12), z = p[2] + 6 + R() * (p[3] - p[2] - 12);
+      if (Math.abs(Math.sin(x * 0.02) * 40 + z % 60) < 4) continue; // paths
+      trees.push([x, z, 0.8 + R() * 0.7]);
+    }
+  }
+  // Birrarung Marr strip
+  for (let k = 0; k < 90; k++) {
+    const x = 400 + R() * 500, z = 486 + R() * 24;
+    if (z < riverZ(x) - RIVER_HW - 6) trees.push([x, z, 0.8 + R() * 0.5]);
+  }
+  // Collins St plane trees (Paris end) and St Kilda Rd boulevard
+  for (let x = 222; x < 790; x += 13) { if (Math.abs(((x + 100) % 200) - 100) < 22) continue; trees.push([x, 182, 0.75], [x, 218, 0.75]); }
+  for (let z = 600; z < 1500; z += 14) { if (isWater(200, z)) continue; trees.push([176, z, 0.8], [224, z, 0.8]); }
+  // countryside clusters
+  for (let c = 0; c < 70; c++) {
+    const a = R() * Math.PI * 2, r = 1700 + R() * 2600;
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    if (cz > riverZ(cx) && r < 2700) continue;
+    for (let k = 0; k < 18; k++) {
+      const x = cx + (R() - 0.5) * 140, z = cz + (R() - 0.5) * 140;
+      if (!isWater(x, z)) trees.push([x, z, 0.9 + R() * 0.8]);
+    }
+  }
+  return { trees, houses };
+}

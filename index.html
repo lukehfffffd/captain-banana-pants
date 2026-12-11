@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Captain Cavendish: Melbourne Smash</title>
+<meta name="claude:search" content="A 3D open-world destruction game: fly a banana superhero in blue budgie smugglers through a Melbourne-style city and smash buildings floor by floor until they pancake or topple. Earn tonnes of wreckage to unlock powers like ground pound, heat vision and tram throwing, under a day-night cycle. A superhero city-smashing sandbox in the vein of kaiju and destruction-physics games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: loud, cheeky, comic-book; the city is the picture, the HUD stays out of its way
+IDEA: a comic splash page laid over a living 3D city
+PICTURE: full-bleed WebGL Melbourne; banana hero centre-frame
+COLOUR and TYPE: banana #ffd23f on ink #0f1115, smuggler blue #1d4fe0 accent; Bangers for numbers and titles, Archivo for text
+LAYOUT: score top-left, clock top-right, abilities bottom, menu as a centred panel
+*/
+:root{color-scheme:dark;--ink:#0f1115;--ban:#ffd23f;--blue:#1d4fe0;--paper:#fff8e6;--mut:#b9b3a3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0f1115;color:var(--paper);font:15px/1.45 Archivo,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.num{font-family:Bangers,Impact,sans-serif;letter-spacing:.04em}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 0 rgba(0,0,0,.45)}
+#score{position:absolute;left:18px;top:14px}
+#tonnes{font-size:44px;line-height:1;color:var(--ban)}
+#score small{display:block;font-size:13px;color:var(--paper);opacity:.9}
+#tr{position:absolute;right:18px;top:14px;text-align:right}
+#clock{font-size:34px;line-height:1}
+#tr small{display:block;font-size:13px;opacity:.9}
+#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid rgba(255,248,230,.75);border-radius:50%}
+#cross::after{content:"";position:absolute;left:6px;top:6px;width:2px;height:2px;background:var(--ban)}
+#abar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(980px,96vw)}
+.ab{background:rgba(15,17,21,.72);border:1px solid rgba(255,210,63,.5);border-radius:8px;padding:5px 10px;font-size:13px;white-space:nowrap}
+.ab b{color:var(--ban);font-weight:800;margin-right:4px}
+.ab.off{opacity:.38;border-color:rgba(255,255,255,.2)}
+#tabhint{position:absolute;left:18px;top:104px;font-size:13px;background:rgba(15,17,21,.72);border-radius:8px;padding:5px 10px;border:1px solid rgba(255,255,255,.2)}
+#tabhint.glow{border-color:var(--ban);color:var(--ban);animation:p 1.2s ease-in-out infinite}
+@keyframes p{50%{box-shadow:0 0 0 4px rgba(255,210,63,.25)}}
+#chargeWrap{display:none;position:absolute;left:50%;top:calc(50% + 26px);width:90px;height:5px;margin-left:-45px;background:rgba(0,0,0,.35);border-radius:3px;overflow:hidden}
+#charge{height:100%;width:0;background:var(--ban)}
+#chargeWrap.on{display:block}
+#toast{position:absolute;left:50%;top:22%;transform:translate(-50%,8px);font-family:Bangers,Impact,sans-serif;font-size:34px;color:var(--ban);opacity:0;transition:.2s;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#intro,#menu{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 30% 20%,rgba(29,79,224,.35),transparent 60%),rgba(10,11,14,.78);z-index:5}
+#intro.gone{display:none}
+.card{width:min(760px,94vw);max-height:92vh;overflow:auto;background:var(--ink);border:3px solid var(--ban);border-radius:16px;padding:clamp(18px,3vw,34px);box-shadow:8px 8px 0 var(--blue)}
+h1{font-family:Bangers,Impact,sans-serif;font-weight:400;font-size:clamp(40px,7vw,64px);line-height:1;margin:0;color:var(--ban);letter-spacing:.03em}
+.sub{margin:6px 0 18px;color:var(--mut);font-size:16px}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 18px;margin:0 0 20px;padding:0;list-style:none}
+.keys li{display:flex;gap:10px;align-items:baseline}
+kbd{font:800 12px Archivo,sans-serif;background:var(--paper);color:var(--ink);border-radius:5px;padding:2px 7px;white-space:nowrap;box-shadow:0 2px 0 #b9b3a3}
+button{font:800 15px Archivo,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--ban);color:var(--ink);cursor:pointer}
+button:disabled{background:#3a3c42;color:#8d8a80;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.ghost{background:transparent;color:var(--paper);border:1px solid rgba(255,255,255,.3)}
+#go{font-size:20px;min-width:220px}
+#status{color:var(--mut);font-size:13px;margin-left:12px}
+.note{color:var(--mut);font-size:13px;margin-top:14px}
+#menu{display:none}
+#menu.on{display:grid}
+.mh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.mh .num{font-size:30px;color:var(--ban)}
+#upgrades{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.up{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:12px 14px;background:#161920}
+.uh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.un{font-weight:800;font-size:16px}
+.uk{font-size:12px;color:var(--ban);white-space:nowrap}
+.up p{margin:4px 0 10px;color:var(--mut);font-size:13.5px}
+.uf{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pips{display:flex;gap:4px}.pips i{width:12px;height:12px;border-radius:3px;background:#2c2f36}.pips i.on{background:var(--ban)}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0 6px}
+.set label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background:#161920;color:var(--paper);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:0 8px;accent-color:var(--ban)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+@media(max-width:600px){#tonnes{font-size:32px}#clock{font-size:24px}.ab{font-size:11px}}
+@media(prefers-reduced-motion:reduce){#tabhint.glow{animation:none}#toast{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="score"><div id="tonnes" class="num">0 t</div><small>wreckage · <span id="lev">0</span> buildings levelled · <span id="pct">0%</span> of the city</small><small>Bank: <span id="wallet">0 t</span></small></div>
+  <div id="tr"><div id="clock" class="num">16:48</div><small id="spd">0 km/h</small><small id="alt">0 m</small></div>
+  <div id="cross"></div><div id="chargeWrap"><div id="charge"></div></div>
+  <div id="toast"></div>
+  <div id="tabhint"><b>Tab</b> upgrades</div>
+  <div id="abar"></div>
+</div>
+<div id="intro"><div class="card">
+  <h1>Captain Cavendish</h1>
+  <p class="sub">A banana in budgie smugglers versus the Melbourne CBD. Ram through floors, drop slabs, topple towers.</p>
+  <ul class="keys">
+    <li><kbd>Mouse</kbd> look and aim</li>
+    <li><kbd>W A S D</kbd> fly where you look</li>
+    <li><kbd>Space</kbd> / <kbd>C</kbd> up / down; hold against a ceiling or floor to bash through</li>
+    <li><kbd>Shift</kbd> boost: hit harder</li>
+    <li><kbd>Left click</kbd> punch-dash</li>
+    <li><kbd>Tab</kbd> upgrades and settings</li>
+    <li><kbd>Wheel</kbd> camera distance</li>
+    <li><kbd>T</kbd> skip an hour, <kbd>P</kbd> pause the day cycle</li>
+  </ul>
+  <p class="note">Above about 70 km/h you smash anything you touch. Knock out most of one floor and everything above it comes down; cut one side and it tips. Rubble clears after a while.</p>
+  <div class="row" style="align-items:center"><button id="go" disabled>Loading…</button><span id="status">Loading three.js…</span></div>
+</div></div>
+<div id="menu"><div class="card">
+  <div class="mh"><h1 style="font-size:44px">Peel upgrades</h1><div>Bank <span id="mwallet" class="num">0</span></div></div>
+  <div id="upgrades"></div>
+  <div class="set">
+    <label>Quality<select id="q"><option value="high">High (MSAA, 2K shadows)</option><option value="low">Low (faster)</option></select><span id="qnote"></span></label>
+    <label>Time of day<input id="tod" type="range" min="0" max="23.9" step="0.1"></label>
+    <label>Day mode<select id="ts"><option value="1">Cycle: 1 day / 40 min</option><option value="4">Cycle: 1 day / 10 min</option><option value="0">Paused (P)</option><option value="noon">Always noon</option><option value="night">Always midnight</option></select></label>
+    <label>Furniture<select id="furn"><option value="1">On, in buildings you break</option><option value="0">Off</option></select></label>
+    <label>Volume<input id="vol" type="range" min="0" max="1" step="0.05"></label>
+    <label>Mouse sensitivity<input id="sens" type="range" min="0.3" max="2.5" step="0.05"></label>
+  </div>
+  <div class="row"><button id="resume">Back to smashing</button><button class="ghost" id="sandbox">Sandbox: unlock all</button><button class="ghost" id="resetUp">Reset upgrades</button></div>
+  <p class="note">Wreckage banks between visits on this browser. The city rebuilds on reload.</p>
+</div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
