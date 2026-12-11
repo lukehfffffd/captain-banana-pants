@@ -174,7 +174,7 @@ class Billboards {
       V[i * 3] *= drag; V[i * 3 + 1] = V[i * 3 + 1] * drag - this.gr[i] * dt; V[i * 3 + 2] *= drag;
       pos[i * 3] += V[i * 3] * dt; pos[i * 3 + 1] += V[i * 3 + 1] * dt; pos[i * 3 + 2] += V[i * 3 + 2] * dt;
       data[i * 4] += this.grow[i] * dt * (1 - t * 0.7);
-      data[i * 4 + 1] = this.a0[i] * Math.min(1, t * 8) * Math.pow(1 - t, 1.4);
+      data[i * 4 + 1] = this.a0[i] * Math.min(1, t * 8) * (this.linger ? (t < 0.55 ? 1 : Math.pow((1 - t) / 0.45, 1.4)) : Math.pow(1 - t, 1.4));
       data[i * 4 + 3] += dt * 0.15;
       if (this.life[i] <= 0) data[i * 4] = 0;
     }
@@ -193,6 +193,8 @@ export class FX {
     const shardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.08, metalness: 0.9, side: THREE.DoubleSide });
     this.shards = new Bodies(scene, 2200, sg, shardMat, false);
     this.dust = new Billboards(scene, 2200, false);
+    // the big end-of-collapse clouds get their own pool, so crush dust never recycles them, and they hold their density before thinning
+    this.cloud = new Billboards(scene, 240, false); this.cloud.linger = true;
     this.glow = new Billboards(scene, 900, true);
     this.scar = new Billboards(scene, 1500, true); // laser cut lines on facades
     this.rings = [];
@@ -268,8 +270,8 @@ export class FX {
     for (let k = 0; k < n; k++) {
       const a = Math.random() * Math.PI * 2, r = R * (0.3 + Math.random() * 0.9), sp = 3 + Math.random() * 6;
       const s = R * (0.6 + Math.random() * 0.8) + 12;
-      this.dust.spawn(x + Math.cos(a) * r, y + 2 + Math.random() * R * 0.4, z + Math.sin(a) * r, Math.cos(a) * sp, 0.8 + Math.random() * 2.2, Math.sin(a) * sp,
-        s, s * 0.6, 0.65, 9 + Math.random() * 6, 0.7, 0.66, 0.6, -0.05);
+      this.cloud.spawn(x + Math.cos(a) * r, y + 2 + Math.random() * R * 0.4, z + Math.sin(a) * r, Math.cos(a) * sp, 0.8 + Math.random() * 2.2, Math.sin(a) * sp,
+        s, s * 0.6, 0.65, 11 + Math.random() * 6, 0.7, 0.66, 0.6, -0.05);
     }
   }
   crushBurst(x, y, z, c, v) {
@@ -351,8 +353,8 @@ export class FX {
     if (this.noDust > 0) this.noDust -= dt;
     this.debris.update(dt, city, this.tick);
     this.shards.update(dt, city, this.tick);
-    this.dust.uni.uLight.value.copy(this.light);
-    this.dust.update(dt); this.glow.update(dt);
+    this.dust.uni.uLight.value.copy(this.light); this.cloud.uni.uLight.value.copy(this.light);
+    this.dust.update(dt); this.cloud.update(dt); this.glow.update(dt);
     if (this.scarT > 0) { this.scarT -= dt; this.scar.update(dt); } // only while scars are alive
     for (const o of this.rings) {
       if (o.t >= o.life) { o.m.visible = false; continue; }

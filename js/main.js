@@ -185,7 +185,8 @@ const scatter = genScatter();
 }
 // rooftop plant and landmark decor, tied to cells so they fall when the roof goes
 const decorMeshes = [];
-const beaconMat = new THREE.MeshBasicMaterial({ color: 0x300000, toneMapped: false });
+const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own clock
 {
   // every roof ornament is an instance of a shared piece, tied to the cell it stands on
   const haloMat = new THREE.MeshStandardMaterial({ color: 0x223040, emissive: 0xcfe6ff, emissiveIntensity: 0, roughness: 0.4 });
@@ -251,6 +252,10 @@ const beaconMat = new THREE.MeshBasicMaterial({ color: 0x300000, toneMapped: fal
       m.compose(p, q.setFromAxisAngle(UPV, r.b.yaw + r.rot), new THREE.Vector3(r.sx, r.sy, r.sz)); im.setMatrixAt(i, m);
       r.b.decor.push({ cell: r.cell, alive: true, inst: i, mesh: im, p });
     });
+    if (k === 'beacon') {
+      beacons = { mesh: im, phase: L.map(() => Math.random()), rate: L.map(() => 1 / (2.2 + Math.random() * 0.5)) };
+      for (let i = 0; i < L.length; i++) im.setColorAt(i, new THREE.Color(0.18, 0.01, 0.01));
+    }
     im.castShadow = k !== 'halo' && k !== 'beacon'; im.receiveShadow = k !== 'beacon'; scene.add(im);
   }
   // landmarks
@@ -734,8 +739,14 @@ function frame(now) {
   if (sky.lampMat) sky.lampMat.emissiveIntensity = U.night.value * 3;
   if (sky.haloMat) sky.haloMat.emissiveIntensity = 0.2 + U.night.value * 2.5;
   { // slow blink: about one soft pulse every 2.4 s
-    const ph = (performance.now() / 2400) % 1, on = ph < 0.45 ? Math.sin((ph / 0.45) * Math.PI) : 0;
-    beaconMat.color.setRGB(0.18 + on * (2.2 + U.night.value * 2), 0.01 + on * 0.08, 0.01 + on * 0.05);
+    if (beacons) {
+      const T = performance.now() / 1000, gain = 2.2 + U.night.value * 2, col = beacons.mesh.instanceColor.array;
+      for (let i = 0; i < beacons.phase.length; i++) {
+        const ph = (T * beacons.rate[i] + beacons.phase[i]) % 1, on = ph < 0.45 ? Math.sin((ph / 0.45) * Math.PI) : 0;
+        col[i * 3] = 0.18 + on * gain; col[i * 3 + 1] = 0.01 + on * 0.08; col[i * 3 + 2] = 0.01 + on * 0.05;
+      }
+      beacons.mesh.instanceColor.needsUpdate = true;
+    }
   }
   fx.light.copy(sky.dayLight).addScalar(0.12);
   bloom.strength = 0.22 + 0.5 * U.night.value;
