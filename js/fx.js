@@ -268,7 +268,7 @@ export class FX {
   endCloud(x, y, z, R) {
     const n = Math.min(40, 14 + Math.round(R * 0.8));
     for (let k = 0; k < n; k++) {
-      const a = Math.random() * Math.PI * 2, r = R * (0.3 + Math.random() * 0.9), sp = 3 + Math.random() * 6;
+      const a = Math.random() * Math.PI * 2, r = R * (0.15 + Math.random() * 0.45), sp = 1.5 + Math.random() * 3; // kept tight round the footprint
       const s = R * (0.6 + Math.random() * 0.8) + 12;
       this.cloud.spawn(x + Math.cos(a) * r, y + 2 + Math.random() * R * 0.4, z + Math.sin(a) * r, Math.cos(a) * sp, 0.8 + Math.random() * 2.2, Math.sin(a) * sp,
         s, s * 0.6, 0.65, 11 + Math.random() * 6, 0.7, 0.66, 0.6, -0.05);
