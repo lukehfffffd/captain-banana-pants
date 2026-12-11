@@ -57,11 +57,11 @@ const sky = new DayNight(scene, renderer);
 if (settings.dayMode === 'noon') sky.hour = 12.5; else if (settings.dayMode === 'night') sky.hour = 0;
 sky.sun.shadow.mapSize.setScalar(settings.quality === 'high' ? 2048 : 1024);
 const mats = {
-  shell: makeFacadeMaterial(true), panel: makeFacadeMaterial(false),
+  shell: makeFacadeMaterial(true), panel: makeFacadeMaterial(false), panelFake: makeFacadeMaterial(false, null, true),
   furn: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }),
   slab: makeConcrete(0xffffff, true), col: makeConcrete(0xffffff, false), wall: makeConcrete(0xffffff, false),
   // falling sections get their own set so each can buckle independently (programs are shared)
-  block: (uBk) => ({ slab: makeConcrete(0xffffff, true, uBk), col: makeConcrete(0xffffff, false, uBk), wall: makeConcrete(0xffffff, false, uBk), panel: makeFacadeMaterial(false, uBk) }),
+  block: (uBk) => ({ slab: makeConcrete(0xffffff, true, uBk), col: makeConcrete(0xffffff, false, uBk), wall: makeConcrete(0xffffff, false, uBk), panel: makeFacadeMaterial(false, uBk), panelFake: makeFacadeMaterial(false, uBk, true) }),
 };
 const fx = new FX(scene);
 const { specs } = genCity();
@@ -378,7 +378,9 @@ function aimRay(maxD = 900) { return city.raycast(camera.position, camF, maxD, r
 
 // the hero's body removes exactly the elements it passes through; nearby windows blow out
 function smashAt(p, r, dir, fxl = 2, ry = r) {
+  city.heroActing = true;
   let n = city.smash(p, r, dir, fxl, 63, ry);
+  city.heroActing = false;
   const glass = city.lastGlass;
   for (const tr of trams.list) {
     if ((tr.state === 'route' || tr.state === 'wreck') && trams.hits(tr, p, r + 0.5)) {
@@ -411,7 +413,7 @@ function groundImpact(p, R, power) {
 function shockwave(p, R, power) {
   const onGround = p.y - groundHeight(p.x, p.z) < 4;
   if (onGround) groundImpact(p, R, power);
-  city.smash(p, R * 0.45, null, 1);
+  city.heroActing = true; city.smash(p, R * 0.45, null, 1); city.heroActing = false;
   city.shatter(p, R * 1.3, null, 0.5);
   frags.blast(p, R * 1.6, 14 * power);
   for (const tr of trams.list) {
@@ -565,7 +567,7 @@ function heatVision(dt) {
   if (ray.kind === 'cell') {
     // a laser, not a blast: a thin cut every few hundredths of a second along wherever the beam sweeps
     H.heatAcc = (H.heatAcc || 0) + dt * (1 + lvl * 0.5);
-    if (H.heatAcc > 0.03) { H.heatAcc = 0; if (city.smash(end, 0.35 + lvl * 0.08, camF, -1, 63, 0.3 + lvl * 0.05) && Math.random() < 0.3) audio.hit(0.4); }
+    if (H.heatAcc > 0.03) { H.heatAcc = 0; city.heroActing = true; const cut = city.smash(end, 0.35 + lvl * 0.08, camF, -1, 63, 0.3 + lvl * 0.05); city.heroActing = false; if (cut && Math.random() < 0.3) audio.hit(0.4); }
   } else if (ray.kind === 'ground') fx.stamp(end.x, end.z, 2, 0, 0.08);
   for (const tr of trams.list) if (tr.state !== 'dead' && tr.state !== 'held' && trams.hits(tr, end, 2)) { trams.fling(tr, _v.set(Math.random() - 0.5, 1, Math.random() - 0.5).multiplyScalar(18)); fx.flash(end, 14, 1, 0.5, 0.15, 0.5); audio.boom(0.7); }
 }

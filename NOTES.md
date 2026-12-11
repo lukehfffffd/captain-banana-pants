@@ -35,3 +35,8 @@
 - Ground: coarse 15 m grid (30 m and wider rings past 1400 m) plus a camera-following 7.5 m patch (600 m square, snapped to 15 m). The coarse ground drops 14 m under the patch (HOLE define, uniform uHole). The shader uses world position (`gwp`) so the patch can move. Ground triangles fell from 520k to about 150k; whole-frame triangles from 882k to 507k; SwiftShader frame rate up about 45%.
 - Collapse path: removed a duplicate rebuildDetail (about 23 ms hitch) in both the crush and tip branches; evaluate() reuses its BFS buffers instead of allocating per call.
 - Remaining hot spots: buildDetail itself (~20 ms per rebuild), evaluate (~8 ms) on large buildings. Candidates: rebuild only changed instance ranges; run evaluate over several frames.
+
+## Fix list (from playtest, 11 Dec)
+1. Buildings damaged only by other buildings shouldn't turn see-through. DONE in v5.1: detail panels use `panelFake` (FAKEIN define: opaque, painted rooms like the shell) until the hero damages that building (`city.heroActing` → `reveal(b)`).
+2. Pancake: a dust layer at the crush line, no visible gap between falling and standing floors, and a more gradual ramp from separate bangs to continuous flow. DONE in v5.1: `Block.dropFx` emits a dust band each frame (fx.band, 14 per frame); hold = 0.24·e^(−beats/7), resist = 0.2 + 0.8·e^(−beats/9), speed cap ramps smoothly.
+3. Pancake loses horizontal stability: the sideways ripple/sway had faded. DONE in v5.1: the buckle persists through each floor's pause, and the shader adds a slow sway wave up the section (direction and amplitude animated in dropFx).

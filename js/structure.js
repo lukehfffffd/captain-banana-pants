@@ -183,7 +183,7 @@ export function buildDetail(o, mats, opts) {
     for (const p of P) p.cnt[i] = p.arr.length / 16 - p.start[i];
   }
   const group = new THREE.Group();
-  const mm = [mats.slab, mats.col, mats.wall, mats.panel, mats.furn];
+  const mm = [mats.slab, mats.col, mats.wall, o.b.seeThrough || !mats.panelFake ? mats.panel : mats.panelFake, mats.furn];
   const parts = P.map((p, k) => {
     const n = p.arr.length / 16;
     if (!n) return { mesh: null, start: p.start, cnt: p.cnt };
@@ -388,7 +388,7 @@ export class Block {
     this.mode = mode; this.pivot = pivot; this.axis = axis; this.w = 0.05; this.theta = 0; this.age = 0; this.hold = 0; this.beats = 0; this.split = src !== b;
     this.groan = src === b ? 0.8 + Math.min(1.8, list.length / 900) : 0;
     this.uBk = { value: new THREE.Vector4(0, 0, 1, 0) };
-    const ba = Math.random() * Math.PI * 2; this.uBk.value.z = Math.cos(ba); this.uBk.value.w = Math.sin(ba);
+    const ba = Math.random() * Math.PI * 2; this.bka = ba; this.uBk.value.z = Math.cos(ba); this.uBk.value.w = Math.sin(ba);
     this.bk = 0;
     this.ownMats = !!city.mats.block;
     this.mats = this.ownMats ? city.mats.block(this.uBk) : city.mats;
@@ -413,9 +413,9 @@ export class Block {
       city.rumble += dt * 25;
       return;
     }
-    if (this.hold > 0) { this.hold -= dt; city.rumble += dt * 15; return; }
+    if (this.hold > 0) { this.hold -= dt; city.rumble += dt * 15; this.dropFx(dt, city, 0); return; }
     if (this.mode === 'body') { this.bodyContacts(dt, city); return; }
-    this.vel.y = Math.max(-18 - Math.min(14, this.beats * 1.5), this.vel.y - G * dt);
+    this.vel.y = Math.max(-16 - 16 * (1 - Math.exp(-this.beats / 10)), this.vel.y - G * dt);
     this.pos.addScaledVector(this.vel, dt);
     let av = this.angVel.length();
     if (av > this.wcap) { this.angVel.multiplyScalar(this.wcap / av); av = this.wcap; }
@@ -443,14 +443,11 @@ export class Block {
         if (++crushed >= cap) break;
       }
     }
-    // floors loosen as the section grinds down: buckle near the crush front, relax otherwise
-    const tgt = this.mode === 'drop' && crushed ? Math.min(0.75, 0.25 + crushed * 0.03) : 0;
-    this.bk += (tgt - this.bk) * Math.min(1, dt * (tgt > this.bk ? 6 : 1.2));
-    this.uBk.value.x = this.bk;
     if (front >= 0) this.uBk.value.y = (front + oy) * ch;
+    if (this.mode === 'drop') this.dropFx(dt, city, crushed);
     if (crushed) {
       // momentum builds: each floor that gives way resists the next one less
-      const resist = this.mode === 'drop' ? Math.max(0.2, 1 - this.beats * 0.09) : 1;
+      const resist = this.mode === 'drop' ? 0.2 + 0.8 * Math.exp(-this.beats / 9) : 1;
       const f = this.count / (this.count + crushed * 2.2 * resist);
       this.vel.multiplyScalar(f); this.angVel.multiplyScalar(this.mode === 'drop' ? 0.85 + 0.15 * f : 0.92 + 0.08 * f); this.w *= 0.5 + 0.5 * f;
       // whatever it lands on pushes up where it touches: an off-centre landing tips the section,
@@ -461,7 +458,7 @@ export class Block {
       if (_v.set(0, 1, 0).applyQuaternion(this.quat).y < 0.87) { this.toBody(city); return; }
       if (this.mode === 'drop' && crushed >= Math.max(4, nx * nz * 0.4)) {
         // bang... bang.. bang. bang-bang-whoosh: the pause per floor shrinks to nothing
-        this.hold = Math.max(0, 0.24 - this.beats * 0.03) * (0.8 + Math.random() * 0.4);
+        this.hold = 0.24 * Math.exp(-this.beats / 7) * (0.85 + Math.random() * 0.3); if (this.hold < 0.02) this.hold = 0;
         this.beats++;
         if (this.hold > 0.05 && city.onFloorBeat) city.onFloorBeat(this);
       }
@@ -469,6 +466,27 @@ export class Block {
       city.checkEmpty(this.b);
     }
     if (this.count <= 0 || this.pos.y < -400) { this.b.chunkCells -= Math.max(0, this.count); this.count = 0; city.checkEmpty(this.b); this.dispose(); }
+  }
+  // pancaking: the structure loses its sideways stiffness (a slow sway wave up the section plus kinks at
+  // the crush front) and a band of dust sits on the crush line, hiding the gap between falling and standing floors
+  dropFx(dt, city, crushed) {
+    const going = this.groan <= 0 && (crushed || this.hold > 0 || this.beats > 0);
+    const tgt = going ? Math.min(0.8, 0.32 + crushed * 0.03 + Math.min(8, this.beats) * 0.02) : 0;
+    this.bk += (tgt - this.bk) * Math.min(1, dt * (tgt > this.bk ? 5 : 1.5));
+    const a = this.bka + 0.7 * Math.sin(this.age * 0.85);
+    this.uBk.value.z = Math.cos(a); this.uBk.value.w = Math.sin(a);
+    this.uBk.value.x = this.bk * (0.7 + 0.4 * Math.sin(this.age * 2.4));
+    if (!going || !city.fx.band) return;
+    const { nx, nz, ox, oy, oz, cw, ch, cd } = this;
+    const fy = this.uBk.value.y - ch * 0.35;
+    const n = Math.min(6, 2 + Math.ceil(nx * nz / 12));
+    for (let k = 0; k < n; k++) {
+      // mostly round the edge of the footprint, some inside
+      let x = ox + Math.random() * nx, z = oz + Math.random() * nz;
+      if (Math.random() < 0.7) { if (Math.random() < 0.5) x = ox + (Math.random() < 0.5 ? 0 : nx); else z = oz + (Math.random() < 0.5 ? 0 : nz); }
+      _t3.set(x * cw, fy, z * cd); this.localToWorld(_t3, _t4);
+      city.fx.band(_t4, this.pos, this.vel.y, Math.max(cw, cd));
+    }
   }
   // ---- articulated rigid body -------------------------------------------------------------
   toBody(city) {
@@ -771,6 +789,12 @@ export class City {
     this.hideShell(b);
     if (!b.inDetailed) { b.inDetailed = true; this.detailed.push(b); }
   }
+  // the hero has broken in: this building's glass turns real (see-through) from now on
+  reveal(b) {
+    b.seeThrough = true;
+    const m = b.detail && b.detail.parts[3] && b.detail.parts[3].mesh;
+    if (m) m.material = this.mats.panel;
+  }
   rebuildDetail(b) { if (b.detail) { disposeDetail(b.detail); b.detail = null; } if (b.alive > 0) this.ensureDetail(b); }
   idx(b, x, y, z) { return (y * b.nz + z) * b.nx + x; }
 
@@ -827,6 +851,7 @@ export class City {
     let n = 0; this.lastGlass = false;
     const ir2 = 1 / (r * r), iry2 = 1 / (ry * ry), hits = [];
     this.forCells(p, Math.max(r, ry), (b, i, lx, ly, lz) => {
+      if (this.heroActing && !b.seeThrough) this.reveal(b);
       elems(b, i, (part, bit, x0, x1, y0, y1, z0, z1) => {
         if (!((parts >> part) & 1)) return;
         const dx = Math.max(x0 - lx, 0, lx - x1), dy = Math.max(y0 - ly, 0, ly - y1), dz = Math.max(z0 - lz, 0, lz - z1);

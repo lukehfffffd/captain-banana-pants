@@ -105,7 +105,7 @@ void facade(inout vec3 col, out vec3 E, out float R, out float M, out float A){
     if (shop > 0.) lit = uNight * step(.25, h1);
     col = glass * mix(.08, .6, mirror);
     R = .04; M = mix(.15, .9, mirror);
-#ifdef SHELL
+#if defined(SHELL) || defined(FAKEIN)
     vec3 room = roomColor(n, xf, fu, fv, bw, fh, h1, lit);
     vec3 warm = mix(vec3(1.), vec3(1.,.82,.6), step(.3, fract(h1*13.1)));
     E = room * (uDay*.16 + lit*1.05*warm) * (1. - mirror*.8);
@@ -148,7 +148,7 @@ void facade(inout vec3 col, out vec3 E, out float R, out float M, out float A){
     float litAvg = (shop > 0. ? .8 : litP) * uNight;
     col = mix(col, avg, aa);
     R = mix(R, mix(.7, .2, wf), aa); M = mix(M, mix(.1, .5, wf*mirror), aa);
-#ifdef SHELL
+#if defined(SHELL) || defined(FAKEIN)
     E = mix(E, vec3(1.,.82,.6) * wf * (litAvg*.75 + uDay*.04), aa);
 #endif
   }
@@ -164,6 +164,8 @@ const BUCKLE_V = `
   float bkk = exp(-bkh / 14.);
   float bkf = sin(bkh * .55 + bkp.y * .07) * bkk + .5 * bkk * bkk;
   bkp.xz += uBk.zw * uBk.x * bkf;
+  // the whole section sways as it loses sideways stiffness: a slow wave rising from the crush line
+  bkp.xz += uBk.zw * uBk.x * .6 * sin(bkh * .07 + 1.3) * smoothstep(0., 25., bkh);
   bkp.y -= uBk.x * .5 * bkk * sin(3.14159 * fract(bkp.x / 8.)) * sin(3.14159 * fract(bkp.z / 8.));
   vec4 mvPosition = modelViewMatrix * bkp;
   gl_Position = projectionMatrix * mvPosition;
@@ -181,11 +183,12 @@ function patchVertex(s, extraDecl, body) {
     .replace('#include <begin_vertex>', `#include <begin_vertex>\n${body}`);
 }
 
-export function makeFacadeMaterial(shell, uBk) {
+// fake: window panels of a broken-up building that show the shell's painted rooms instead of see-through glass
+export function makeFacadeMaterial(shell, uBk, fake) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, envMapIntensity: 1 });
-  m.defines = shell ? { SHELL: '' } : { PANEL: '' };
+  m.defines = shell ? { SHELL: '' } : fake ? { PANEL: '', FAKEIN: '' } : { PANEL: '' };
   if (uBk) { m.defines.BUCKLE = ''; m.userData.uBk = uBk; }
-  if (!shell) m.alphaToCoverage = true;
+  if (!shell && !fake) m.alphaToCoverage = true;
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = U.night; s.uniforms.uDay = U.day;
     patchVertex(s, `attribute vec4 aSA; attribute vec4 aSB; attribute vec3 aDim; attribute vec4 aOff;\n${FAC_VARS}`, `
@@ -200,7 +203,7 @@ export function makeFacadeMaterial(shell, uBk) {
       .replace('#include <common>', `#include <common>\n${FAC_VARS}\n${GLSL_UTIL}\n${FACADE_FN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 fE; float fR, fM, fA; facade(diffuseColor.rgb, fE, fR, fM, fA);
-#ifdef PANEL
+#if defined(PANEL) && !defined(FAKEIN)
   diffuseColor.a = fA;
 #endif`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fR;')
