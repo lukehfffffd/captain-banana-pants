@@ -245,13 +245,22 @@ export class FX {
     this.dust.spawn(p.x, p.y, p.z, (dx / l) * out, vy * 0.6 + Math.random(), (dz / l) * out, s, s * 0.5, 0.55, 1.6 + Math.random() * 1.4, 0.7, 0.65, 0.58, -0.05);
   }
   // laser scar: a thin glowing line between two surface points that cools over ~20 s
-  scarLine(a, b) {
+  scarLine(a, b, owner) {
     this.scarT = 23;
-    const d = a.distanceTo(b), n = Math.min(24, Math.max(1, Math.ceil(d / 0.22)));
+    const S = this.scar, own = S.owner || (S.owner = new Array(S.max));
+    const d = a.distanceTo(b), n = Math.min(30, Math.max(1, Math.ceil(d / 0.2)));
     for (let k = 0; k < n; k++) {
       const t = n === 1 ? 1 : k / (n - 1);
-      this.scar.spawn(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 0, 0, 0, 0.32, 0, 1, 16 + Math.random() * 6, 1, 0.55, 0.18);
+      own[S.next] = owner || null;
+      S.spawn(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 0, 0, 0, 0.55, 0, 1, 16 + Math.random() * 6, 1, 0.68, 0.3);
     }
+  }
+  // a building that goes down takes its scars with it
+  clearScars(owner) {
+    const S = this.scar, own = S.owner;
+    if (!own) return;
+    for (let i = 0; i < S.max; i++) if (own[i] === owner) { own[i] = null; S.life[i] = 0; S.data[i * 4] = 0; }
+    S.aData.needsUpdate = true;
   }
   // the end of a pancake: a big, slow, billowing cloud rolling out from the base
   endCloud(x, y, z, R) {

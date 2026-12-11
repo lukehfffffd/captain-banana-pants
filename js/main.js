@@ -470,7 +470,7 @@ function throwHeld() {
 
 function stepHero(dt) {
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-  const r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const r = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0); // camR points to the camera's left
   const u = (keys.has('Space') ? 1 : 0) - (keys.has('KeyC') || keys.has('KeyX') || keys.has('ControlLeft') ? 1 : 0);
   if (keys.has('ArrowLeft')) yaw += dt * 2; if (keys.has('ArrowRight')) yaw -= dt * 2;
   const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -573,9 +573,9 @@ function heatVision(dt) {
       for (let t = 0; t <= depth; t += 0.8) city.laserCut(_v.copy(end).addScaledVector(camF, t), 0.55 + lvl * 0.08, 0.3);
     }
     // scar on the surface, nudged toward the viewer so it sits on the facade
-    const sp = _w.copy(end).addScaledVector(camF, -0.12);
-    if (H.scarP && performance.now() - H.scarT < 120 && H.scarP.distanceTo(sp) < 4) fx.scarLine(H.scarP, sp);
-    else fx.scarLine(sp, sp);
+    const sp = _w.copy(end).addScaledVector(camF, -0.4);
+    if (H.scarP && performance.now() - H.scarT < 120 && H.scarP.distanceTo(sp) < 4) fx.scarLine(H.scarP, sp, ray.b);
+    else fx.scarLine(sp, sp, ray.b);
     (H.scarP || (H.scarP = new THREE.Vector3())).copy(sp); H.scarT = performance.now();
   } else if (ray.kind === 'ground') fx.stamp(end.x, end.z, 2, 0, 0.08);
   for (const tr of trams.list) if (tr.state !== 'dead' && tr.state !== 'held' && trams.hits(tr, end, 2)) { trams.fling(tr, _v.set(Math.random() - 0.5, 1, Math.random() - 0.5).multiplyScalar(18)); fx.flash(end, 14, 1, 0.5, 0.15, 0.5); audio.boom(0.7); }

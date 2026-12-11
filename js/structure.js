@@ -814,6 +814,7 @@ export class City {
   }
   // when a cut building fails, the cut parts are really gone
   applyCuts(b) {
+    if (this.fx.clearScars) this.fx.clearScars(b);
     if (!b.cut) return;
     for (let i = 0; i < b.N; i++) {
       if (b.cutC && b.cutC[i]) { b.cols[i] &= ~b.cutC[i]; b.cutC[i] = 0; }
