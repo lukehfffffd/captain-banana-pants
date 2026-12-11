@@ -463,7 +463,9 @@ export class Block {
       if (this.mode === 'drop' && this.floorAcc >= Math.max(4, nx * nz * 0.5)) {
         this.floorAcc = 0;
         // bang... bang.. bang. bang-bang-whoosh: the pause per floor shrinks to nothing
-        this.hold = 0.14 * Math.exp(-this.beats / 7) * (0.85 + Math.random() * 0.3); if (this.hold < 0.02) this.hold = 0;
+        // no pause at all while it is going over: a toppling section keeps moving
+        const tipping = this.tipping || this.angVel.lengthSq() > 0.0025;
+        this.hold = tipping ? 0 : 0.1 * Math.exp(-this.beats / 7) * (0.85 + Math.random() * 0.3); if (this.hold < 0.02) this.hold = 0;
         this.beats++;
         if (this.hold > 0.03 && city.onFloorBeat) city.onFloorBeat(this);
       }
@@ -1328,7 +1330,7 @@ export class City {
       // every collapse starts as a pancake: the section drops onto the floor below, leaning toward
       // the side that gave. If the lean grows while it crushes down (past ~30°) it becomes a tumbling chain.
       const blk = this.spawnFalling(b, list, 'drop');
-      if (blk) blk.angVel.copy(axis).multiplyScalar(0.14); // starts gently; crushing on the weak side grows the lean
+      if (blk) { blk.angVel.copy(axis).multiplyScalar(0.14); blk.tipping = true; } // starts gently; crushing on the weak side grows the lean
     }
   }
 

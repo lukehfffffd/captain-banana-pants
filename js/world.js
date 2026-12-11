@@ -237,10 +237,6 @@ export function genCity(seed = 1835) {
   fill(-1250, -830, 215, 385, 'dock');
   fill(-1390, -830, -385, -225, 'dock');
   fill(-1390, -830, -628, -415, 'dock');
-  // East Melbourne
-  fill(1210, 1460, -400, -280, 'low');
-  fill(1210, 1460, -270, -60, 'low');
-  fill(1210, 1460, -50, 200, 'low');
 
   // Landmark overrides inside the grid (approximate positions and heights)
   const override = (x, z, h, style, glass = 0, top) => {
@@ -266,6 +262,15 @@ export function genCity(seed = 1835) {
   // Flinders Street Station (heritage, dome on the Swanston corner) and Parliament
   specs.push(spec({ x0: -170, z0: 420, w: 360, d: 44, h: 13.2, style: 3, frame: 0, seed: 31, decor: 'station', simple: true }));
   specs.push(spec({ x0: 830, z0: -70, w: 70, d: 100, h: 22, style: 3, frame: 1, seed: 32 }));
+
+  // Federation Square-ish: low angled pieces on the Swanston/Flinders corner, opposite the station.
+  // Approximate massing only; the small yaws give the skewed, shard-like look.
+  specs.push(spec({ x0: 218, z0: 419, w: 34, d: 22, h: 16, style: 7, glass: 2, frame: 3, seed: 71, yaw: 0.08 })); // corner building
+  specs.push(spec({ x0: 262, z0: 418, w: 74, d: 20, h: 19, style: 1, glass: 0, frame: 2, seed: 72, yaw: -0.05 })); // ACMI along Flinders
+  specs.push(spec({ x0: 341, z0: 421, w: 12, d: 44, h: 23, style: 0, glass: 2, frame: 1, seed: 73 })); // the Atrium
+  specs.push(spec({ x0: 355, z0: 421, w: 38, d: 44, h: 21, style: 1, glass: 3, frame: 0, seed: 74 })); // Ian Potter gallery
+  specs.push(spec({ x0: 220, z0: 452, w: 40, d: 14, h: 12, style: 7, glass: 1, frame: 3, seed: 75, yaw: -0.1 })); // riverside, west
+  specs.push(spec({ x0: 290, z0: 452, w: 44, d: 14, h: 13, style: 0, glass: 4, frame: 2, seed: 76, yaw: 0.06 })); // riverside glass hall
 
   // Southbank: wasteland, plus a few giants
   specs.push(spec({ x0: 20, z0: 630, w: 42, d: 38, h: 297, style: 4, glass: 4, frame: 2, seed: 41, top: 'flat' })); // Eureka-ish

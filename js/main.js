@@ -185,9 +185,11 @@ const scatter = genScatter();
 }
 // rooftop plant and landmark decor, tied to cells so they fall when the roof goes
 const decorMeshes = [];
+const beaconMat = new THREE.MeshBasicMaterial({ color: 0x300000, toneMapped: false });
 {
   // every roof ornament is an instance of a shared piece, tied to the cell it stands on
   const haloMat = new THREE.MeshStandardMaterial({ color: 0x223040, emissive: 0xcfe6ff, emissiveIntensity: 0, roughness: 0.4 });
+  // aviation warning lights: unlit red, pushed past 1 so the bloom picks them up when lit
   sky.haloMat = haloMat;
   const KINDS = {
     plant: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x9a9893, roughness: 0.8, metalness: 0.2 })],
@@ -197,6 +199,7 @@ const decorMeshes = [];
     halo: [new THREE.BoxGeometry(1, 1, 1), haloMat],
     pyr: [new THREE.ConeGeometry(0.71, 1, 4).rotateY(Math.PI / 4), new THREE.MeshStandardMaterial({ color: 0x6f8f86, roughness: 0.55, metalness: 0.5 })],
     stone: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xcdb48c, roughness: 0.9 })],
+    beacon: [new THREE.SphereGeometry(0.5, 8, 6), beaconMat],
   };
   const pieces = Object.fromEntries(Object.keys(KINDS).map((k) => [k, []]));
   const put = (kind, b, cell, lx, ly, lz, sx, sy, sz, rot = 0) => pieces[kind].push({ b, cell, lx, ly, lz, sx, sy, sz, rot });
@@ -217,6 +220,11 @@ const decorMeshes = [];
           const pw = Math.min(w * 0.4, 3 + ((b.id + j) % 4)), pd = Math.min(d * 0.4, 3 + ((b.id * j) % 3)), ph = 1.5 + ((b.id + j) % 3);
           put('plant', b, cellAt(lx, lz), lx, top + ph / 2, lz, pw, ph, pd);
         }
+      }
+      // red warning lights on the corners of the top roof of some tall towers
+      if (k === hi && b.H > 130 && (b.id * 7) % 10 < 7) {
+        const e = 0.6;
+        for (const [lx, lz] of [[x0 + e, z0 + e], [x0 + w - e, z0 + e], [x0 + e, z0 + d - e], [x0 + w - e, z0 + d - e]]) put('beacon', b, cellAt(lx, lz), lx, top + 1.1, lz, 1.8, 1.8, 1.8);
       }
       if (k !== hi || !kind) return;
       const c = cellAt(cx, cz);
@@ -243,7 +251,7 @@ const decorMeshes = [];
       m.compose(p, q.setFromAxisAngle(UPV, r.b.yaw + r.rot), new THREE.Vector3(r.sx, r.sy, r.sz)); im.setMatrixAt(i, m);
       r.b.decor.push({ cell: r.cell, alive: true, inst: i, mesh: im, p });
     });
-    im.castShadow = k !== 'halo'; im.receiveShadow = true; scene.add(im);
+    im.castShadow = k !== 'halo' && k !== 'beacon'; im.receiveShadow = k !== 'beacon'; scene.add(im);
   }
   // landmarks
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9a83a, roughness: 0.3, metalness: 0.9 });
@@ -725,6 +733,10 @@ function frame(now) {
   sky.update(dt, (settings.timeSpeed * 24) / (DAY_MINUTES * 60), H.pos, camera.position);
   if (sky.lampMat) sky.lampMat.emissiveIntensity = U.night.value * 3;
   if (sky.haloMat) sky.haloMat.emissiveIntensity = 0.2 + U.night.value * 2.5;
+  { // slow blink: about one soft pulse every 2.4 s
+    const ph = (performance.now() / 2400) % 1, on = ph < 0.45 ? Math.sin((ph / 0.45) * Math.PI) : 0;
+    beaconMat.color.setRGB(0.18 + on * (2.2 + U.night.value * 2), 0.01 + on * 0.08, 0.01 + on * 0.05);
+  }
   fx.light.copy(sky.dayLight).addScalar(0.12);
   bloom.strength = 0.22 + 0.5 * U.night.value;
   bloom.threshold = 0.9 - 0.25 * U.night.value;
