@@ -455,7 +455,7 @@ export class Block {
       this.vel.multiplyScalar(f); this.angVel.multiplyScalar(this.mode === 'drop' ? 0.85 + 0.15 * f : 0.92 + 0.08 * f); this.w *= 0.5 + 0.5 * f;
       // whatever it lands on pushes up where it touches: an off-centre landing tips the section,
       // and once it leans it stops pancaking and becomes a rigid body (a chain if it is tall)
-      const k = 0.115 * (crushed / Math.max(30, this.count + crushed)) / crushed;
+      const k = 0.105 * (crushed / Math.max(30, this.count + crushed)) / crushed;
       this.angVel.x += -rzs * k; this.angVel.z += rxs * k;
       if (this.angVel.length() > this.wcap) this.angVel.setLength(this.wcap);
       if (_v.set(0, 1, 0).applyQuaternion(this.quat).y < 0.87) { this.toBody(city); return; }
@@ -1213,19 +1213,19 @@ export class City {
       let ecc = 0, ex = 0, ez = 0;
       if (S[s] > 0) { ex = cx - SX[s] / S[s]; ez = cz - SZ[s] / S[s]; ecc = Math.max(Math.abs(ex) / Math.max(4, bx1[s] - bx0[s]), Math.abs(ez) / Math.max(4, bz1[s] - bz0[s])); }
       let f = null;
-      if (S[s] <= 0 || need < 0.35) f = S[s] > 0 && ecc > 0.4 ? 'tip' : 'crush';
+      if (S[s] <= 0 || need < 0.35) f = S[s] > 0 && ecc > 0.43 ? 'tip' : 'crush';
       else if (outside && cap < 0.92 && M > 15) f = 'tip';
       else if (need < 0.85 && M > 8) {
         weak = true;
         // dice: the closer to failure, the likelier; repeated creaks raise the odds
         const p = Math.pow((0.85 - need) / 0.5, 1.3) * (0.5 + 0.2 * b.creaks);
-        if (Math.random() < p) f = ecc > 0.18 && Math.random() < 0.46 + ecc * 1.38 ? 'tip' : 'crush';
+        if (Math.random() < p) f = ecc > 0.193 && Math.random() < 0.42 + ecc * 1.26 ? 'tip' : 'crush';
       }
       if (f === 'tip') {
         // the weight of a tall stack crushes straight down through a weakened level more often than it levers it over
         // (even an overhanging load mostly pancakes, leaning, once there is enough of it)
         const above = ny - s - 1;
-        if (above > 5 && Math.random() < Math.min(0.72, (above - 5) / 14) * (outside ? 0.5 : 1)) f = 'crush';
+        if (above > 5 && Math.random() < Math.min(0.81, (above - 5) / 12.7) * (outside ? 0.5 : 1)) f = 'crush';
       }
       if (f) { fail = s; type = f; fcx = cx; fcz = cz; lean = ecc > 0.12 ? [ex, ez, ecc] : null; }
     }
@@ -1268,7 +1268,7 @@ export class City {
       // every collapse starts as a pancake: the section drops onto the floor below, leaning toward
       // the side that gave. If the lean grows while it crushes down (past ~30°) it becomes a tumbling chain.
       const blk = this.spawnFalling(b, list, 'drop');
-      if (blk) blk.angVel.copy(axis).multiplyScalar(0.1); // starts slow; crushing on the weak side grows the lean
+      if (blk) blk.angVel.copy(axis).multiplyScalar(0.14); // starts gently; crushing on the weak side grows the lean
     }
   }
 
