@@ -161,6 +161,7 @@ class Billboards {
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.V[i * 3] = vx; this.V[i * 3 + 1] = vy; this.V[i * 3 + 2] = vz;
     this.data[i * 4] = size; this.data[i * 4 + 1] = 0; this.data[i * 4 + 2] = Math.random(); this.data[i * 4 + 3] = Math.random() * 6.28;
+    if (this.grey) { const m = (r + g + b) / 3; r += (m - r) * this.grey; g += (m - g) * this.grey; b += (m - b) * this.grey; } // concrete dust reads grey, with a trace of warmth
     this.col[i * 3] = r; this.col[i * 3 + 1] = g; this.col[i * 3 + 2] = b;
     this.life[i] = life; this.life0[i] = life; this.grow[i] = grow; this.a0[i] = alpha; this.gr[i] = gravity;
   }
@@ -192,9 +193,10 @@ export class FX {
     sg.computeVertexNormals();
     const shardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.08, metalness: 0.9, side: THREE.DoubleSide });
     this.shards = new Bodies(scene, 2200, sg, shardMat, false);
-    this.dust = new Billboards(scene, 2200, false);
+    this.dust = new Billboards(scene, 2200, false); this.dust.grey = 0.7;
+    this.dustScale = 1; // the hero's hits set this below 1 so ordinary smashing stays clean
     // the big end-of-collapse clouds get their own pool, so crush dust never recycles them, and they hold their density before thinning
-    this.cloud = new Billboards(scene, 240, false); this.cloud.linger = true;
+    this.cloud = new Billboards(scene, 240, false); this.cloud.linger = true; this.cloud.grey = 0.7;
     this.glow = new Billboards(scene, 900, true);
     this.scar = new Billboards(scene, 1500, true); // laser cut lines on facades
     this.rings = [];
@@ -232,7 +234,7 @@ export class FX {
           0.25 + Math.random() * 0.5, _c.setRGB(0.7, 0.8, 0.9), 2.5 + Math.random() * 2);
       }
     }
-    if (this.dustBudget > 0 && (level > 0 || Math.random() < 0.35)) {
+    if (this.dustBudget > 0 && Math.random() < this.dustScale && (level > 0 || Math.random() < 0.35)) {
       this.dustBudget--;
       const s = level === 2 ? 6 + Math.random() * 4 : 10 + Math.random() * 12;
       this.dust.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 4 + (dir ? dir.x * 0.08 : 0), 0.5 + Math.random(), (Math.random() - 0.5) * 4 + (dir ? dir.z * 0.08 : 0), s, s * 0.5, 0.6, 4 + Math.random() * 4, 0.66, 0.62, 0.56, -0.15);
@@ -309,7 +311,7 @@ export class FX {
         (Math.random() - 0.5) * 7 + (dir ? dir.x * k : 0), Math.random() * 4 + (dir ? dir.y * k : 0), (Math.random() - 0.5) * 7 + (dir ? dir.z * k : 0),
         s, brick ? _c.setRGB(0.55 + Math.random() * 0.1, 0.32, 0.24) : this.concrete((Math.random() - 0.5) * 0.15), 8 + Math.random() * 6);
     }
-    if (this.dustBudget > 0 && this.chunkDust > 0 && Math.random() < (level >= 2 ? 0.45 : 0.2)) {
+    if (this.dustBudget > 0 && this.chunkDust > 0 && Math.random() < (level >= 2 ? 0.45 : 0.2) * this.dustScale) {
       this.dustBudget--; this.chunkDust--;
       const s = 4 * (3 + Math.random() * 5);
       this.dust.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 3 + (dir ? dir.x * 0.06 : 0), 0.4 + Math.random(), (Math.random() - 0.5) * 3 + (dir ? dir.z * 0.06 : 0), s, s * 0.4, 0.45, 3 + Math.random() * 3, 0.66, 0.62, 0.56, -0.12);
@@ -320,6 +322,7 @@ export class FX {
     o.t = 0; o.r = r; o.life = life; o.m.position.set(p.x, p.y + 0.5, p.z); o.m.visible = true; o.m.material.color.set(color);
   }
   burstDust(p, r, n, size) {
+    n = Math.max(1, Math.round(n * this.dustScale));
     for (let k = 0; k < n; k++) {
       const a = Math.random() * 6.28, sp = r * (0.25 + Math.random() * 0.3);
       const s = size * (0.7 + Math.random() * 0.6);

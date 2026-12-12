@@ -9,6 +9,7 @@ const FOG_DAY = C(0xa6bfd6), FOG_SET = C(0xd9a67a), FOG_NIGHT = C(0x0c1524);
 const HEMI_DAY = C(0xbcd6ee), HEMI_NIGHT = C(0x24345a), GROUND_DAY = C(0x8a7a62), GROUND_NIGHT = C(0x0b0d12);
 const SUN_DAY = C(0xfff4e0), SUN_SET = C(0xffa060), MOON = C(0x9fb6ff);
 
+const _sd = new THREE.Vector3();
 export class DayNight {
   constructor(scene, renderer) {
     this.scene = scene; this.renderer = renderer;
@@ -61,6 +62,14 @@ export class DayNight {
     this.dayLight = new THREE.Color();
   }
   update(dt, speed, focus, camPos) {
+    // clock rate: golden hours run at 1/3 speed (three times as long), noon +/- 1 h runs at 3x
+    {
+      const a0 = ((this.hour - 6) / 12) * Math.PI;
+      const sy0 = _sd.set(Math.cos(a0), Math.sin(a0) * 0.82, -Math.sin(a0) * 0.5 - 0.12).normalize().y;
+      const gold = sm(0.35, 0.02, sy0) * sm(-0.1, 0.03, sy0);
+      const noon = sm(10.75, 11.25, this.hour) * sm(13.25, 12.75, this.hour);
+      speed *= (1 + 2 * noon) / (1 + 2 * gold);
+    }
     this.hour = (this.hour + dt * speed) % 24;
     const a = ((this.hour - 6) / 12) * Math.PI;
     // Melbourne: sun rises east (+x), crosses the northern sky (-z), sets west

@@ -391,9 +391,9 @@ function aimRay(maxD = 900) { return city.raycast(camera.position, camF, maxD, r
 
 // the hero's body removes exactly the elements it passes through; nearby windows blow out
 function smashAt(p, r, dir, fxl = 2, ry = r) {
-  city.heroActing = true;
+  city.heroActing = true; fx.dustScale = H.mode === 'dash' ? 0.25 : 0.5; // punches and the dash: much less dust than a collapse
   let n = city.smash(p, r, dir, fxl, 63, ry);
-  city.heroActing = false;
+  city.heroActing = false; fx.dustScale = 1;
   const glass = city.lastGlass;
   for (const tr of trams.list) {
     if ((tr.state === 'route' || tr.state === 'wreck') && trams.hits(tr, p, r + 0.5)) {
@@ -500,7 +500,7 @@ function stepHero(dt) {
     else H.vel.multiplyScalar(Math.exp(-dt * 2.6));
   } else {
     H.modeT -= dt;
-    if (H.mode === 'dash') { rad *= 1.2 + H.dashPower * 0.6; ry *= 1.1 + H.dashPower * 0.3; if (H.modeT <= 0) { if (H.dashPower > 0.4 || H.dashHit) shockwave(H.pos, 9 + H.dashPower * 16 * (1 + lv('charge') * 0.3), 0.8 + H.dashPower); H.dashHit = false; H.mode = 'fly'; } }
+    if (H.mode === 'dash') { rad *= 1.2 + H.dashPower * 0.6; ry *= 1.1 + H.dashPower * 0.3; if (H.modeT <= 0) { if (H.dashPower > 0.4 || H.dashHit) { fx.dustScale = 0.35; shockwave(H.pos, 9 + H.dashPower * 16 * (1 + lv('charge') * 0.3), 0.8 + H.dashPower); fx.dustScale = 1; } H.dashHit = false; H.mode = 'fly'; } }
     if (H.mode === 'pound') rad *= 1.4;
     if (H.mode === 'meteor') { rad *= 2; ry *= 2; H.vel.copy(H.target).sub(H.pos).normalize().multiplyScalar(190); if (H.modeT <= 0) H.mode = 'fly'; }
   }
