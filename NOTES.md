@@ -52,3 +52,4 @@
 - v5.11: end cloud 50% more central: puffs start within 0.15–0.6 R of the centre (was 0.3–1.2 R) and drift out at 1.5–4.5 m/s (was 3–9).
 - v5.12: end cloud capped at about 3 building widths across: puffs start at 0.5–0.9 R + 6 m (was 0.6–1.4 R + 12) and grow 0.25× their size per second (was 0.6×, which swelled them about 6× over the life). Opacity 0.75 (was 0.65) to keep it dense.
 - v5.13: less dust from the hero: punches and flying smashes spawn half the dust, the charge dash a quarter, its end shockwave about a third. Collapse dust is unchanged. All dust and the end cloud are desaturated 70% towards grey. Day clock: golden hours run at 1/3 speed (three times as long), 11:00–13:00 runs at 3x; a full day is about 12% longer in real time.
+- v5.14: dust fully grey: puff colours desaturated 100%, and the dust shader takes only the brightness of the sky light, not its colour, so sunset no longer tints it brown.

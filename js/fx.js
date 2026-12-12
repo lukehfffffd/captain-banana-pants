@@ -147,7 +147,7 @@ class Billboards {
         #else
           float nn = n(vUv*4. + vS*13.) * .6 + n(vUv*9. - vS*7.) * .4;
           float a = smoothstep(1., .25, d) * vA * (.55 + .6*nn);
-          vec3 c = vC * uLight * (.8 + .35*(1.-vUv.y));
+          vec3 c = vC * dot(uLight, vec3(.299, .587, .114)) * (.8 + .35*(1.-vUv.y)); // lit by the sky's brightness only, never its tint: dust stays grey
           gl_FragColor = vec4(c, a);
           #include <fog_fragment>
         #endif
@@ -193,10 +193,10 @@ export class FX {
     sg.computeVertexNormals();
     const shardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.08, metalness: 0.9, side: THREE.DoubleSide });
     this.shards = new Bodies(scene, 2200, sg, shardMat, false);
-    this.dust = new Billboards(scene, 2200, false); this.dust.grey = 0.7;
+    this.dust = new Billboards(scene, 2200, false); this.dust.grey = 1;
     this.dustScale = 1; // the hero's hits set this below 1 so ordinary smashing stays clean
     // the big end-of-collapse clouds get their own pool, so crush dust never recycles them, and they hold their density before thinning
-    this.cloud = new Billboards(scene, 240, false); this.cloud.linger = true; this.cloud.grey = 0.7;
+    this.cloud = new Billboards(scene, 240, false); this.cloud.linger = true; this.cloud.grey = 1;
     this.glow = new Billboards(scene, 900, true);
     this.scar = new Billboards(scene, 1500, true); // laser cut lines on facades
     this.rings = [];
