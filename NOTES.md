@@ -80,3 +80,4 @@
 - v5.39: corner glass now one piece per floor (6-segment quarter-round), so it breaks away floor by floor with the building
 - v5.40: corner quarter-rounds now use the facade shell material with the building's own style data, so windows and floor lines wrap round the curve; one instanced mesh per quadrant.
 - v5.41: stadium stands rebuilt as six stepped tiers per segment with sloped crowd panels (canvas texture, tied per cell); a footy match (18 red, 18 blue dots and a ball) drawn into a canvas over the field at 12 Hz; players flee and fade once any crowd panel is destroyed.
+- v5.42: stadium roof: a cantilevered canopy per cell off the back wall, reaching 66% over the seats and rising 5 m toward the field, with a dark fascia; tied to the back wall's top floor.

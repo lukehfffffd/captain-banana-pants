@@ -348,6 +348,28 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     });
     im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
 
+    // the roof: a cantilevered canopy off the top of the back wall, reaching two thirds of the way over the
+    // seats and kicking up toward the field (MCG-style), with a dark fascia on its lip. Tied per cell to the
+    // back wall's top floor, so it falls with the wall.
+    const RL = [];
+    for (const b of city.buildings) if (b.decorKind === 'stand') { const top = b.boxes[0][3]; for (let i = 0; i < b.nx; i++) RL.push({ b, i, top }); }
+    const roofG = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5);
+    const roof = new THREE.InstancedMesh(roofG, new THREE.MeshStandardMaterial({ color: 0xdfe2e6, roughness: 0.55, metalness: 0.35 }), RL.length);
+    const lip = new THREE.InstancedMesh(roofG, new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.6, metalness: 0.3 }), RL.length);
+    const Y = new THREE.Vector3();
+    RL.forEach((r, k) => {
+      const b = r.b, lx = (r.i + 0.5) * b.cw, y0 = r.top * b.ch + 0.6, reach = b.D * 0.66;
+      b.toWorld(lx, y0, -1, A); b.toWorld(lx, y0 + 5, reach, B);
+      b.toWorld(lx + b.cw * 1.1, 0, 0, X); X.sub(b.toWorld(lx, 0, 0, N));
+      B.sub(A); Y.set(0, 0.9, 0);
+      roof.setMatrixAt(k, M4.makeBasis(X, Y, B).setPosition(A));
+      const tip = A.clone().add(B);
+      lip.setMatrixAt(k, M4.makeBasis(X, Y.set(0, 2.2, 0), B.normalize().multiplyScalar(0.7)).setPosition(tip.x, tip.y - 1.1, tip.z));
+      const cell = ((r.top - 1) * b.nz + 0) * b.nx + r.i;
+      b.decor.push({ cell, alive: true, inst: k, mesh: roof, p: tip.clone() }, { cell, alive: true, inst: k, mesh: lip, p: tip.clone() });
+    });
+    for (const m of [roof, lip]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+
     // the match: red and blue dots chasing a ball, drawn into a small canvas laid over the field ~12 times a second
     if (L.length) {
       const FW = 156, FD = 120, PX = 2.5; // field size (m) and canvas pixels per metre
