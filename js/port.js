@@ -76,7 +76,8 @@ export class Port {
   }
   slotsNear(x, z, r) {
     const out = [];
-    for (let i = Math.floor((x - r) / 20); i <= Math.floor((x + r) / 20); i++) for (let j = Math.floor((z - r) / 20); j <= Math.floor((z + r) / 20); j++) {
+    const rx = r + CL / 2, rz = r + CW / 2; // (a slot is filed under its centre: look as far out as a box reaches)
+    for (let i = Math.floor((x - rx) / 20); i <= Math.floor((x + rx) / 20); i++) for (let j = Math.floor((z - rz) / 20); j <= Math.floor((z + rz) / 20); j++) {
       const l = this.grid.get(i + ',' + j); if (l) for (const s of l) if (Math.abs(s.x - x) < r + CL / 2 && Math.abs(s.z - z) < r + CW / 2) out.push(s);
     }
     return out;
@@ -144,16 +145,18 @@ export class Port {
     mesh.getColorAt(id, _c); this.lm.setColorAt(i, _c); this.lm.instanceColor.needsUpdate = true;
     mesh.setMatrixAt(id, _m.compose(ZERO, _q.identity(), ZERO)); mesh.instanceMatrix.needsUpdate = true;
   }
-  // the top of whatever you could stand on here: wharf decks, ship decks and their stacks, yard stacks
-  floorAt(x, z) {
+  // the top of whatever you could stand on here: wharf decks, ship decks and their stacks, yard stacks. Only what
+  // is no more than a step above feet at y counts, so walking into a stack pushes it instead of popping you on top
+  floorAt(x, z, y = Infinity) {
     let f = this.inQuay(x, z) ? 0.05 : -999;
     for (const S of this.ships) {
       _v.set(x, 0, z).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
       if (Math.abs(_v.x) > S.L / 2 || Math.abs(_v.z) > S.B / 2) continue;
-      let top = S.deckY; const st = this.stackAt(S, _v.x, _v.z); if (st) top += st.ids.filter((id) => id >= 0).length * CH;
-      f = Math.max(f, S.g.position.y + top - _v.z * Math.sin(S.roll) + _v.x * Math.sin(S.pitch));
+      const base = S.g.position.y - _v.z * Math.sin(S.roll) + _v.x * Math.sin(S.pitch), st = this.stackAt(S, _v.x, _v.z);
+      let top = base + S.deckY + (st ? st.ids.filter((id) => id >= 0).length * CH : 0);
+      if (top > y + 1.5) top = base + S.deckY; if (top <= y + 1.5) f = Math.max(f, top);
     }
-    if (x < -1390 && z < 70) for (const s of this.slotsNear(x, z, 0)) { const h = s.ids.filter((id) => id >= 0).length; if (h) f = Math.max(f, groundHeight(s.x, s.z) + h * CH); }
+    if (x < -1390 && z < 70) for (const s of this.slotsNear(x, z, 0)) { const top = groundHeight(s.x, s.z) + s.ids.filter((id) => id >= 0).length * CH; if (top <= y + 1.5) f = Math.max(f, top); }
     return f;
   }
   stackAt(S, lx, lz) {
@@ -189,22 +192,49 @@ export class Port {
     }
     return n;
   }
-  // the hero ploughing through: boxes in the way fly, a ship rocks
-  heroHit(p, vel) {
-    const sp = vel.length(); if (sp < 22) return 0; let n = 0;
+  // the push a box gets from something moving into it at vel, from p (heavy: it takes about half the speed)
+  kick(out, p, c, vel, k) {
+    const sp = vel.length(); _s.set(c.x - p.x, 0, c.z - p.z); if (_s.lengthSq() < 1e-4) _s.set(vel.x, 0, vel.z); _s.normalize();
+    out.copy(vel).multiplyScalar(0.55 * k).addScaledVector(_s, (3 + sp * 0.08) * k); out.y = Math.max(out.y, (1.5 + sp * 0.05) * k);
+    if (out.length() > 45) out.setLength(45); return out;
+  }
+  // anything moving through the port (the hero, a thrown box, a tail swat) shoves the boxes it touches: the box
+  // hit goes with it, the boxes stacked above it drop; loose boxes get shoved again; a ship it meets rocks.
+  // Returns how many boxes took a new hit
+  shove(p, r, vel, k = 1, loose = true) {
+    if (vel.length() * k < 3) return 0; let n = 0; const kv = new THREE.Vector3(), c = new THREE.Vector3();
+    const stackHit = (st, tierY, worldOf) => { // tierY(t) = centre height of tier t, in the frame p was measured in
+      const t0 = st.ids.findIndex((id, t) => id >= 0 && Math.abs(tierY(t) - this._ly) < CH / 2 + r); if (t0 < 0) return;
+      for (let t = t0; t < st.ids.length; t++) { const id = st.ids[t]; if (id < 0) continue; st.ids[t] = -1;
+        const m = worldOf(id); c.setFromMatrixPosition(m);
+        if (t === t0) this.kick(kv, p, c, vel, k); else kv.copy(vel).multiplyScalar(0.12 * k).setY(0); // (the ones above just drop)
+        this.free(this._mesh, id, m, kv, t === t0 ? Math.min(1, vel.length() / 30) : 0.3); n++; }
+    };
     for (const S of this.ships) {
       _v.copy(p).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
-      if (Math.abs(_v.x) > S.L / 2 + 3 || Math.abs(_v.z) > S.B / 2 + 3 || _v.y > S.deckY + 7 * CH + 2) continue;
-      const lx = _v.x, ly = _v.y, lz = _v.z;
-      if ((S.hitT || 0) < this.t) { this.push(S, p, vel.clone().multiplyScalar(0.5)); S.hitT = this.t + 0.3; }
+      if (Math.abs(_v.x) > S.L / 2 + r || Math.abs(_v.z) > S.B / 2 + r || _v.y > S.deckY + 7 * CH + r || _v.y < -12) continue;
+      const lx = _v.x, lz = _v.z; this._ly = _v.y; this._mesh = S.im;
+      if ((S.hitT || 0) < this.t) { this.push(S, p, vel.clone().multiplyScalar(0.5 * k)); S.hitT = this.t + 0.3; }
       S.g.updateMatrixWorld();
-      n += this.burst(S.stacks.filter((st) => Math.abs(st.lx - lx) < CL / 2 + 3 && Math.abs(st.lz - lz) < 4), (st, t) => Math.abs(S.deckY + CH / 2 + t * CH - ly) < 4,
-        (st, id) => { S.im.getMatrixAt(id, _m); return { mesh: S.im, m: _m.premultiply(S.g.matrixWorld) }; }, _s.copy(vel).multiplyScalar(0.6), 6);
+      for (const st of S.stacks) if (Math.abs(st.lx - lx) < CL / 2 + r && Math.abs(st.lz - lz) < CW / 2 + r)
+        stackHit(st, (t) => S.deckY + CH / 2 + t * CH, (id) => { S.im.getMatrixAt(id, _m); return _m.premultiply(S.g.matrixWorld); });
     }
-    if (p.x < -1380 && p.z < 75 && p.y < 16) n += this.burst(this.slotsNear(p.x, p.z, 3), (s, t) => Math.abs(groundHeight(s.x, s.z) + CH / 2 + t * CH - p.y) < 4,
-      (s, id) => { this.yardMesh.getMatrixAt(id, _m); return { mesh: this.yardMesh, m: _m }; }, _s.copy(vel).multiplyScalar(0.6), 6);
+    if (p.x < -1380 && p.z < 75 && p.y < 16) { this._ly = p.y; this._mesh = this.yardMesh;
+      for (const sl of this.slotsNear(p.x, p.z, r)) stackHit(sl, (t) => groundHeight(sl.x, sl.z) + CH / 2 + t * CH, (id) => { this.yardMesh.getMatrixAt(id, _m); return _m; }); }
+    if (loose) for (const o of this.L) {
+      if (!o.on || o.st === 2 || o.p.distanceToSquared(p) > (r + 6.5) ** 2) continue;
+      _v.copy(p).sub(o.p).applyQuaternion(_q.copy(o.q).invert()); // p in the box's own frame
+      const dx = Math.max(0, Math.abs(_v.x) - CL / 2), dy = Math.max(0, Math.abs(_v.y) - CH / 2), dz = Math.max(0, Math.abs(_v.z) - CW / 2);
+      if (dx * dx + dy * dy + dz * dz > r * r) continue;
+      this.kick(kv, p, o.p, vel, k);
+      if (o.st === 1) kv.y = 0; // (afloat: it is shoved along the water)
+      if (o.v.lengthSq() < kv.lengthSq()) o.v.copy(kv); else o.v.addScaledVector(kv, 0.2);
+      if (o.st === 3) { o.st = 0; o.w.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(Math.min(2, vel.length() / 20)); }
+      if ((o.hitT || 0) < this.t) { o.hitT = this.t + 0.3; n++; }
+    }
     return n;
   }
+  heroHit(p, vel, r = 2) { return this.shove(p, r, vel); }
   // a ground pound or a meteor: ships near it heave and roll, boxes near it fly
   blast(p, R, power) {
     for (const S of this.ships) {
@@ -235,6 +265,16 @@ export class Port {
       f.spawn(p.x + Math.cos(a) * 3, WATER_Y + 0.5, p.z + Math.sin(a) * 3, Math.cos(a) * sp, 8 + Math.random() * 10, Math.sin(a) * sp, 3 + Math.random() * 3, 4, 0.75, 1.4 + Math.random(), 0.86, 0.9, 0.92, 9.8); }
     this.onSplash?.(p, big);
   }
+  // half the box's height as it is turned now (how far its lowest corner is below its centre)
+  halfY(q) { const e = _m.makeRotationFromQuaternion(q).elements; return Math.abs(e[1]) * CL / 2 + Math.abs(e[5]) * CH / 2 + Math.abs(e[9]) * CW / 2; }
+  // the nearest way to lie still: on its base or on a side (never stood on end); afloat, a little list
+  flat(q, afloat) {
+    const e = _m.makeRotationFromQuaternion(q).elements, ay = Math.abs(e[5]), az = Math.abs(e[9]);
+    const ax = ay >= az ? new THREE.Vector3(e[4], e[5], e[6]) : new THREE.Vector3(e[8], e[9], e[10]); // (the box's y or z axis, as it points now)
+    const up = new THREE.Vector3(0, Math.sign(ax.y) || 1, 0), t = new THREE.Quaternion().setFromUnitVectors(ax.normalize(), up).multiply(q);
+    if (afloat) t.premultiply(_q.setFromEuler(_e.set((Math.random() - 0.5) * 0.2, 0, (Math.random() - 0.5) * 0.15)));
+    return t;
+  }
   update(dt) {
     this.t += dt; const t = this.t;
     for (const S of this.ships) {
@@ -254,23 +294,36 @@ export class Port {
     let moved = false;
     for (let i = 0; i < this.L.length; i++) {
       const o = this.L[i]; if (!o.on) continue; moved = true; o.t += dt;
-      if (o.st === 0) {
+      if (o.st === 0) { // moving: flying, or skidding and tumbling along the ground until it comes to rest
         o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt);
         _q.setFromEuler(_e.set(o.w.x * dt, o.w.y * dt, o.w.z * dt)); o.q.multiply(_q);
-        const wet = isWater(o.p.x, o.p.z) && !this.inQuay(o.p.x, o.p.z), fl = wet ? WATER_Y : Math.max(groundHeight(o.p.x, o.p.z), this.inQuay(o.p.x, o.p.z) ? 0.05 : -99);
-        if (o.p.y - CH / 2 < fl) {
-          if (wet) { this.splash(o.p, o.v.y < -12); o.st = 1; o.t = 0; o.v.multiplyScalar(0.3).setY(0); o.tq = new THREE.Quaternion().setFromEuler(_e.set(o.tilt, new THREE.Euler().setFromQuaternion(o.q, 'YXZ').y, o.tilt * 0.5, 'YXZ')); }
-          else { o.p.y = fl + CH / 2; o.st = 3; o.v.set(0, 0, 0); o.q.setFromEuler(_e.set(0, new THREE.Euler().setFromQuaternion(o.q, 'YXZ').y, 0, 'YXZ')); this.onSplash?.(o.p, false, true); }
+        const hy = this.halfY(o.q), quay = this.inQuay(o.p.x, o.p.z), wet = isWater(o.p.x, o.p.z) && !quay, fl = wet ? WATER_Y : Math.max(groundHeight(o.p.x, o.p.z), quay ? 0.05 : -99);
+        const sp2 = o.v.x * o.v.x + o.v.z * o.v.z;
+        if (o.p.y - hy < fl) {
+          if (wet) { this.splash(o.p, o.v.y < -12); o.st = 1; o.t = 0; o.v.multiplyScalar(0.3).setY(0); o.tq = this.flat(o.q, true); }
+          else {
+            o.p.y = fl + hy;
+            if (o.v.y < -4) { o.v.y *= -0.22; o.w.multiplyScalar(0.55); o.w.x += (Math.random() - 0.5) * Math.sqrt(sp2) * 0.05; if (o.v.y > 1.5) this.onSplash?.(o.p, false, true); } else o.v.y = 0;
+            const fr = Math.exp(-2.2 * dt); o.v.x *= fr; o.v.z *= fr; o.w.multiplyScalar(Math.exp(-2.5 * dt)); // (steel on concrete: a skid)
+            if (sp2 < 1 && o.w.lengthSq() < 0.6) { o.st = 3; o.t = 0; o.v.set(0, 0, 0); o.tq = this.flat(o.q, false); }
+          }
         }
+        // a box going fast knocks over the stacks it runs into, and breaks into buildings, slowing as it does
+        if (sp2 > 64 && (o.cT || 0) < this.t) { o.cT = this.t + 0.1;
+          const m = this.shove(o.p, 2.5, o.v, 0.75, false); if (m) o.v.multiplyScalar(Math.pow(0.8, m));
+          if (sp2 > 196 && this.onCarve) { const c = this.onCarve(o.p, 2.6, o.v); if (c) o.v.multiplyScalar(Math.pow(0.93, c)); } }
+      } else if (o.st === 3) { // at rest: easing flat onto whichever face it came down on
+        o.q.slerp(o.tq, Math.min(1, dt * 6)); const quay = this.inQuay(o.p.x, o.p.z); o.p.y = Math.max(groundHeight(o.p.x, o.p.z), quay ? 0.05 : -99) + this.halfY(o.q);
+        if (o.t > 120) { o.on = false; this.lm.setMatrixAt(i, _m.compose(ZERO, _q.identity(), ZERO)); continue; }
       } else if (o.st === 1) { // floating: mostly under, bobbing, drifting to a stop, settling to its list
-        o.p.y += (WATER_Y - 0.85 + Math.sin(o.t * 1.3 + i) * 0.12 - o.p.y) * Math.min(1, dt * 2.5);
+        o.p.y += (WATER_Y - this.halfY(o.q) + 0.45 + Math.sin(o.t * 1.3 + i) * 0.12 - o.p.y) * Math.min(1, dt * 2.5);
         o.v.multiplyScalar(Math.exp(-0.4 * dt)); o.p.addScaledVector(o.v, dt); o.q.slerp(o.tq, Math.min(1, dt * 1.5));
         if (o.t > o.life) { o.st = 2; o.t = 0; }
       } else if (o.st === 2) { // sinking: water gets in, one end goes first
         o.sinkV = Math.min(1.4, o.sinkV + dt * 0.08); o.p.y -= o.sinkV * dt;
         o.q.multiply(_q.setFromAxisAngle(_v.set(0, 0, 1), o.end * dt * 0.12 * Math.min(1, o.t / 3)));
         if (o.p.y < WATER_Y - 14) { o.on = false; this.lm.setMatrixAt(i, _m.compose(ZERO, _q.identity(), ZERO)); continue; }
-      } else if (o.t > 90) { o.on = false; this.lm.setMatrixAt(i, _m.compose(ZERO, _q.identity(), ZERO)); continue; } // (landed on the quay: cleared after a while)
+      }
       this.lm.setMatrixAt(i, _m.compose(o.p, o.q, ONE));
     }
     if (moved) this.lm.instanceMatrix.needsUpdate = true;

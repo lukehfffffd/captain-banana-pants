@@ -608,6 +608,7 @@ city.onDecor = (d) => {
 // right-hand side, scaled so nothing goes hard into one ear
 const _pr = new THREE.Vector3();
 function panOf(x, z) { _pr.setFromMatrixColumn(camera.matrixWorld, 0); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1; return 0.75 * (dx * _pr.x + dz * _pr.z) / l; }
+port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, v, 1); city.fx.carKeep = 0; return n; };
 port.onSplash = (p, big) => { const d = p.distanceTo(H.pos); if (d < 600) audio.debris(d, panOf(p.x, p.z)); if (big && d < 900) audio.crack(0.25, d, panOf(p.x, p.z)); };
 city.onCreak = (b) => { const d = Math.hypot(b.x0 + b.W / 2 - H.pos.x, b.z0 + b.D / 2 - H.pos.z); if (d < 700) { const pn = panOf(b.x0 + b.W / 2, b.z0 + b.D / 2); if (Math.random() < 0.35) audio.strain(0.5, d, 1.2, pn); else audio.creak(d, pn); } };
 city.onCrack = (p, n) => { const d = p.distanceTo(H.pos); if (n > 60 && d < 1500) { const pn = panOf(p.x, p.z); audio.crack(n / 400, d, pn); if (Math.random() < 0.3 && d < 900) audio.strain(n / 400, d, 0.8, pn); } }; // (a falling chain snapping apart: a crack)
@@ -857,7 +858,7 @@ function stepHero(dt) {
       H.pos.add(_p);
       const l = _p.length(); if (l > 1e-5) { _p.divideScalar(l); const vn = H.vel.dot(_p); if (vn < 0) H.vel.addScaledVector(_p, -vn); }
     }
-    const g = Math.max(groundHeight(H.pos.x, H.pos.z), isWater(H.pos.x, H.pos.z) ? WATER_Y : -999, port.floorAt(H.pos.x, H.pos.z)) + 1.07;
+    const g = Math.max(groundHeight(H.pos.x, H.pos.z), isWater(H.pos.x, H.pos.z) ? WATER_Y : -999, port.floorAt(H.pos.x, H.pos.z, H.pos.y - 1.07)) + 1.07;
     if (H.pos.y < g) {
       if (H.mode === 'pound') { H.pos.y = g; shockwave(H.pos, 20 + lv('pound') * 8, 1.2 + lv('pound') * 0.4); H.mode = 'fly'; H.vel.set(0, 0, 0); }
       else if (H.mode === 'meteor') { H.pos.y = g; shockwave(H.pos, 22 + lv('meteor') * 9 + Math.min(H.meteorAlt, 320) * 0.08, 2 + lv('meteor') * 0.5); H.mode = 'fly'; H.vel.set(0, 0, 0); }
@@ -1069,7 +1070,8 @@ function frame(now) {
     city.update(dt);
     frags.update(dt);
     wrecks.update(dt);
-    port.update(dt); if (port.heroHit(H.pos, H.vel)) { shake = Math.max(shake, 0.3); audio.hit(3); }
+    port.update(dt);
+    { const pn = port.heroHit(H.pos, H.vel, smashR() + 0.8); if (pn) { H.vel.multiplyScalar(Math.pow(0.85, Math.min(pn, 4))); shake = Math.max(shake, 0.25); audio.debris(5, 0); } } // (heavy steel: you push it, and it pushes back)
     traffic.update(dt);
     if (match) match.update(dt, camera.position);
     for (const tr of trams.list) if (tr.state === 'fly') for (const c of tr.cars) if (c.vel.lengthSq() > 196) traffic.hit(c.pos, 2.5, c.vel); // a thrown tram ploughs the traffic
