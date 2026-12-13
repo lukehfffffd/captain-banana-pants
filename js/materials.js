@@ -16,7 +16,7 @@ float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vnoise(p); p*=2.0
 `;
 
 // Torn edges (visual only): a surviving piece near a hero blast loses a noisy band of its edge facing the blast,
-// up to ~36% of the blast radius past it, and is sooted out to 1.5x. aTornR = 0 means untouched.
+// up to ~60% of the blast radius past it, with fine teeth, and is sooted out to 1.7x. aTornR = 0 means untouched.
 const TORN_VDECL = 'attribute vec4 aTorn; attribute float aTornR; varying vec4 vTorn; varying float vTornR;';
 const TORN_VBODY = 'vTorn = aTorn; vTornR = aTornR;';
 const TORN_FDECL = 'varying vec4 vTorn; varying float vTornR;';
@@ -25,9 +25,11 @@ const TORN_FBODY = `
   if (vTornR > 0.) {
     vec3 tdv = vLoc - vTorn.xyz; tdv.y *= vTorn.w;
     float td = length(tdv) / vTornR;
-    float tn = vnoise(vLoc.xz*.85 + vLoc.y*.31)*.6 + vnoise(vLoc.zy*2.1 + vLoc.x*.47)*.28 + vnoise(vLoc.xy*6.3 + vLoc.z*2.9)*.12;
-    if (td < 1. + .36*tn) discard;
-    tSoot = smoothstep(1.5, 1.02, td - .12*tn) * (.6 + .4*tn);
+    float tn = vnoise(vLoc.xz*.85 + vLoc.y*.31)*.5 + vnoise(vLoc.zy*2.1 + vLoc.x*.47)*.3 + vnoise(vLoc.xy*6.3 + vLoc.z*2.9)*.2;
+    // sharp teeth: a fine, high-contrast term on top of the broad bite
+    float tj = vnoise(vLoc.zx*11. + vLoc.y*4.7); tj = tj*tj*(3.-2.*tj);
+    if (td < 1. + .5*tn + .22*(tj - .5)) discard;
+    tSoot = smoothstep(1.7, 1.05, td - .15*tn) * (.6 + .4*tn);
   }`;
 
 const FAC_VARS = /* glsl */ `

@@ -230,8 +230,8 @@ function elemSlot(det, part, i, bit) {
 }
 // Torn edges, visual only. Each hero blast is remembered per building ([x, y, z, r, ry] in building metres);
 // every surviving piece near one carries the nearest blast to its shader, which eats its edge back by up to
-// about a third of the blast radius in a noisy line and sooties it. The load model never sees any of this.
-const TORN_REACH = 1.5, TORN_MAX = 80;
+// about 60% of the blast radius in a noisy line and sooties it. The load model never sees any of this.
+const TORN_REACH = 1.7, TORN_MAX = 80;
 function tornBest(L, ox, oy, oz, x0, x1, y0, y1, z0, z1) {
   let best = -1, bq = TORN_REACH * TORN_REACH;
   for (let k = 0; k < L.length; k += 5) {
