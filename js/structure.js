@@ -507,7 +507,7 @@ export class Block {
       if (src === b) { b.alive--; b.chunkCells++; } else src.count--;
       cx += (x + 0.5) * b.cw; cy += (y + 0.5) * b.ch; cz += (z + 0.5) * b.cd;
     }
-    this.count = list.length;
+    this.count = this.n0 = list.length;
     this.com = new THREE.Vector3(cx / list.length, cy / list.length, cz / list.length);
     this.pos = src.localToWorld(this.com, new THREE.Vector3());
     this.quat = src.worldQuat(new THREE.Quaternion());
@@ -639,7 +639,7 @@ export class Block {
   // a pancake that reached the street leaves a heap of rubble on the footprint (visual only, once per building)
   mound(city) {
     const b = this.b;
-    if (b.mounded || !city.fx.mound) return;
+    if (b.mounded || !city.fx.mound || this.n0 < 12) return; // (a small scrap finishing first doesn't make the heap)
     b.mounded = true;
     // (rubble > 1: a bigger heap, spread a little wider; the Burj's four parts make a Y of heaps)
     const k = b.rubble || 1, sp = 1 + 0.25 * (k - 1);
@@ -1496,6 +1496,14 @@ export class City {
     this.applyCuts(b);
     const list = [];
     for (let i = (fail + 1) * L; i < N; i++) if (cells[i]) list.push(i);
+    if (b.pancake && list.length > 40) {
+      // a ragged break (the Burj): each column of cells parts 0-3 floors above the failed level, so the section
+      // leaves with a jagged underside and a jagged stub; the stubs it leaves have nothing under them and are
+      // crushed by the falling weight. (Never drops below the failed level, so nothing new is undermined.)
+      const up = new Uint8Array(L); for (let c = 0; c < L; c++) up[c] = (Math.random() * 4) | 0;
+      const rag = list.filter(i => ((i / L) | 0) - fail - 1 >= up[i % L]);
+      if (rag.length > list.length * 0.5) { list.length = 0; list.push(...rag); }
+    }
     if (!list.length) return;
     if (type === 'crush') {
       for (let i = fail * L; i < (fail + 1) * L; i++) if (cells[i]) { b.cols[i] = 0; if (b.cells[i] === T.CORE || b.cells[i] === T.HERIT) b.wall[i] = 0; }
