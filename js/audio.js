@@ -9,7 +9,7 @@ export const SND = {
   hit: { legacy: [0, 0, 1, 1], gain: [0.93, 0, 2, 0.01], bodyF: [2460, 80, 3000, 10], bodyQ: [0.1, 0.1, 4, 0.05], bodyDur: [0.1, 0.05, 2, 0.05], air: [0.02, 0, 1, 0.01], airF: [4400, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.76, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
   // glass: smashed through at speed. A sharp crack, a short crunchy crash, then a spray of tiny noise grains
   // (resonant, so they read as shards) scattering and thinning out. More, louder and tighter the faster you go.
-  glass: { gain: [0.6, 0, 2, 0.01], crack: [0.7, 0, 2, 0.01], crackF: [3200, 500, 10000, 50], crackDur: [0.03, 0.005, 0.3, 0.005], body: [0.35, 0, 2, 0.01], bodyF: [1800, 200, 8000, 20], bodyDur: [0.25, 0.02, 2, 0.01], grains: [26, 0, 80, 1], grain: [0.35, 0, 1.5, 0.01], grainLo: [2200, 300, 10000, 50], grainHi: [7500, 500, 14000, 50], grainQ: [6, 0.5, 30, 0.5], grainDur: [0.025, 0.003, 0.2, 0.001], spread: [0.45, 0.02, 3, 0.01], speedK: [0.6, 0, 1, 0.01], gap: [70, 0, 300, 5] },
+  glass: { variant: [1, 1, 5, 1], gain: [0.6, 0, 2, 0.01], crack: [0.7, 0, 2, 0.01], crackF: [3200, 500, 10000, 50], crackDur: [0.03, 0.005, 0.3, 0.005], body: [0.35, 0, 2, 0.01], bodyF: [1800, 200, 8000, 20], bodyDur: [0.25, 0.02, 2, 0.01], grains: [26, 0, 80, 1], grain: [0.35, 0, 1.5, 0.01], grainLo: [2200, 300, 10000, 50], grainHi: [7500, 500, 14000, 50], grainQ: [6, 0.5, 30, 0.5], grainDur: [0.025, 0.003, 0.2, 0.001], spread: [0.45, 0.02, 3, 0.01], speedK: [0.6, 0, 1, 0.01], gap: [70, 0, 300, 5] },
   boom: { thump: [1.82, 0, 4, 0.01], thumpF0: [51, 20, 400, 1], thumpF1: [28, 10, 150, 1], thumpDur: [1.15, 0.1, 4, 0.05], body: [2, 0, 4, 0.01], bodyF: [290, 50, 3000, 10], bodyDur: [3.7, 0.1, 5, 0.05] },
   collapse: { body: [1, 0, 2, 0.01], bodyF: [160, 30, 1500, 5], bodyDur: [3, 0.2, 8, 0.1], thump: [0.8, 0, 2, 0.01], thumpF0: [60, 15, 300, 1], thumpF1: [25, 10, 150, 1], thumpDur: [2.5, 0.1, 8, 0.1] },
   sonic: { thump: [1.42, 0, 2, 0.01], thumpF0: [40, 30, 600, 5], thumpF1: [10, 10, 200, 1], thumpDur: [0.2, 0.05, 3, 0.05], crack: [0.15, 0, 2, 0.01], crackF: [200, 200, 8000, 20], crackDur: [1, 0.02, 2, 0.01] },
@@ -126,12 +126,40 @@ export class Audio {
     this.burst(P('beat', 'bodyDur') * r(), P('beat', 'bodyF') * dull * r(), P('beat', 'body') * G, 'lowpass', P('beat', 'bodyQ'), t, atk * 2, this.brown);
     if (P('beat', 'crackle') > 0) this.burst(P('beat', 'crackleDur') * r(), P('beat', 'crackleF') * dull * r(), P('beat', 'crackle') * G, 'bandpass', 0.7, t + 0.02 + Math.random() * 0.05, atk * 3);
   }
-  glass(speed = 60) {
+  // five different glass designs (SND.glass.variant); the shard sliders shape option 1
+  glass(speed = 60, variant = P('glass', 'variant')) {
     if (!this.ctx) return;
     const now = performance.now();
     if (now - this.lastGlass < P('glass', 'gap')) return;
     this.lastGlass = now;
     const c = this.ctx, t = c.currentTime, sk = P('glass', 'speedK'), v = Math.min(1, speed / 140), k = 1 - sk + sk * v, G = P('glass', 'gain') * (0.4 + 0.6 * k);
+    if (variant === 2) { // one big pane: a bright crack racing across it (a falling high-pass sweep), then the frame thuds
+      const s = c.createBufferSource(); s.buffer = this.noise; const f = c.createBiquadFilter(); f.type = 'highpass'; f.Q.value = 2;
+      f.frequency.setValueAtTime(9000, t); f.frequency.exponentialRampToValueAtTime(1200, t + 0.18);
+      const g = c.createGain(); g.gain.setValueAtTime(0.9 * G, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + 0.4);
+      this.thump(140, 60, 0.12, 0.4 * G, t + 0.01);
+      return;
+    }
+    if (variant === 3) { // tempered safety glass: crumbles into pebbles, a dense, duller crunchy rattle
+      for (let i = 0; i < 60 * k + 20; i++) this.burst(0.008 + Math.random() * 0.015, 900 + Math.random() * 2600, (0.25 + Math.random() * 0.35) * G, 'bandpass', 1.5, t + Math.pow(Math.random(), 1.6) * 0.35);
+      this.burst(0.3, 1500, 0.3 * G, 'lowpass', 0.7);
+      return;
+    }
+    if (variant === 4) { // the fall: a short hit, then shards raining onto the street far below over ~2 s
+      this.burst(0.05, 4000, 0.6 * G, 'bandpass', 1);
+      for (let i = 0; i < 30; i++) { const d = 0.6 + Math.random() * 1.6; this.burst(0.015 + Math.random() * 0.02, 2500 + Math.random() * 5000, (0.12 + Math.random() * 0.2) * G * (1.4 - d / 2.2), 'bandpass', 8, t + d); }
+      return;
+    }
+    if (variant === 5) { // whip-crack: very short and bright, with a glassy metallic ring from a tight comb filter
+      const s = c.createBufferSource(); s.buffer = this.noise; const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2500;
+      const d = c.createDelay(0.01); d.delayTime.value = 0.0006 + Math.random() * 0.0008; const fb = c.createGain(); fb.gain.value = 0.82;
+      const g = c.createGain(); g.gain.setValueAtTime(0.7 * G, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      const out = c.createGain(); out.gain.setValueAtTime(1, t); out.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      s.connect(hp); hp.connect(g); g.connect(d); d.connect(fb); fb.connect(d); d.connect(out); g.connect(out); out.connect(this.master);
+      s.start(t, Math.random()); s.stop(t + 0.1); setTimeout(() => { try { out.disconnect(); fb.disconnect(); } catch {} }, 600);
+      return;
+    }
     this.burst(P('glass', 'crackDur'), P('glass', 'crackF'), P('glass', 'crack') * G, 'bandpass', 1.2);
     this.burst(P('glass', 'bodyDur'), P('glass', 'bodyF'), P('glass', 'body') * G, 'highpass', 0.7);
     const n = Math.round(P('glass', 'grains') * (0.4 + 0.6 * k)), sp = P('glass', 'spread') * (1.3 - 0.6 * k), lo = P('glass', 'grainLo'), hi = Math.max(lo, P('glass', 'grainHi'));

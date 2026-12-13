@@ -17,7 +17,7 @@ const NAMES = {
   crackle: 'debris crackle', crackleF: 'crackle pitch (Hz)', crackleDur: 'crackle length (s)',
   crack: 'crack level', crackF: 'crack pitch (Hz)', crackDur: 'crack length (s)',
   vary: 'randomness', attack: 'attack softness (s)', delay: 'distance delay', far: 'distance dulling', max: 'max level', f: 'pitch / cutoff (Hz)',
-  gap: 'min gap between (ms)', grains: 'shard count', grain: 'shard level', grainLo: 'shard low (Hz)', grainHi: 'shard high (Hz)', grainQ: 'shard ring', grainDur: 'shard length (s)',
+  gap: 'min gap between (ms)', variant: 'option used in game (1-5)', grains: 'shard count', grain: 'shard level', grainLo: 'shard low (Hz)', grainHi: 'shard high (Hz)', grainQ: 'shard ring', grainDur: 'shard length (s)',
   spread: 'scatter time (s)', speedK: 'speed effect', dur: 'length (s)', 'bell.f1': 'note 1 (Hz)', 'bell.f2': 'note 2 (Hz)', 'wind.gain': 'level at speed',
   gapS: 'gap between notes (s)', jitter: 'wobble (Hz)', cutoff: 'cutoff (Hz)',
 };
@@ -43,7 +43,12 @@ export function soundLab(audio, standalone = false) {
     rumble: () => [ctl('test rumble (-1 = off)', -1, 80, 1, audio.rumbleOv ?? -1, (v) => { audio.rumbleOv = v; })],
     collapse: () => [btn('Play', () => audio.collapse())],
     boom: () => [btn('Small', () => audio.boom(0.7)), btn('Big', () => audio.boom(1.6))],
-    glass: () => [btn('Play', () => audio.glass(glassV)), btn('Window run', () => { clearTimeout(seq); let n = 0; const go = () => { audio.glass(glassV); if (++n < 8) seq = setTimeout(go, 90 + Math.random() * 160); }; go(); }), ctl('test speed', 0, 200, 5, glassV, (v) => { glassV = v; })],
+    glass: () => [
+      ...[['1 Shard spray', 1], ['2 Big pane crack', 2], ['3 Safety-glass crumble', 3], ['4 Shards raining down', 4], ['5 Whip-crack ring', 5]].map(([l, n]) => btn(l + ': smash through', () => {
+        // roughly what flying through a glazed building sounds like: smashes every ~100 ms, glass on most of them
+        clearTimeout(seq); let i = 0; const go = () => { audio.hit(3); if (Math.random() < 0.7) audio.glass(glassV, n); if (++i < 12) seq = setTimeout(go, 70 + Math.random() * 80); }; go();
+      })),
+      btn('Play once (chosen option)', () => audio.glass(glassV)), btn('Window run', () => { clearTimeout(seq); let n = 0; const go = () => { audio.glass(glassV); if (++n < 8) seq = setTimeout(go, 90 + Math.random() * 160); }; go(); }), ctl('test speed', 0, 200, 5, glassV, (v) => { glassV = v; })],
     sonic: () => [btn('Play', () => audio.sonic())],
     bell: () => [btn('Play', () => audio.bell())],
     beam: () => [btn(audio.beamOv ? 'Beam off' : 'Beam on', (b) => { audio.beamOv = !audio.beamOv; b.textContent = audio.beamOv ? 'Beam off' : 'Beam on'; })],
