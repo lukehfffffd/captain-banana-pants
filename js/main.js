@@ -84,6 +84,9 @@ fx.carWreck = (p, yaw, r, g, b, dir) => wrecks.spawn(p, yaw, r, g, b, dir);
 const frags = new Frags(scene, mats.shell, city);
 city.frags = frags;
 city.furniture = !!settings.furniture;
+// the two parking decks in the port district show their cars from the start (their insides are built now, not on the
+// first hit; both are low and small, a couple of hundred cells between them)
+for (const [x, z] of [[-966, 49], [-1353, -65]]) { const b = city.buildings.find((b) => x > b.aabb[0] && x < b.aabb[1] && z > b.aabb[2] && z < b.aabb[3]); if (b) { b.seeThrough = true; city.ensureDetail(b); } }
 // plates landing kick up dust where they hit, and the heavy ones thud
 const fragDust = (p, s, n, life) => { for (let k = 0; k < n && fx.dustBudget > 0; k++) { fx.dustBudget--; const q = s * (0.7 + Math.random() * 0.6); fx.dust.spawn(p.x + (Math.random() - 0.5) * s, p.y + 0.5, p.z + (Math.random() - 0.5) * s, (Math.random() - 0.5) * 1.5, 0.5 + Math.random(), (Math.random() - 0.5) * 1.5, q, q * 0.5, 0.55, life, 0.68, 0.63, 0.56, -0.05); } };
 // cracking throws chips and a puff; at end of life a slab crumbles into dust where it lies

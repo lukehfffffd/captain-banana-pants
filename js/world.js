@@ -476,18 +476,18 @@ export function genCity(seed = 1835) {
   // promenade, the parks and the streets clear. Low and wide: cheap in cells, good to wade through.
   // (added last, so every building before them keeps its index)
   let ps = 900;
-  const shed = (x0, x1, z0, z1, h, style = 5, saw = false) => {
+  const shed = (x0, x1, z0, z1, h, style = 5, saw = false, plan) => {
     const w = x1 - x0, d = z1 - z0, nx = Math.max(1, Math.round(w / 8)), nz = Math.max(1, Math.round(d / 8)), fh = style === 5 ? 4.5 : 3.8, ny = Math.max(1, Math.round(h / fh));
     if (saw) specs.push(spec({ x0, z0, w, d, nx, nz, ny: ny + 1, fh, style, seed: ps++, plan: 'core', boxes: Array.from({ length: nz }, (_, j) => [0, nx, 0, j % 2 ? ny + 1 : ny, j, j + 1, 0]), styles: [[style, 0, 1]] }));
-    else specs.push(spec({ x0, z0, w, d, h, fh, style, glass: style === 7 ? 1 : 0, frame: 2, seed: ps++, simple: true }));
+    else specs.push(spec({ x0, z0, w, d, h, fh, style, glass: style === 7 ? 1 : 0, frame: 2, seed: ps++, simple: true, plan })); // (plan 'park': a parking deck, full of cars)
   };
   // between Docklands Drive (z 0) and the next street: two rows round the park
-  shed(-1195, -1122, 26, 78, 12); shed(-1106, -1016, 30, 80, 10, 5, true); shed(-1000, -932, 26, 72, 14); shed(-914, -826, 30, 78, 11, 5, true);
+  shed(-1195, -1122, 26, 78, 12); shed(-1106, -1016, 30, 80, 10, 5, true); shed(-1000, -932, 26, 72, 11, 7, false, 'park'); // (stadium parking, three decks) shed(-914, -826, 30, 78, 11, 5, true);
   shed(-1190, -1078, 100, 172, 9, 7); shed(-946, -828, 98, 176, 12, 5, true);
   // on the quay by the basin, clear of the promenade: a fish market and a cold store
   shed(-1394, -1340, 30, 86, 8, 7); shed(-1330, -1296, 30, 66, 7);
   // west of the stadium, round the stadium park
-  shed(-1395, -1318, -205, -122, 12, 5, true); shed(-1395, -1312, -100, -30, 10); shed(-1290, -1215, -90, -30, 7, 7);
+  shed(-1395, -1318, -205, -122, 12, 5, true); shed(-1395, -1312, -100, -30, 7, 7, false, 'park'); shed(-1290, -1215, -90, -30, 7, 7);
   // fisheries along the river bank, south of the last street
   shed(-1240, -1168, 426, 476, 8, 5, true); shed(-1150, -1068, 426, 492, 10); shed(-1050, -990, 430, 478, 7, 7); shed(-972, -882, 426, 470, 9, 5, true); shed(-862, -826, 426, 462, 6, 7);
 
