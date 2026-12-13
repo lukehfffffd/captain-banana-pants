@@ -106,7 +106,7 @@ frags.onCrumbleTick = (f, dt) => {
 };
 frags.onImpact = (p, j, f) => {
   if (fx.dustBudget > 0 && Math.random() < 0.5) { fx.dustBudget--; const s = 3 + f.h.x * 0.6; fx.dust.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 2, 0.6, (Math.random() - 0.5) * 2, s, s * 0.5, 0.5, 4 + Math.random() * 3, 0.68, 0.63, 0.56, -0.05); }
-  if (j > 8 && p.distanceTo(H.pos) < 250 && Math.random() < 0.3) audio.hit(1);
+  if (j > 8 && Math.random() < 0.3) { const d = p.distanceTo(H.pos); if (d < 400) audio.debris(d); }
 };
 const trams = new Trams(scene);
 const hero = new Hero(scene);
@@ -1104,4 +1104,4 @@ function frame(now) {
   composer.render();
 }
 requestAnimationFrame(frame);
-window.__game = { H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };

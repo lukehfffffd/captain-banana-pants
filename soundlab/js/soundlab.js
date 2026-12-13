@@ -4,7 +4,7 @@
 import { SND, SND_DEF } from './audio.js';
 
 const TITLES = {
-  hit: 'Smash (punching through walls, wrecks, trams)', beat: 'Pancake floor beat', rumble: 'Collapse rumble (continuous)',
+  hit: 'Smash (punching through walls, wrecks, trams)', beat: 'Pancake floor beat', rumble: 'Collapse rumble / thunder (continuous)', debris: 'Debris landing (during collapses)',
   collapse: 'Collapse start', boom: 'Ground pound / meteor boom', glass: 'Glass shattering', sonic: 'Sonic boom (over ~100 km/h)',
   bell: 'Tram bell', beam: 'Heat vision (continuous)', wind: 'Flying wind (continuous)',
 };
@@ -16,12 +16,12 @@ const NAMES = {
   airLo: 'treble edge min', airHi: 'treble edge max', airF: 'treble edge cutoff (Hz)', airDur: 'treble edge length (s)',
   crackle: 'debris crackle', crackleF: 'crackle pitch (Hz)', crackleDur: 'crackle length (s)',
   crack: 'crack level', crackF: 'crack pitch (Hz)', crackDur: 'crack length (s)',
-  vary: 'randomness', attack: 'attack softness (s)', delay: 'distance delay', far: 'distance dulling', max: 'max level', f: 'pitch / cutoff (Hz)',
+  vary: 'randomness', attack: 'attack softness (s)', delay: 'distance delay', far: 'distance dulling', max: 'max level', f: 'pitch / cutoff (Hz)', 'rumble.f': 'base layer cutoff (Hz)', sub: 'sub (deep) level', subF: 'sub cutoff (Hz)', roll: 'rolling level', rollF: 'rolling pitch (Hz)', rollRate: 'roll speed', rollDepth: 'roll depth', release: 'rolls on for (s)', kick: 'swell at collapse start', thumpF: 'thump pitch (Hz)', 'rumble.gain': 'level per collapsing floor',
   gap: 'min gap between (ms)', impact: 'per-pane impact', impactLen: 'impact length (s)', push: 'energy per pane', dense: 'crash level', fade: 'crash fade (s)', sparse: 'falling shards level', tail: 'shards fade (s)',
   bright: 'brightness (Hz)', brightE: 'extra brightness when intense', low: 'low cut (Hz)', wet: 'room reverb', speedK: 'speed effect', dur: 'length (s)', 'bell.f1': 'note 1 (Hz)', 'bell.f2': 'note 2 (Hz)', 'wind.gain': 'level at speed',
   gapS: 'gap between notes (s)', jitter: 'wobble (Hz)', cutoff: 'cutoff (Hz)',
 };
-const ORDER = ['hit', 'beat', 'rumble', 'collapse', 'boom', 'glass', 'sonic', 'bell', 'beam', 'wind'];
+const ORDER = ['hit', 'beat', 'rumble', 'debris', 'collapse', 'boom', 'glass', 'sonic', 'bell', 'beam', 'wind'];
 
 export function soundLab(audio, standalone = false) {
   let el = null, seq = null, dist = 150, hitN = 3, glassV = 120;
@@ -40,8 +40,9 @@ export function soundLab(audio, standalone = false) {
   const TESTS = {
     hit: () => [btn('Play', () => audio.hit(hitN)), btn('Rapid smashing', () => { clearTimeout(seq); let n = 0; const go = () => { audio.hit(hitN); if (++n < 20) seq = setTimeout(go, 60 + Math.random() * 120); }; go(); }), ctl('test strength', 0, 8, 1, hitN, (v) => { hitN = v; })],
     beat: () => [btn('One beat', () => audio.floorBeat(dist)), btn('Pancake run', run), ctl('test distance (m)', 0, 1200, 10, dist, (v) => { dist = v; })],
-    rumble: () => [ctl('test rumble (-1 = off)', -1, 80, 1, audio.rumbleOv ?? -1, (v) => { audio.rumbleOv = v; })],
+    rumble: () => [btn('Building collapse (8 s)', () => { audio.collapse(); let k = 0; const iv = setInterval(() => { audio.rumbleOv = k < 50 ? 40 + 30 * Math.random() : -1; if (++k > 50) clearInterval(iv); if (k % 4 === 0 && k < 50) audio.floorBeat(dist); }, 100); }), ctl('test rumble (-1 = off)', -1, 80, 1, audio.rumbleOv ?? -1, (v) => { audio.rumbleOv = v; })],
     collapse: () => [btn('Play', () => audio.collapse())],
+    debris: () => [btn('Play', () => audio.debris(dist)), btn('Debris shower', () => { clearTimeout(seq); let i = 0; const go = () => { audio.debris(dist * (0.5 + Math.random())); if (++i < 25) seq = setTimeout(go, 40 + Math.random() * 150); }; go(); })],
     boom: () => [btn('Small', () => audio.boom(0.7)), btn('Big', () => audio.boom(1.6))],
     glass: () => [
       btn('One pane', () => audio.glass(glassV)),

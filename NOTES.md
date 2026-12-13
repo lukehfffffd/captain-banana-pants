@@ -99,3 +99,4 @@
 - v5.58: User-tuned sound defaults applied; whoosh removed (dash/throw silent apart from wind); glass rethought as a speed-scaled shatter (crack, crash, spray of resonant noise shards), no sine tinkles.
 - v5.59: Glass is now an energy-driven shatter texture (dense crash + falling shards loops fed per pane, impacts, room reverb). Smash treble edge random 0.3-0.6 per hit. User-tuned defaults applied.
 - v5.60: Glass shortened to a snap: crash fade 0.12 s, shards 0.25 s, impact 0.08 s, little reverb.
+- v5.61: FIX smash sound (broken since v5.59: missing airLo/airHi). Thunder rumble (sub + rolling layers, long release, swell at collapse start). Collapse debris uses a new low debris thud instead of the smash sound; floor-beat crackle 0.
