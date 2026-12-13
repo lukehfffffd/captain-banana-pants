@@ -175,8 +175,8 @@ function spec(o) {
   };
 }
 
-// landmarks crush once a level is down to about 30% of the support it needs (ordinary buildings: 35%)
-const TOUGH = 0.35 / 0.3;
+// landmarks are about 6% tougher than ordinary buildings: a level crushes at ~33% of the support it needs, not 35%
+const TOUGH = 1.06;
 // ---- landmarks, built from boxes of cells: [x0, x1, y0, y1, z0, z1, facade] ----
 // Willis Tower (Chicago): nine square tubes, 3 x 3 cells each, ending at floors 50, 66, 90 and 108.
 // Which tube stops where is from memory, not a survey. Black frame, dark bronze glass. Twin masts on top.
