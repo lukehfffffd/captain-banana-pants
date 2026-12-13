@@ -139,4 +139,5 @@
   - Kaiju mode makes buildings a bit more solid: they hold together and fall over as a unit, instead of crumbling cell by cell. Fast attacks (high velocity) still SMASH through them. Slow, heavy contact PUSHES. Speed picks the mode: fast → smash, slow → push.
   - Buildings as weapons: push one over into the next (dominos), or onto the enemy kaiju/robot.
 - IDEA (extra mode, later): climb-and-bash mode in the spirit of the old arcade monster games. Smaller monster, climbs a facade, punches out windows/cells; enough damage and the building drops, so you must jump off before it falls. Own name and characters (not a copy of any existing game). Fits the cell damage in structure.js; collapse could reuse the kaiju "fall as a unit" mode.
+- Pace: a 100 m tower topples over several seconds; a kaiju (30–40 m stride) can easily step clear, so for it falls are about positioning, not escape. Risk: big falls look floaty; may need extra gravity on collapses in kaiju mode. Tune by play.
 - Open: what the banana does while you play the kaiju (cutscene handover?). Camera vs towers in the city (pull up / see-through walls) by 6.3.
