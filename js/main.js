@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { genCity, genScatter, groundHeight, STADIUM, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater } from './world.js';
+import { genCity, genScatter, groundHeight, STADIUM, BURJ_CORNER, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater } from './world.js';
 import { makeFacadeMaterial, makeConcrete, makeGroundMaterial, makeWaterMaterial, U } from './materials.js';
 import { City } from './structure.js';
 import { Frags } from './frag.js';
@@ -303,7 +303,22 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       const cells = [[x1 - 1, z1 - 1, x1 - 2, z1 - 1], [x0, z0, x0 + 1, z0], [x1 - 1, z0, x1 - 2, z0], [x0, z1 - 1, x0 + 1, z1 - 1]];
       cells.forEach(([ix, iz, nx2, nz2], q) => { for (let y = y0; y < y1; y++) lists[q].push({ b, st, x: ix * b.cw, y: y * b.ch, z: iz * b.cd, dx: b.cw, dy: b.ch, dz: b.cd, cell: (y * b.nz + nz2) * b.nx + nx2 }); });
     }
-    quads.forEach(([rot, tx, tz], q) => facadePieces(new THREE.CylinderGeometry(1, 1, 1, 6, 1, false, 0, Math.PI / 2).rotateY(rot).translate(tx, 0, tz), lists[q]));
+    // the Burj core above its wings: each corner's notch filled with a quarter-round from where that wing ends to
+    // ~600 m; these ride with falling sections like the lobes. Corners in the same order as quads.
+    const rides = quads.map(() => []), tops = [];
+    for (const b of city.buildings) if (b.decorKind === 'burjspire') {
+      [[2, 2, 1, 2], [0, 0, 1, 0], [2, 0, 1, 0], [0, 2, 1, 2]].forEach(([ix, iz, nx2, nz2], q) => {
+        for (let y = BURJ_CORNER[q]; y < 158; y++) rides[q].push({ b, st: 0, x: ix * b.cw, y: y * b.ch, z: iz * b.cd, dx: b.cw, dy: b.ch, dz: b.cd, cell: (y * b.nz + nz2) * b.nx + nx2 });
+      });
+      // the slim section: a cylinder round the single cell, per floor (it hides the square cell inside it)
+      const r = b.cw * 0.72;
+      for (let y = 158; y < b.ny; y++) tops.push({ b, st: 0, x: 1.5 * b.cw - r, y: y * b.ch, z: 1.5 * b.cd - r, dx: 2 * r, dy: b.ch, dz: 2 * r, cell: (y * b.nz + 1) * b.nx + 1 });
+    }
+    quads.forEach(([rot, tx, tz], q) => {
+      const geo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, false, 0, Math.PI / 2).rotateY(rot).translate(tx, 0, tz);
+      facadePieces(geo, lists[q]); facadePieces(geo, rides[q], true);
+    });
+    facadePieces(new THREE.CylinderGeometry(0.5, 0.5, 1, 14), tops, true);
     // Burj wing tips: a rounded lobe past the tip of every floor, so the Y reads soft; it steps back with the tip
     const lobes = [];
     for (const b of city.buildings) if (b.decorKind === 'burjwing') for (const [, n, y0, y1] of b.boxes)
@@ -583,7 +598,7 @@ city.onFloorBeat = (c) => { if (c.pos.distanceTo(H.pos) < 700) { audio.hit(3); s
 city.onChunk = (c) => {
   audio.collapse();
   shake = Math.max(shake, 0.6);
-  fx.burstDust(c.pos.clone().setY(c.oy * c.ch), 8, 5, 16);
+  const dm = c.b.dust || 1; fx.burstDust(c.pos.clone().setY(c.oy * c.ch), 8 * dm, Math.round(5 * dm), 16 * Math.sqrt(dm)); // (more for the Burj)
   toast(c.count > 300 ? 'Collapse!' : 'Section down');
 };
 

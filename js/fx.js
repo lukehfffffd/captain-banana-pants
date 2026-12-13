@@ -214,7 +214,7 @@ export class FX {
     this.budget = 0; this.dustBudget = 0; this.tick = 0;
     this.light = new THREE.Color(1, 1, 1);
   }
-  frameStart() { this.budget = 170; this.dustBudget = 26; this.bandBudget = 14; this.chunkDust = this.noDust > 0 ? 0 : 4; }
+  frameStart() { this.budget = 170; this.dustBudget = 26; this.bandBudget = 14; this.bandBig = 16; this.chunkDust = this.noDust > 0 ? 0 : 4; }
   concrete(v) { return _c.setRGB(0.55 + v, 0.54 + v, 0.51 + v); }
 
   cellBurst(p, b, facade, level, dir) {
@@ -241,9 +241,10 @@ export class FX {
     }
   }
   // dust band on a pancake's crush line: puffs born on the line, pushed out a little, dragged down with the fall
-  band(p, c, vy, cell) {
-    if ((this.bandBudget = (this.bandBudget ?? 0)) <= 0) return;
-    this.bandBudget--;
+  band(p, c, vy, cell, big = false) {
+    // an epic collapse (the Burj) has its own budget on top of the shared one, so it never starves the rest
+    if (big && (this.bandBig ?? 0) > 0) this.bandBig--;
+    else { if ((this.bandBudget = (this.bandBudget ?? 0)) <= 0) return; this.bandBudget--; }
     const s = cell * (1.3 + Math.random() * 0.9), dx = p.x - c.x, dz = p.z - c.z, l = Math.hypot(dx, dz) || 1;
     const out = 1.5 + Math.random() * 2.5;
     this.dust.spawn(p.x, p.y, p.z, (dx / l) * out, vy * 0.6 + Math.random(), (dz / l) * out, s, s * 0.5, 0.55, 1.6 + Math.random() * 1.4, 0.7, 0.65, 0.58, -0.05);

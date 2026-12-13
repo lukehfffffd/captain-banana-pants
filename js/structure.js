@@ -388,7 +388,7 @@ const loadOf = (o, i) => pc(o.slab[i]) + pc(o.roof[i]) + (o.cells[i] === T.CORE 
 
 export class Building {
   constructor(s, id) {
-    Object.assign(this, { id, tough: s.tough || 1, pancake: s.pancake || 0, roundBoxes: s.roundBoxes, x0: s.x0, z0: s.z0, yaw: s.yaw, nx: s.nx, ny: s.ny, nz: s.nz, cw: s.cw, ch: s.ch, cd: s.cd, plan: s.plan, styles: s.styles, boxes: s.boxes, colW: s.colW, colD: s.colD });
+    Object.assign(this, { id, tough: s.tough || 1, pancake: s.pancake || 0, dust: s.dust || 1, rubble: s.rubble || 1, roundBoxes: s.roundBoxes, x0: s.x0, z0: s.z0, yaw: s.yaw, nx: s.nx, ny: s.ny, nz: s.nz, cw: s.cw, ch: s.ch, cd: s.cd, plan: s.plan, styles: s.styles, boxes: s.boxes, colW: s.colW, colD: s.colD });
     this.c = Math.cos(s.yaw); this.s = Math.sin(s.yaw);
     this.ox = this.oy = this.oz = 0;
     this.W = s.nx * s.cw; this.H = s.ny * s.ch; this.D = s.nz * s.cd; this.dim = [this.W, this.H, this.D];
@@ -549,6 +549,13 @@ export class Block {
     if (this.mode === 'body') { this.bodyContacts(dt, city); return; }
     this.vel.y = Math.max(-16 - 16 * (1 - Math.exp(-this.beats / 10)), this.vel.y - G * dt);
     this.pos.addScaledVector(this.vel, dt);
+    const pk = this.b.pancake;
+    if (pk) {
+      // a pancake-prone section (the Burj) sinks into itself: its spin bleeds away and it rights itself a little
+      this.angVel.multiplyScalar(Math.exp(-dt * 4 * pk));
+      _w.set(0, 1, 0).applyQuaternion(this.quat); _w.crossVectors(_w, UP);
+      this.angVel.addScaledVector(_w, dt * 1.5 * pk);
+    }
     let av = this.angVel.length();
     if (av > this.wcap) { this.angVel.multiplyScalar(this.wcap / av); av = this.wcap; }
     if (av > 1e-4) { _q.setFromAxisAngle(_w.copy(this.angVel).divideScalar(av), av * dt); this.quat.premultiply(_q); }
@@ -634,7 +641,9 @@ export class Block {
     const b = this.b;
     if (b.mounded || !city.fx.mound) return;
     b.mounded = true;
-    city.fx.mound(b.toWorld(b.W / 2, 0, b.D / 2, _v), b.W / 2, b.D / 2, Math.min(11, 0.75 + b.H * 0.06), b.yaw);
+    // (rubble > 1: a bigger heap, spread a little wider; the Burj's four parts make a Y of heaps)
+    const k = b.rubble || 1, sp = 1 + 0.25 * (k - 1);
+    city.fx.mound(b.toWorld(b.W / 2, 0, b.D / 2, _v), b.W / 2 * sp, b.D / 2 * sp, Math.min(11, 0.75 + b.H * 0.06) * k, b.yaw);
   }
   // pancaking: the structure loses its sideways stiffness (a slow sway wave up the section plus kinks at
   // the crush front) and a band of dust sits on the crush line, hiding the gap between falling and standing floors
@@ -648,13 +657,13 @@ export class Block {
     if (!going || !city.fx.band) return;
     const { nx, nz, ox, oz, cw, ch, cd } = this;
     const fy = this.uBk.value.y - ch * 0.35;
-    const n = Math.min(6, 2 + Math.ceil(nx * nz / 12));
+    const dm = this.b.dust || 1, n = Math.round(Math.min(6, 2 + Math.ceil(nx * nz / 12)) * dm);
     for (let k = 0; k < n; k++) {
       // mostly round the edge of the footprint, some inside
       let x = ox + Math.random() * nx, z = oz + Math.random() * nz;
       if (Math.random() < 0.7) { if (Math.random() < 0.5) x = ox + (Math.random() < 0.5 ? 0 : nx); else z = oz + (Math.random() < 0.5 ? 0 : nz); }
       _t3.set(x * cw, fy, z * cd); this.localToWorld(_t3, _t4);
-      city.fx.band(_t4, this.pos, this.vel.y, Math.max(cw, cd));
+      city.fx.band(_t4, this.pos, this.vel.y, Math.max(cw, cd) * Math.sqrt(dm), dm > 1);
     }
   }
   // ---- articulated rigid body -------------------------------------------------------------
