@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { genCity, genScatter, groundHeight, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater } from './world.js';
+import { genCity, genScatter, groundHeight, STADIUM, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater } from './world.js';
 import { makeFacadeMaterial, makeConcrete, makeGroundMaterial, makeWaterMaterial, U } from './materials.js';
 import { City } from './structure.js';
 import { Frags } from './frag.js';
@@ -198,6 +198,7 @@ const scatter = genScatter();
 }
 // rooftop plant and landmark decor, tied to cells so they fall when the roof goes
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+let match = null; // the footy on the stadium field (see the stands below)
 let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own clock
 {
   // every roof ornament is an instance of a shared piece, tied to the cell it stands on
@@ -226,7 +227,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       const x0 = bx[0] * b.cw, z0 = bx[4] * b.cd, cx = x0 + w / 2, cz = z0 + d / 2;
       // plant on lower roofs and on the main roof unless an ornament takes it
       const kind = k === hi ? b.decorKind : null;
-      if (b.styles[0].style !== 3 && kind !== 'helipad' && kind !== 'pyramid' && b.decorKind !== 'swfc') { // (no plant on the SWFC's stair-stepped curves)
+      if (b.styles[0].style !== 3 && kind !== 'helipad' && kind !== 'pyramid' && b.decorKind !== 'swfc' && b.decorKind !== 'stand') { // (no plant on the SWFC's stair-stepped curves)
         const n = 1 + ((b.id + k) % 3);
         for (let j = 0; j < n; j++) {
           const lx = x0 + w * (0.2 + 0.6 * (((b.id * 13 + j * 7 + k) % 10) / 10)), lz = z0 + d * (0.2 + 0.6 * (((b.id * 3 + j * 5 + k) % 10) / 10));
@@ -303,6 +304,97 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
       scene.add(im);
     });
+  }
+  // stadium stands: each tier of each segment carries a sloped crowd panel (rows of seats, nearly all full),
+  // laid on the line from the step behind to this step, so the stepped boxes read as a smooth rake. One panel per
+  // cell across, tied to the cell it rests on, so the crowd goes with the concrete.
+  {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const cx2 = cv.getContext('2d');
+    cx2.fillStyle = '#2a2d33'; cx2.fillRect(0, 0, 128, 128);
+    const shirts = ['#b8202a', '#c8323a', '#1d3f9a', '#24418f', '#0d1b3d', '#e8e4da', '#d9d2c0', '#7a1418', '#3a5fc2', '#f0c419', '#555a62'];
+    const skin = ['#e0b896', '#c89470', '#8d5a3c', '#f1cfae', '#5a3a28'];
+    for (let r = 0; r < 10; r++) {
+      const y = r * 12.8;
+      cx2.fillStyle = '#4a4f58'; cx2.fillRect(0, y + 10.5, 128, 2.3); // the step edge
+      for (let c = 0; c < 16; c++) {
+        if (Math.random() < 0.08) continue; // the odd empty seat
+        const x = c * 8 + 1 + Math.random() * 1.5;
+        cx2.fillStyle = shirts[(Math.random() * shirts.length) | 0]; cx2.fillRect(x, y + 4.5, 6, 6);
+        cx2.fillStyle = skin[(Math.random() * skin.length) | 0]; cx2.fillRect(x + 1.5, y + 1, 3, 3.5);
+      }
+    }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    const crowdMat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
+    const L = [];
+    for (const b of city.buildings) if (b.decorKind === 'stand') {
+      const tops = []; for (const bx of b.boxes) tops[bx[4]] = bx[3];
+      for (let j = 1; j < tops.length; j++) for (let i = 0; i < b.nx; i++)
+        L.push({ b, i, j, ya: tops[j - 1], yb: tops[j], cell: ((tops[j] - 1) * b.nz + j) * b.nx + i });
+    }
+    // unit panel: x across [-.5,.5], z down the rake [0,1]; uv repeats a 7 m tile of seats
+    const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
+    const im = new THREE.InstancedMesh(g, crowdMat, L.length);
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), X = new THREE.Vector3(), N = new THREE.Vector3(), M4 = new THREE.Matrix4();
+    L.forEach((r, k) => {
+      const b = r.b, lx = (r.i + 0.5) * b.cw;
+      b.toWorld(lx, r.ya * b.ch + 0.15, r.j * b.cd, A); b.toWorld(lx, r.yb * b.ch + 0.15, (r.j + 1) * b.cd, B);
+      b.toWorld(lx + b.cw * 1.02, 0, 0, X); X.sub(b.toWorld(lx, 0, 0, N));
+      B.sub(A); N.crossVectors(B, X).normalize(); if (N.y < 0) N.negate();
+      M4.makeBasis(X, N, B).setPosition(A);
+      im.setMatrixAt(k, M4);
+      b.decor.push({ cell: r.cell, alive: true, inst: k, mesh: im, p: A.clone(), onKill: () => match && (match.panic = true) });
+    });
+    im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+
+    // the match: red and blue dots chasing a ball, drawn into a small canvas laid over the field ~12 times a second
+    if (L.length) {
+      const FW = 156, FD = 120, PX = 2.5; // field size (m) and canvas pixels per metre
+      const mc = document.createElement('canvas'); mc.width = FW * PX; mc.height = FD * PX;
+      const g2 = mc.getContext('2d');
+      const mt = new THREE.CanvasTexture(mc); mt.colorSpace = THREE.SRGBColorSpace;
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(FW, FD).rotateX(-Math.PI / 2),
+        new THREE.MeshLambertMaterial({ map: mt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      plane.position.set(STADIUM.x, groundHeight(STADIUM.x, STADIUM.z) + 0.2, STADIUM.z); plane.receiveShadow = true;
+      scene.add(plane);
+      const rnd = (a) => (Math.random() * 2 - 1) * a;
+      const inField = (x, z, m = 0.82) => (x / 78) ** 2 + (z / 60) ** 2 < m * m;
+      const players = [];
+      for (let t = 0; t < 2; t++) for (let k = 0; k < 18; k++) {
+        let hx, hz; do { hx = rnd(70); hz = rnd(52); } while (!inField(hx, hz, 0.8));
+        players.push({ team: t, hx, hz, x: hx, z: hz, sp: 5 + Math.random() * 3, chase: k < 3 });
+      }
+      const ball = { x: 0, z: 0, tx: 0, tz: 0, v: 0, hold: 0 };
+      let acc = 0, gone = 0;
+      match = { panic: false, update(dt) {
+        if (gone > 4) { plane.visible = false; return; }
+        acc += dt; if (acc < 1 / 12) return; dt = acc; acc = 0;
+        if (this.panic) gone += dt;
+        // the ball: held a moment, then kicked or handballed somewhere new
+        if ((ball.hold -= dt) <= 0 && !this.panic) {
+          let tx, tz; do { tx = ball.x + rnd(55); tz = ball.z + rnd(45); } while (!inField(tx, tz, 0.85));
+          ball.tx = tx; ball.tz = tz; ball.hold = 1.2 + Math.random() * 2.5;
+        }
+        ball.x += (ball.tx - ball.x) * Math.min(1, dt * 2.2); ball.z += (ball.tz - ball.z) * Math.min(1, dt * 2.2);
+        for (const p of players) {
+          let tx, tz, sp = p.sp;
+          if (this.panic) { const l = Math.hypot(p.x, p.z) || 1; tx = p.x / l * 200; tz = p.z / l * 200; sp *= 1.6; } // run for the exits
+          else if (p.chase) { tx = ball.tx; tz = ball.tz; }
+          else { tx = p.hx * 0.6 + ball.x * 0.4 + rnd(6); tz = p.hz * 0.6 + ball.z * 0.4 + rnd(6); }
+          const dx = tx - p.x, dz = tz - p.z, l = Math.hypot(dx, dz);
+          if (l > 0.5) { const s = Math.min(l, sp * dt); p.x += dx / l * s; p.z += dz / l * s; }
+        }
+        g2.clearRect(0, 0, mc.width, mc.height);
+        g2.globalAlpha = this.panic ? Math.max(0, 1 - gone / 4) : 1;
+        for (const p of players) {
+          g2.fillStyle = p.team ? '#3a74ff' : '#ff2b2b';
+          g2.beginPath(); g2.arc((p.x + FW / 2) * PX, (p.z + FD / 2) * PX, 4, 0, 6.283); g2.fill();
+        }
+        if (!this.panic) { g2.fillStyle = '#f4e9c8'; g2.beginPath(); g2.arc((ball.x + FW / 2) * PX, (ball.z + FD / 2) * PX, 1.8, 0, 6.283); g2.fill(); }
+        mt.needsUpdate = true;
+      } };
+    }
   }
   // landmarks
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9a83a, roughness: 0.3, metalness: 0.9 });
@@ -407,6 +499,7 @@ city.onDecor = (d) => {
   d.alive = false;
   if (d.mesh) { d.mesh.setMatrixAt(d.inst, _zero); d.mesh.instanceMatrix.needsUpdate = true; }
   if (d.obj) d.obj.removeFromParent();
+  if (d.onKill) d.onKill();
   for (let k = 0; k < 4; k++) fx.debris.spawn(d.p.x, d.p.y, d.p.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0.8 + Math.random() * 1.5, fx.concrete(0), 10);
 };
 city.onFloorBeat = (c) => { if (c.pos.distanceTo(H.pos) < 700) { audio.hit(3); shake = Math.max(shake, 0.25); } };
@@ -863,6 +956,7 @@ function frame(now) {
     frags.update(dt);
     wrecks.update(dt);
     traffic.update(dt);
+    if (match) match.update(dt);
     for (const tr of trams.list) if (tr.state === 'fly') for (const c of tr.cars) if (c.vel.lengthSq() > 196) traffic.hit(c.pos, 2.5, c.vel); // a thrown tram ploughs the traffic
     trams.update(dt, city, fx, (p, n) => { audio.hit(n); shake = Math.max(shake, 0.3); });
     fx.update(dt, city);

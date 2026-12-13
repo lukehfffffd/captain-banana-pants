@@ -453,7 +453,11 @@ export function genCity(seed = 1835) {
     const d = 36, cs = Math.cos(yaw), sn = Math.sin(yaw);
     // origin = centre - xAxis*w/2 - zAxis*d/2; xAxis=(cos,0,-sin), zAxis=(sin,0,cos)
     const x0 = cx - cs * (w / 2) - sn * (d / 2), z0 = cz + sn * (w / 2) - cs * (d / 2);
-    specs.push(spec({ x0, z0, yaw, w, d, h: 35, style: 5, frame: 0, seed: 60 + k, fh: 5, simple: true, plan: 'park' }));
+    // a raked stand: a tall back wall of concourses, then tiers stepping down to the boundary fence.
+    // Local +z faces the field. Six 6 m rows deep, three cells across, 4 m levels.
+    const H = [9, 8, 7, 5, 3, 1];
+    specs.push(spec({ x0, z0, yaw, w, d, h: 36, style: 5, frame: 0, seed: 60 + k, fh: 4, nx: 3, ny: 9, nz: 6, plan: 'park', decor: 'stand',
+      boxes: H.map((h, j) => [0, 3, 0, h, j, j + 1, 0]), styles: [[5, 0, 0]] }));
   }
 
   return { specs, plazas };

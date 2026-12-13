@@ -79,3 +79,4 @@
 - v5.38: cut corners filled with instanced quarter-round dark glass (floor lines every 3.8 m), in 6-floor bands tied to the neighbouring cell; one draw call for the city
 - v5.39: corner glass now one piece per floor (6-segment quarter-round), so it breaks away floor by floor with the building
 - v5.40: corner quarter-rounds now use the facade shell material with the building's own style data, so windows and floor lines wrap round the curve; one instanced mesh per quadrant.
+- v5.41: stadium stands rebuilt as six stepped tiers per segment with sloped crowd panels (canvas texture, tied per cell); a footy match (18 red, 18 blue dots and a ball) drawn into a canvas over the field at 12 Hz; players flee and fade once any crowd panel is destroyed.
