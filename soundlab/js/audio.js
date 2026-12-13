@@ -3,10 +3,10 @@
 // and keeps them in localStorage; pasting them back here makes them the defaults.
 export const SND = {
   wind: { legacy: [0, 0, 1, 1], gain0: [0.03, 0, 0.3, 0.005], gain: [0.5, 0, 1.5, 0.01], curve: [1.4, 0.5, 3, 0.1], f0: [110, 40, 600, 5], f1: [650, 100, 3000, 10], q: [0.6, 0.1, 4, 0.05], rush: [0.12, 0, 1, 0.01], rushF: [900, 200, 4000, 10], gustRate: [0.5, 0, 3, 0.05], gustDepth: [0.35, 0, 1, 0.01] },
-  beat: { legacy: [0, 0, 1, 1], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
+  beat: { legacy: [0, 0, 1, 1], boom: [0.8, 0, 3, 0.01], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
   // collapse rumble as thunder: a deep sub layer and a rolling low-mid layer whose loudness swells and rolls at
   // random, both following how much is collapsing, with a long release so it rolls on after the crashing stops
-  rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [1.5, 0, 5, 0.05] },
+  rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [1.5, 0, 5, 0.05], booms: [1, 0, 3, 0.01], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.6, 0, 2, 0.01], space: [0.4, 0, 1, 0.01] },
   // debris landing during a collapse: a dull, low thud, no treble
   debris: { gain: [0.5, 0, 2, 0.01], f: [260, 60, 1500, 10], dur: [0.35, 0.05, 2, 0.05], thump: [0.5, 0, 2, 0.01], thumpF: [70, 20, 200, 1], gap: [60, 0, 400, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
@@ -60,6 +60,14 @@ export class Audio {
     this.beamG = c.createGain(); this.beamG.gain.value = 0;
     this.beamLF = lf; o.connect(lf); lf.connect(this.beamG); this.beamG.connect(this.master); o.start();
     this.beamO = o;
+    // booms: through a soft-clipping drive (grit, not a clean synth tone) and a long, dark outdoor echo
+    this.bIn = c.createGain(); const ws = c.createWaveShaper(), cv = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.tanh(x * 3) / Math.tanh(3); } ws.curve = cv; ws.oversample = '2x';
+    this.bDrive = c.createGain(); this.bIn.connect(this.bDrive); this.bDrive.connect(ws); this.bOut = c.createGain(); ws.connect(this.bOut); this.bOut.connect(this.master);
+    const L = Math.round(3.5 * c.sampleRate), ir = c.createBuffer(2, L, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let y = 0; for (let i = 0; i < L; i++) { const t = i / c.sampleRate; y += (0.25 * Math.exp(-t * 2) + 0.02) * (Math.random() * 2 - 1 - y); d[i] = y * Math.exp(-t * 1.4); } }
+    const rv = c.createConvolver(); rv.buffer = ir; this.bWet = c.createGain(); this.bOut.connect(this.bWet); this.bWet.connect(rv); rv.connect(this.master);
+    this.boomT = 0;
     this.glassInit(); // (built up front: ~30 ms of synthesis, better on the first click than mid-smash)
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
@@ -100,7 +108,9 @@ export class Audio {
       this.tSub.f.frequency.value = P('rumble', 'subF'); this.tSub.f.Q.value = 0.7;
       this.tSub.g.gain.setTargetAtTime(L * P('rumble', 'sub') * (0.7 + 0.3 * roll), t, 0.2);
       this.tRoll.f.frequency.setTargetAtTime(P('rumble', 'rollF') * (0.8 + 0.3 * roll), t, 0.3); this.tRoll.f.Q.value = 0.6;
-      this.tRoll.g.gain.setTargetAtTime(L * P('rumble', 'roll') * roll, t, 0.12); }
+      this.tRoll.g.gain.setTargetAtTime(L * P('rumble', 'roll') * roll, t, 0.12);
+      // bass bangs at random through the roar, more often and harder the more is coming down
+      if (L > 0.05 && Math.random() < dt * P('rumble', 'boomRate') * Math.min(1.5, L)) this.boomHit(Math.min(1, 0.35 + L * 0.5) * (0.6 + Math.random() * 0.4)); }
     if (this.beamOv) beam = true;
     this.beamG.gain.setTargetAtTime(beam ? P('beam', 'gain') : 0, t, 0.05); this.beamLF.frequency.value = P('beam', 'cutoff');
     if (beam) this.beamO.frequency.setTargetAtTime(P('beam', 'f') + Math.random() * P('beam', 'jitter'), t, 0.02);
@@ -145,6 +155,7 @@ export class Audio {
     const atk = P('beat', 'attack') * r();
     this.thump(P('beat', 'thumpF0') * r(), P('beat', 'thumpF1'), P('beat', 'thumpDur') * r(), 0.7 * G, t, atk);
     this.burst(P('beat', 'bodyDur') * r(), P('beat', 'bodyF') * dull * r(), P('beat', 'body') * G, 'lowpass', P('beat', 'bodyQ'), t, atk * 2, this.brown);
+    if (P('beat', 'boom') > 0) this.boomHit(P('beat', 'boom') * (0.4 + 0.6 * far) * r(), t); // (each floor that goes is a bass bang, in time with it)
     if (P('beat', 'crackle') > 0) this.burst(P('beat', 'crackleDur') * r(), P('beat', 'crackleF') * dull * r(), P('beat', 'crackle') * G, 'bandpass', 0.7, t + 0.02 + Math.random() * 0.05, atk * 3);
   }
   // a stretch of breaking glass, synthesised once: thousands of tiny noise bursts of random length, brightness and
@@ -186,6 +197,19 @@ export class Audio {
     this.gLP.frequency.setTargetAtTime(P('glass', 'bright') + P('glass', 'brightE') * e, t, 0.08);
     this.gHP.frequency.value = P('glass', 'low'); this.gWet.gain.value = P('glass', 'wet');
   }
+  // one bass bang inside the roar: rumbling low noise hit hard, with a dropping punch underneath, driven into grit
+  boomHit(k = 1, t = this.ctx?.currentTime) {
+    if (!this.bIn) return;
+    const c = this.ctx, r = () => 0.75 + Math.random() * 0.5, D = P('rumble', 'boomDur') * r(), G = P('rumble', 'booms') * k;
+    this.bDrive.gain.value = P('rumble', 'drive') * 0.25; this.bOut.gain.value = 1 / Math.max(1, P('rumble', 'drive') * 0.5); this.bWet.gain.value = P('rumble', 'space');
+    const s = c.createBufferSource(); s.buffer = this.brown; s.playbackRate.value = 0.7 + Math.random() * 0.5;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.setValueAtTime(P('rumble', 'boomF') * 3 * r(), t); f.frequency.exponentialRampToValueAtTime(P('rumble', 'boomF') * 0.6, t + D * 0.5);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(G * 2.5, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + D);
+    s.connect(f); f.connect(g); g.connect(this.bIn); s.start(t, Math.random() * 1.5); s.stop(t + D + 0.05);
+    const o = c.createOscillator(); const f0 = 55 * r(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.5, t + 0.35);
+    const og = c.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(G * P('rumble', 'punch'), t + 0.006); og.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    o.connect(og); og.connect(this.bIn); o.start(t); o.stop(t + 0.5);
+  }
   debris(dist = 100) {
     if (!this.ctx) return;
     const now = performance.now();
@@ -213,7 +237,7 @@ export class Audio {
     this.thump(P('boom', 'thumpF0') * size, P('boom', 'thumpF1'), P('boom', 'thumpDur') * size, P('boom', 'thump'));
     this.burst(P('boom', 'bodyDur') * size, P('boom', 'bodyF'), P('boom', 'body'));
   }
-  collapse() { if (!this.ctx) return; this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + P('rumble', 'kick')); this.burst(P('collapse', 'bodyDur'), P('collapse', 'bodyF'), P('collapse', 'body')); this.thump(P('collapse', 'thumpF0'), P('collapse', 'thumpF1'), P('collapse', 'thumpDur'), P('collapse', 'thump')); }
+  collapse() { if (!this.ctx) return; this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + P('rumble', 'kick')); this.boomHit(1); this.burst(P('collapse', 'bodyDur'), P('collapse', 'bodyF'), P('collapse', 'body')); this.thump(P('collapse', 'thumpF0'), P('collapse', 'thumpF1'), P('collapse', 'thumpDur'), P('collapse', 'thump')); }
   sonic() { if (!this.ctx) return; this.thump(P('sonic', 'thumpF0'), P('sonic', 'thumpF1'), P('sonic', 'thumpDur'), P('sonic', 'thump')); this.burst(P('sonic', 'crackDur'), P('sonic', 'crackF'), P('sonic', 'crack'), 'bandpass'); }
   bell() {
     if (!this.ctx) return;

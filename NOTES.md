@@ -100,3 +100,4 @@
 - v5.59: Glass is now an energy-driven shatter texture (dense crash + falling shards loops fed per pane, impacts, room reverb). Smash treble edge random 0.3-0.6 per hit. User-tuned defaults applied.
 - v5.60: Glass shortened to a snap: crash fade 0.12 s, shards 0.25 s, impact 0.08 s, little reverb.
 - v5.61: FIX smash sound (broken since v5.59: missing airLo/airHi). Thunder rumble (sub + rolling layers, long release, swell at collapse start). Collapse debris uses a new low debris thud instead of the smash sound; floor-beat crackle 0.
+- v5.62: Bass bangs (driven brown-noise boom + punch, outdoor echo): one per pancake floor, in sync; occasional random ones in the roar and one at collapse start. Beat crackle restored to 0.18.
