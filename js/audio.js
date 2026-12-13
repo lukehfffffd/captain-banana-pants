@@ -3,10 +3,10 @@
 // and keeps them in localStorage; pasting them back here makes them the defaults.
 export const SND = {
   wind: { legacy: [0, 0, 1, 1], gain0: [0.03, 0, 0.3, 0.005], gain: [0.5, 0, 1.5, 0.01], curve: [1.4, 0.5, 3, 0.1], f0: [110, 40, 600, 5], f1: [650, 100, 3000, 10], q: [0.6, 0.1, 4, 0.05], rush: [0.12, 0, 1, 0.01], rushF: [900, 200, 4000, 10], gustRate: [0.5, 0, 3, 0.05], gustDepth: [0.35, 0, 1, 0.01] },
-  beat: { legacy: [0, 0, 1, 1], boom: [0.8, 0, 3, 0.01], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
+  beat: { legacy: [0, 0, 1, 1], boom: [1.8, 0, 6, 0.01], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
   // collapse rumble as thunder: a deep sub layer and a rolling low-mid layer whose loudness swells and rolls at
   // random, both following how much is collapsing, with a long release so it rolls on after the crashing stops
-  rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [1.5, 0, 5, 0.05], booms: [1, 0, 3, 0.01], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.6, 0, 2, 0.01], space: [0.4, 0, 1, 0.01] },
+  rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [0, 0, 5, 0.05], preFlow: [0.3, 0, 1, 0.01], flowK: [0.08, 0, 1, 0.005], booms: [2.2, 0, 6, 0.01], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.9, 0, 3, 0.01], bang: [2, 0, 6, 0.05], space: [0.4, 0, 1, 0.01] },
   // debris landing during a collapse: a dull, low thud, no treble
   debris: { gain: [0.5, 0, 2, 0.01], f: [260, 60, 1500, 10], dur: [0.35, 0.05, 2, 0.05], thump: [0.5, 0, 2, 0.01], thumpF: [70, 20, 200, 1], gap: [60, 0, 400, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
@@ -71,9 +71,9 @@ export class Audio {
     this.glassInit(); // (built up front: ~30 ms of synthesis, better on the first click than mid-smash)
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
-  frame(speed, rumble, beam) {
+  frame(speed, rumble, beam, flow = 0) {
     if (!this.ctx) return;
-    if (this.speedOv >= 0) speed = this.speedOv; if (this.rumbleOv >= 0) rumble = this.rumbleOv; // (sound lab test overrides)
+    if (this.speedOv >= 0) speed = this.speedOv; if (this.rumbleOv >= 0) rumble = this.rumbleOv; if (this.flowOv >= 0) flow = this.flowOv; // (sound lab test overrides)
     const t = this.ctx.currentTime;
     const w = Math.min(1, speed / 140);
     if (P('wind', 'legacy')) {
@@ -97,7 +97,8 @@ export class Audio {
     { const now = this.ctx.currentTime, gdt = Math.min(0.1, now - (this.gLast || now)); this.gLast = now; this.glassFrame(now, gdt); }
     // thunder: fast attack, long release; rolls are a smoothed random walk
     { const dt = Math.min(0.1, t - (this.tLast || t)); this.tLast = t;
-      const tgt = Math.min(P('rumble', 'max'), rumble * P('rumble', 'gain'));
+      // the full roar only once a pancake is in full flow; before that, a lower grind
+      const fl = Math.min(1, flow * P('rumble', 'flowK')), tgt = Math.min(P('rumble', 'max'), rumble * P('rumble', 'gain')) * (P('rumble', 'preFlow') + (1 - P('rumble', 'preFlow')) * fl);
       this.tLvl = tgt > this.tLvl ? this.tLvl + (tgt - this.tLvl) * Math.min(1, dt * 6) : this.tLvl * Math.exp(-dt / P('rumble', 'release'));
       const rr = P('rumble', 'rollRate');
       this.tRollV += ((Math.random() * 2 - 1) * 6 - this.tRollV * 2 - this.tRollW * 3) * dt * rr;
@@ -201,7 +202,7 @@ export class Audio {
   boomHit(k = 1, t = this.ctx?.currentTime) {
     if (!this.bIn) return;
     const c = this.ctx, r = () => 0.75 + Math.random() * 0.5, D = P('rumble', 'boomDur') * r(), G = P('rumble', 'booms') * k;
-    this.bDrive.gain.value = P('rumble', 'drive') * 0.25; this.bOut.gain.value = 1 / Math.max(1, P('rumble', 'drive') * 0.5); this.bWet.gain.value = P('rumble', 'space');
+    this.bDrive.gain.value = P('rumble', 'drive') * 0.25; this.bOut.gain.value = P('rumble', 'bang') / Math.max(1, P('rumble', 'drive') * 0.5); this.bWet.gain.value = P('rumble', 'space');
     const s = c.createBufferSource(); s.buffer = this.brown; s.playbackRate.value = 0.7 + Math.random() * 0.5;
     const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.setValueAtTime(P('rumble', 'boomF') * 3 * r(), t); f.frequency.exponentialRampToValueAtTime(P('rumble', 'boomF') * 0.6, t + D * 0.5);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(G * 2.5, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + D);

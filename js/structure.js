@@ -637,6 +637,7 @@ export class Block {
         if (this.hold > 0.03 && city.onFloorBeat) city.onFloorBeat(this);
       }
       city.rumble += crushed;
+      if (this.mode === 'drop' && this.beats > 8 && this.hold <= 0) city.flow += crushed; // (in full flow: no pause between floors any more)
       city.checkEmpty(this.b);
     }
     // the big cloud starts about a second before the last floors hit the street
@@ -994,7 +995,7 @@ export class City {
     this.index = new SpatialIndex();
     for (const b of this.buildings) this.index.add(b);
     this.blocks = []; this.joints = []; this.dirty = new Set(); this.detailed = [];
-    this.time = 0; this.stamp = 0; this.uid = 0; this.tonnes = 0; this.cells = 0; this.levelled = 0; this.rumble = 0;
+    this.time = 0; this.stamp = 0; this.uid = 0; this.tonnes = 0; this.cells = 0; this.levelled = 0; this.rumble = 0; this.flow = 0;
     this.hitB = null; this.hitI = -1; this.onChunk = null; this.onDecor = null; this.onCreak = null; this.frags = null;
     this.totalCells = this.buildings.reduce((a, b) => a + b.N0, 0);
     this.plateQ = new Map();
@@ -1686,7 +1687,7 @@ export class City {
       this.evaluate(b);
       if (++k >= 3) break;
     }
-    this.rumble *= Math.exp(-dt * 3);
+    this.rumble *= Math.exp(-dt * 3); this.flow *= Math.exp(-dt * 3);
     this.stepHinges(dt);
     this.stepBodies(dt);
     for (let j = 0; j < this.blocks.length; j++) this.blocks[j].update(dt, this);

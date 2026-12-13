@@ -1092,7 +1092,7 @@ function frame(now) {
   fx.light.copy(sky.dayLight).addScalar(0.12);
   bloom.strength = 0.22 + 0.5 * U.night.value;
   bloom.threshold = 0.9 - 0.25 * U.night.value;
-  audio.frame(sp, city.rumble, H.heat);
+  audio.frame(sp, city.rumble, H.heat, city.flow);
   if (city.blocks.length) { let near = 1e9; for (const c of city.blocks) near = Math.min(near, c.pos.distanceTo(H.pos)); const fall = Math.max(0, 1 - near / 450); shake = Math.max(shake, Math.min(0.7, city.rumble * 0.004) * fall * fall); } // collapse rumble fades out by 450 m
   lodT -= dt; if (lodT <= 0) { city.lod(camera.position); lodT = 0.5; }
   // adaptive resolution
