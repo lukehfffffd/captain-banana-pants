@@ -156,12 +156,12 @@ function spec(o) {
     } else { top = 'flat'; add(x0, x1, y, ny, z0, z1, 0); }
     if (boxes.length === coreBox) boxes.push([x0, x1, y, ny, z0, z1, 0]);
   }
-  // about one in ten black-glass towers gets its corners cut back by a cell, all the way up: an extra facet
+  // about two in three black-glass towers get their corners cut back by a cell, all the way up: an extra facet
   // at each corner that reads as a softened, rounded-off corner from a distance. Decided from the seed (not R),
   // so no other building changes.
   const hs = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
   let rounded = false;
-  if (!o.boxes && !o.simple && glass === 4 && (style === 0 || style === 6) && ny * fh > 60 && hs - Math.floor(hs) < 0.1) {
+  if (!o.boxes && !o.simple && glass === 4 && (style === 0 || style === 6) && ny * fh > 60 && hs - Math.floor(hs) < 0.66) {
     rounded = true;
     for (let k = 0, n = boxes.length; k < n; k++) {
       const [x0, x1, y0, y1, z0, z1, st] = boxes[k];
