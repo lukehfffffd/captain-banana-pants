@@ -110,3 +110,4 @@
 - v5.69: Smash is now drywall (hit.variant 6 = whump + dusty patter + paper tear + knock, each with a level). Variants 1-5 kept for the lab; 0 = old smash.
 - v5.70: Smash default = mix C (whump 0.7, dust 1.3, paper 1.1, knock 0.5) plus a deep bass layer (brown noise <70 Hz, 0.4 s).
 - v5.71: Glass is now a "tishhh" (tiny tick + fading bright hiss, light grain, little room), played only on the first hit from outside (not again until 0.4 s without smashing). Smash treble capped (hit.top 2300 Hz on paper/dust), paper 0.95.
+- v5.72: User-tuned defaults applied (wind, beat, creak, glass tish, etc).
