@@ -156,6 +156,20 @@ function spec(o) {
     } else { top = 'flat'; add(x0, x1, y, ny, z0, z1, 0); }
     if (boxes.length === coreBox) boxes.push([x0, x1, y, ny, z0, z1, 0]);
   }
+  // about one in ten black-glass towers gets its corners cut back by a cell, all the way up: an extra facet
+  // at each corner that reads as a softened, rounded-off corner from a distance. Decided from the seed (not R),
+  // so no other building changes.
+  const hs = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  let rounded = false;
+  if (!o.boxes && !o.simple && glass === 4 && (style === 0 || style === 6) && ny * fh > 60 && hs - Math.floor(hs) < 0.1) {
+    rounded = true;
+    for (let k = 0, n = boxes.length; k < n; k++) {
+      const [x0, x1, y0, y1, z0, z1, st] = boxes[k];
+      if (st === 1 || x1 - x0 < 4 || z1 - z0 < 4) continue; // not podiums, not slim boxes
+      boxes[k] = [x0 + 1, x1 - 1, y0, y1, z0, z1, st];
+      boxes.push([x0, x0 + 1, y0, y1, z0 + 1, z1 - 1, st], [x1 - 1, x1, y0, y1, z0 + 1, z1 - 1, st]);
+    }
+  }
   while (styles.length < 3) styles.push(styles[styles.length - 1]);
   // roof ornament
   const H = ny * fh;
@@ -170,7 +184,7 @@ function spec(o) {
   return {
     x0: o.x0, z0: o.z0, yaw: o.yaw || 0, nx, ny, nz, cw: o.w / nx, cd: o.d / nz, ch: fh,
     style, glass, frame, seed, decor, plan, styles, boxes, coreBox, top, podiumPark,
-    tough: o.tough || 1,
+    tough: o.tough || 1, rounded,
     beams: (plan === 'core' || plan === 'side' || plan === 'park') && R() < 0.4, colW, colD, rand: R, simple: !!o.simple,
   };
 }
