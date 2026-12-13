@@ -608,6 +608,8 @@ city.onDecor = (d) => {
 // right-hand side, scaled so nothing goes hard into one ear
 const _pr = new THREE.Vector3();
 function panOf(x, z) { _pr.setFromMatrixColumn(camera.matrixWorld, 0); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1; return 0.75 * (dx * _pr.x + dz * _pr.z) / l; }
+port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.strain(Math.min(1.5, sp / 60), d, 0.7, pn); audio.crack(Math.min(1, sp / 120), d, pn); fx.sparks(p, 14, 1, 0.75, 0.4, 18, 0.7); if (d < 60) shake = Math.max(shake, 0.35); };
+port.onCraneFall = (p) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clap(1.5, d, pn); audio.strain(1.5, d, 2.5, pn); if (d < 400) shake = Math.max(shake, 0.8 * (1 - d / 400)); };
 port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, v, 1); city.fx.carKeep = 0; return n; };
 port.onSplash = (p, big) => { const d = p.distanceTo(H.pos); if (d < 600) audio.debris(d, panOf(p.x, p.z)); if (big && d < 900) audio.crack(0.25, d, panOf(p.x, p.z)); };
 city.onCreak = (b) => { const d = Math.hypot(b.x0 + b.W / 2 - H.pos.x, b.z0 + b.D / 2 - H.pos.z); if (d < 700) { const pn = panOf(b.x0 + b.W / 2, b.z0 + b.D / 2); if (Math.random() < 0.35) audio.strain(0.5, d, 1.2, pn); else audio.creak(d, pn); } };
@@ -795,6 +797,8 @@ function grab() {
   // the nearest of: a tram, a car on the road, a wreck (a tram counts as 8 m nearer, being bigger)
   const tr = trams.nearest(H.pos, 22), td = tr ? Math.max(0, tr.pos.distanceTo(H.pos) - 8) : 1e9;
   const car = traffic.nearest(H.pos, 12);
+  const bx = port.nearestBox(H.pos, 12); // (a shipping container: off a stack, a ship's deck, or lying loose)
+  if (bx && bx.d < (car ? car.d : 1e9) && bx.d < td) { H.held = port.take(bx); audio.heave(1.6); return; }
   let wk = null;
   if (!car || car.d > 4) { wk = wrecks.grabNearest(H.pos, Math.min(12, car ? car.d : 12, td)); }
   if (wk) { wk.kind = 'car'; H.held = wk; audio.heave(0.8); return; }
@@ -805,7 +809,8 @@ function grab() {
 function throwHeld() {
   const it = H.held; H.held = null;
   _v.copy(camF).multiplyScalar(95).add(H.vel);
-  if (it.kind === 'car') wrecks.throw(it, _v);
+  if (it.kind === 'box') port.throwBox(it, _v);
+  else if (it.kind === 'car') wrecks.throw(it, _v);
   else { it.state = 'thrown'; trams.fling(it, _v); }
 }
 
@@ -881,8 +886,8 @@ function stepHero(dt) {
   // held tram rides overhead
   if (H.held) {
     const tr = H.held;
-    tr.pos.copy(H.pos); tr.pos.y += tr.kind === 'car' ? 2.4 : 1.3;
-    tr.quat.setFromAxisAngle(_w.set(0, 1, 0), H.face + (tr.kind === 'car' ? 0 : Math.PI / 2)); // a car end-on, so it hides less of the view
+    tr.pos.copy(H.pos); tr.pos.y += tr.kind === 'car' ? 2.4 : tr.kind === 'box' ? 3.2 : 1.3;
+    tr.quat.setFromAxisAngle(_w.set(0, 1, 0), H.face + (tr.kind === 'car' ? 0 : Math.PI / 2)); // (a tram or a container end-on too) // a car end-on, so it hides less of the view
   }
 }
 
@@ -1071,6 +1076,7 @@ function frame(now) {
     frags.update(dt);
     wrecks.update(dt);
     port.update(dt);
+    { const hh = port.hullHit(H.pos, H.vel, 1.2); if (hh > 6) { shake = Math.max(shake, Math.min(0.7, hh / 120)); audio.clap(Math.min(1.2, hh / 90), 4, 0); fx.sparks(H.pos, 10, 1, 0.75, 0.4, 16, 0.6); } } // (a hull: solid steel, it rolls away from you)
     { const pn = port.heroHit(H.pos, H.vel, smashR() + 0.8); if (pn) { H.vel.multiplyScalar(Math.pow(0.85, Math.min(pn, 4))); shake = Math.max(shake, 0.25); audio.debris(5, 0); } } // (heavy steel: you push it, and it pushes back)
     traffic.update(dt);
     if (match) match.update(dt, camera.position);
