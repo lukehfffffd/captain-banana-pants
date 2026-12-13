@@ -98,3 +98,4 @@
 - v5.57: Every sound parameterised (smash, beat, rumble, collapse, boom, glass, sonic, whoosh, bell, beam, wind). Smash treble cut: brown-noise body plus a small treble edge. Standalone sound lab artifact in soundlab/ (copies of js/audio.js and js/soundlab.js; keep in sync).
 - v5.58: User-tuned sound defaults applied; whoosh removed (dash/throw silent apart from wind); glass rethought as a speed-scaled shatter (crack, crash, spray of resonant noise shards), no sine tinkles.
 - v5.59: Glass is now an energy-driven shatter texture (dense crash + falling shards loops fed per pane, impacts, room reverb). Smash treble edge random 0.3-0.6 per hit. User-tuned defaults applied.
+- v5.60: Glass shortened to a snap: crash fade 0.12 s, shards 0.25 s, impact 0.08 s, little reverb.

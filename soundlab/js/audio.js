@@ -10,7 +10,7 @@ export const SND = {
   // glass: works like the wind. Two long, looping textures of breaking glass (a dense crash and a sparse fall of
   // settling shards) run all the time at zero; every pane you smash feeds them energy, which drains away over seconds.
   // Each pane also fires a short impact, and everything goes through a little room reverb.
-  glass: { gain: [1.2, 0, 2, 0.01], impact: [0.65, 0, 2, 0.01], push: [0.27, 0, 2, 0.01], dense: [1.34, 0, 2, 0.01], fade: [4.3, 0.1, 6, 0.05], sparse: [1.26, 0, 2, 0.01], tail: [1.1, 0.2, 10, 0.1], bright: [6250, 500, 12000, 50], brightE: [2900, 0, 10000, 50], low: [500, 50, 3000, 10], wet: [0.21, 0, 1, 0.01], speedK: [0.6, 0, 1, 0.01], gap: [160, 0, 300, 5] },
+  glass: { gain: [1.2, 0, 2, 0.01], impact: [0.65, 0, 2, 0.01], push: [0.27, 0, 2, 0.01], dense: [1.34, 0, 2, 0.01], fade: [0.12, 0.02, 6, 0.01], sparse: [1.26, 0, 2, 0.01], tail: [0.25, 0.02, 10, 0.01], bright: [6250, 500, 12000, 50], brightE: [2900, 0, 10000, 50], low: [500, 50, 3000, 10], wet: [0.06, 0, 1, 0.01], speedK: [0.6, 0, 1, 0.01], impactLen: [0.08, 0.01, 1, 0.01], gap: [160, 0, 300, 5] },
   boom: { thump: [1.82, 0, 4, 0.01], thumpF0: [22, 20, 400, 1], thumpF1: [12, 10, 150, 1], thumpDur: [1.15, 0.1, 4, 0.05], body: [1.22, 0, 4, 0.01], bodyF: [290, 50, 3000, 10], bodyDur: [3.7, 0.1, 5, 0.05] },
   collapse: { body: [1, 0, 2, 0.01], bodyF: [160, 30, 1500, 5], bodyDur: [3, 0.2, 8, 0.1], thump: [0.8, 0, 2, 0.01], thumpF0: [60, 15, 300, 1], thumpF1: [25, 10, 150, 1], thumpDur: [2.5, 0.1, 8, 0.1] },
   sonic: { thump: [1.42, 0, 2, 0.01], thumpF0: [40, 30, 600, 5], thumpF1: [10, 10, 200, 1], thumpDur: [0.2, 0.05, 3, 0.05], crack: [0.15, 0, 2, 0.01], crackF: [200, 200, 8000, 20], crackDur: [1, 0.02, 2, 0.01] },
@@ -164,8 +164,8 @@ export class Audio {
     if (!this.gIn) return;
     this.gE *= Math.exp(-dt / P('glass', 'fade')); this.gT *= Math.exp(-dt / P('glass', 'tail'));
     const G = P('glass', 'gain'), e = Math.min(1, this.gE), f = Math.min(1, this.gT);
-    this.gDense.gain.setTargetAtTime(G * P('glass', 'dense') * e * e, t, 0.05);
-    this.gSparse.gain.setTargetAtTime(G * P('glass', 'sparse') * Math.sqrt(f), t, 0.1);
+    this.gDense.gain.setTargetAtTime(G * P('glass', 'dense') * e * e, t, 0.02);
+    this.gSparse.gain.setTargetAtTime(G * P('glass', 'sparse') * Math.sqrt(f), t, 0.03);
     this.gLP.frequency.setTargetAtTime(P('glass', 'bright') + P('glass', 'brightE') * e, t, 0.08);
     this.gHP.frequency.value = P('glass', 'low'); this.gWet.gain.value = P('glass', 'wet');
   }
@@ -179,8 +179,8 @@ export class Audio {
     this.lastGlass = now;
     const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain();
     s.buffer = this.gImpacts[(Math.random() * 3) | 0]; s.playbackRate.value = 0.8 + Math.random() * 0.35;
-    g.gain.value = P('glass', 'gain') * P('glass', 'impact') * (0.4 + 0.6 * k);
-    s.connect(g); g.connect(this.gIn); s.start(t); s.stop(t + 1.3);
+    const L = P('glass', 'impactLen'); g.gain.setValueAtTime(P('glass', 'gain') * P('glass', 'impact') * (0.4 + 0.6 * k), t); g.gain.exponentialRampToValueAtTime(0.001, t + L);
+    s.connect(g); g.connect(this.gIn); s.start(t); s.stop(t + L + 0.02);
   }
   boom(size = 1) {
     if (!this.ctx) return;

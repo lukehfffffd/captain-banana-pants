@@ -17,7 +17,7 @@ const NAMES = {
   crackle: 'debris crackle', crackleF: 'crackle pitch (Hz)', crackleDur: 'crackle length (s)',
   crack: 'crack level', crackF: 'crack pitch (Hz)', crackDur: 'crack length (s)',
   vary: 'randomness', attack: 'attack softness (s)', delay: 'distance delay', far: 'distance dulling', max: 'max level', f: 'pitch / cutoff (Hz)',
-  gap: 'min gap between (ms)', impact: 'per-pane impact', push: 'energy per pane', dense: 'crash level', fade: 'crash fade (s)', sparse: 'falling shards level', tail: 'shards fade (s)',
+  gap: 'min gap between (ms)', impact: 'per-pane impact', impactLen: 'impact length (s)', push: 'energy per pane', dense: 'crash level', fade: 'crash fade (s)', sparse: 'falling shards level', tail: 'shards fade (s)',
   bright: 'brightness (Hz)', brightE: 'extra brightness when intense', low: 'low cut (Hz)', wet: 'room reverb', speedK: 'speed effect', dur: 'length (s)', 'bell.f1': 'note 1 (Hz)', 'bell.f2': 'note 2 (Hz)', 'wind.gain': 'level at speed',
   gapS: 'gap between notes (s)', jitter: 'wobble (Hz)', cutoff: 'cutoff (Hz)',
 };
