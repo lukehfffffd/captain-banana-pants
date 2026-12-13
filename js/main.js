@@ -787,10 +787,10 @@ function grab() {
   const car = traffic.nearest(H.pos, 12);
   let wk = null;
   if (!car || car.d > 4) { wk = wrecks.grabNearest(H.pos, Math.min(12, car ? car.d : 12, td)); }
-  if (wk) { wk.kind = 'car'; H.held = wk; audio.hit(1); return; }
-  if (car && car.d < td) { const w = traffic.take(car.car); w.kind = 'car'; H.held = w; audio.hit(1); return; }
+  if (wk) { wk.kind = 'car'; H.held = wk; audio.heave(0.8); return; }
+  if (car && car.d < td) { const w = traffic.take(car.car); w.kind = 'car'; H.held = w; audio.heave(0.8); return; }
   if (!tr) return toast('Nothing in reach');
-  tr.state = 'held'; H.held = tr; audio.bell();
+  tr.state = 'held'; H.held = tr; audio.heave(1.4);
 }
 function throwHeld() {
   const it = H.held; H.held = null;

@@ -2,11 +2,11 @@
 // Tunable sound parameters: [value, min, max, step]. The sound lab (js/soundlab.js, the ` key) edits these live
 // and keeps them in localStorage; pasting them back here makes them the defaults.
 export const SND = {
-  wind: { legacy: [0, 0, 1, 1], gain0: [0.03, 0, 0.3, 0.005], gain: [0.5, 0, 1.5, 0.01], curve: [1.4, 0.5, 3, 0.1], f0: [110, 40, 600, 5], f1: [650, 100, 3000, 10], q: [0.6, 0.1, 4, 0.05], rush: [0.12, 0, 1, 0.01], rushF: [900, 200, 4000, 10], gustRate: [0.5, 0, 3, 0.05], gustDepth: [0.35, 0, 1, 0.01] },
+  wind: { legacy: [0, 0, 1, 1], gain0: [0.03, 0, 0.3, 0.005], gain: [0.32, 0, 1.5, 0.01], curve: [1.8, 0.5, 3, 0.1], smooth: [0.8, 0, 4, 0.05], f0: [110, 40, 600, 5], f1: [650, 100, 3000, 10], q: [0.6, 0.1, 4, 0.05], rush: [0.12, 0, 1, 0.01], rushF: [900, 200, 4000, 10], gustRate: [0.5, 0, 3, 0.05], gustDepth: [0.35, 0, 1, 0.01] },
   beat: { legacy: [0, 0, 1, 1], boom: [1.8, 0, 6, 0.01], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
   // collapse rumble as thunder: a deep sub layer and a rolling low-mid layer whose loudness swells and rolls at
   // random, both following how much is collapsing, with a long release so it rolls on after the crashing stops
-  rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [0, 0, 5, 0.05], preFlow: [0.6, 0, 1, 0.01], flowK: [0.08, 0, 1, 0.005], booms: [2.2, 0, 6, 0.01], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.9, 0, 3, 0.01], bang: [2, 0, 6, 0.05], space: [0.4, 0, 1, 0.01] },
+  rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [0, 0, 5, 0.05], preFlow: [0.6, 0, 1, 0.01], flowK: [0.08, 0, 1, 0.005], booms: [2.2, 0, 6, 0.01], flowBooms: [5, 0, 15, 0.1], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.9, 0, 3, 0.01], bang: [2, 0, 6, 0.05], space: [0.4, 0, 1, 0.01] },
   // break-off crack: concrete splitting. A rapid ragged run of sharp snaps (like the first crack of thunder) over
   // ~0.1 s, a short gritty body, a little bass under it
   crack: { gain: [1.3, 0, 5, 0.01], snaps: [6, 1, 20, 1], spread: [0.12, 0.01, 0.6, 0.01], f: [1600, 200, 6000, 20], q: [0.9, 0.1, 6, 0.05], snapDur: [0.025, 0.003, 0.2, 0.001], body: [0.6, 0, 3, 0.01], bodyF: [500, 80, 3000, 10], bodyDur: [0.5, 0.05, 3, 0.05], boom: [0.5, 0, 4, 0.01], gap: [80, 0, 1000, 10] },
@@ -16,6 +16,8 @@ export const SND = {
   // metal straining: steel under load before it lets go. The same stick-slip, faster, through ringing inharmonic
   // metal resonances that slide in pitch, swelling for as long as the section hangs before it falls
   strain: { gain: [0.7, 0, 3, 0.01], rate: [110, 20, 400, 5], glide: [0.35, 0, 2, 0.01], rough: [0.4, 0, 1, 0.01], f: [230, 60, 1500, 5], q: [18, 1, 60, 1], spread: [2.76, 1.1, 6, 0.01], dur: [1.6, 0.3, 5, 0.05], gap: [400, 0, 3000, 50] },
+  // heave: picking something heavy up. A low, effortful swell of air and weight that lifts in pitch, no click
+  heave: { gain: [0.6, 0, 3, 0.01], f0: [110, 30, 600, 5], f1: [320, 50, 1500, 10], up: [0.18, 0.02, 1, 0.01], down: [0.45, 0.05, 2, 0.01], thump: [0.3, 0, 2, 0.01] },
   // thunderclap: a big piece slamming into the ground or another building. A hard, mid crack then a huge bass bang
   // with a long rolling echo; far away it arrives late and duller
   clap: { gain: [1.5, 0, 5, 0.01], crack: [0.25, 0, 3, 0.01], crackF: [1400, 200, 6000, 20], crackDur: [0.08, 0.01, 0.5, 0.01], boom: [2.8, 0, 6, 0.01], roll: [1.2, 0, 4, 0.01], rollDur: [2.5, 0.2, 8, 0.1], min: [0.25, 0, 1, 0.01], gap: [120, 0, 1000, 10] },
@@ -106,7 +108,8 @@ export class Audio {
       const dt = Math.min(0.1, t - (this.lastT || t)); this.lastT = t;
       this.gustV += ((Math.random() * 2 - 1) * 4 - this.gustV * 1.5 - this.gust * 2) * dt * P('wind', 'gustRate');
       this.gust = Math.max(-1, Math.min(1, this.gust + this.gustV * dt * 3 * P('wind', 'gustRate')));
-      const wc = Math.pow(w, P('wind', 'curve')), gu = 1 + this.gust * P('wind', 'gustDepth');
+      this.wS = (this.wS || 0) + (w - (this.wS || 0)) * Math.min(1, dt / Math.max(0.01, P('wind', 'smooth'))); // (eases in and out of speed changes)
+      const wc = Math.pow(this.wS, P('wind', 'curve')), gu = 1 + this.gust * P('wind', 'gustDepth');
       const g = (P('wind', 'gain0') + wc * P('wind', 'gain')) * gu;
       this.wind.g.gain.setTargetAtTime(0, t, 0.1);
       this.flow.g.gain.setTargetAtTime(g, t, 0.12);
@@ -143,7 +146,8 @@ export class Audio {
       this.sHowl.g.gain.setTargetAtTime(sg * P('storm', 'howl') * (0.6 + 0.4 * Math.max(0, this.sG)), t, 0.1);
       if (this.sLow.p) { this.sLow.p.pan.value = 0.6 * Math.sin(t * sw * 2.1); this.sHowl.p.pan.value = 0.8 * Math.sin(t * sw * 2.1 + 2.2); }
       // bass bangs at random through the roar, more often and harder the more is coming down
-      if (L > 0.05 && Math.random() < dt * P('rumble', 'boomRate') * Math.min(1.5, L)) this.boomHit(Math.min(1, 0.35 + L * 0.5) * (0.6 + Math.random() * 0.4)); }
+      // in full flow the bangs run together into near-continuous thunder
+      if (L > 0.05 && Math.random() < dt * (P('rumble', 'boomRate') * Math.min(1.5, L) + P('rumble', 'flowBooms') * fl)) this.boomHit(Math.min(1, 0.35 + L * 0.5) * (0.6 + Math.random() * 0.4)); }
     if (this.beamOv) beam = true;
     this.beamG.gain.setTargetAtTime(beam ? P('beam', 'gain') : 0, t, 0.05); this.beamLF.frequency.value = P('beam', 'cutoff');
     if (beam) this.beamO.frequency.setTargetAtTime(P('beam', 'f') + Math.random() * P('beam', 'jitter'), t, 0.02);
@@ -279,6 +283,15 @@ export class Audio {
     const r = P('strain', 'rate') * (0.7 + Math.random() * 0.6), f = P('strain', 'f') * (0.75 + Math.random() * 0.5) * (0.6 + 0.4 * far), sp = P('strain', 'spread');
     const buf = this.slipTrain(dur, r, r * (1 - P('strain', 'glide') * Math.random()), P('strain', 'rough'));
     this.resonate(this.master, buf, [[f, 1], [f * sp, 0.6], [f * sp * 1.93, 0.35], [f * 0.51, 0.5]], P('strain', 'q'), P('strain', 'gain') * Math.min(1.5, Math.max(0.4, k)) * (0.3 + 0.7 * far), t, dur, 0.7);
+  }
+  heave(k = 1) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, up = P('heave', 'up'), dn = P('heave', 'down'), G = Math.max(1e-4, P('heave', 'gain') * k);
+    const s = c.createBufferSource(); s.buffer = this.brown; s.playbackRate.value = 0.8 + Math.random() * 0.3;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(P('heave', 'f0') / Math.sqrt(k), t); f.frequency.exponentialRampToValueAtTime(P('heave', 'f1') / Math.sqrt(k), t + up);
+    const g = c.createGain(); g.gain.setValueAtTime(1e-4, t); g.gain.exponentialRampToValueAtTime(G, t + up); g.gain.exponentialRampToValueAtTime(1e-4, t + up + dn);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + up + dn + 0.05);
+    if (P('heave', 'thump') > 0) this.thump(70 / Math.sqrt(k), 40, 0.25, P('heave', 'thump') * k, t + up * 0.8, 0.02);
   }
   crack(k = 1, dist = 100) {
     if (!this.ctx) return;

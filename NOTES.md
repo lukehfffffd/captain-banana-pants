@@ -106,3 +106,4 @@
 - v5.65: Break-off crack (section spawn, chain joint snap) and impact thunder thump (city.onClap: velocity change vs 0.15 s-lagged reference x cells; drop >7 m/s, body >3 m/s, J>400).
 - v5.66: Hurricane builds as the bangs speed up (flow weighted by beats 2-9) and is louder (2.6), on its own limiter so it never squashes the thunder; pre-flow thunder 0.6. Lab collapse test mimics a real pancake.
 - v5.67: Creaks (weakened buildings, city.onCreak) and metal straining (sections hanging before they fall, some chain snaps, 35% of creaks): stick-slip click trains through wooden / inharmonic metal resonances. Zero-level sliders no longer throw.
+- v5.68: Near-continuous thunder in full flow (flowBooms 5/s); wind quieter (0.32), slower rise (curve 1.8) and eased (0.8 s smoothing); grab sound is now a heave (car 0.8, tram 1.4) instead of smash/bell.
