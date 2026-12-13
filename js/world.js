@@ -16,6 +16,10 @@ export const PARKS = [
   [832, 930, -734, -646], [1140, 1248, -910, -808], [1078, 1150, -800, -742],
 ];
 const POCKETS = PARKS.slice(3);
+// the port district: two parks, and a paved promenade from the quay corner up to the stadium (the way a thing
+// wading out of the harbour would come)
+export const PORT_PARKS = [[-1060, -965, 96, 176], [-1300, -1205, -200, -112]];
+export const PROMENADE = [[-1292, 142], [-1215, 70], [-1172, 0], [-1150, -38]];
 
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -468,6 +472,25 @@ export function genCity(seed = 1835) {
       boxes: H.map((h, j) => [0, 3, 0, h, j, j + 1, 0]), styles: [[5, 0, 0]] }));
   }
 
+  // port district: low sheds, fish markets and fisheries round the stadium and along the river, leaving the
+  // promenade, the parks and the streets clear. Low and wide: cheap in cells, good to wade through.
+  // (added last, so every building before them keeps its index)
+  let ps = 900;
+  const shed = (x0, x1, z0, z1, h, style = 5, saw = false) => {
+    const w = x1 - x0, d = z1 - z0, nx = Math.max(1, Math.round(w / 8)), nz = Math.max(1, Math.round(d / 8)), fh = style === 5 ? 4.5 : 3.8, ny = Math.max(1, Math.round(h / fh));
+    if (saw) specs.push(spec({ x0, z0, w, d, nx, nz, ny: ny + 1, fh, style, seed: ps++, plan: 'core', boxes: Array.from({ length: nz }, (_, j) => [0, nx, 0, j % 2 ? ny + 1 : ny, j, j + 1, 0]), styles: [[style, 0, 1]] }));
+    else specs.push(spec({ x0, z0, w, d, h, fh, style, glass: style === 7 ? 1 : 0, frame: 2, seed: ps++, simple: true }));
+  };
+  // between Docklands Drive (z 0) and the next street: two rows round the park
+  shed(-1195, -1122, 26, 78, 12); shed(-1106, -1016, 30, 80, 10, 5, true); shed(-1000, -932, 26, 72, 14); shed(-914, -826, 30, 78, 11, 5, true);
+  shed(-1190, -1078, 100, 172, 9, 7); shed(-946, -828, 98, 176, 12, 5, true);
+  // on the quay by the basin, clear of the promenade: a fish market and a cold store
+  shed(-1394, -1340, 30, 86, 8, 7); shed(-1330, -1296, 30, 66, 7);
+  // west of the stadium, round the stadium park
+  shed(-1395, -1318, -205, -122, 12, 5, true); shed(-1395, -1312, -100, -30, 10); shed(-1290, -1215, -90, -30, 7, 7);
+  // fisheries along the river bank, south of the last street
+  shed(-1240, -1168, 426, 476, 8, 5, true); shed(-1150, -1068, 426, 492, 10); shed(-1050, -990, 430, 478, 7, 7); shed(-972, -882, 426, 470, 9, 5, true); shed(-862, -826, 426, 462, 6, 7);
+
   return { specs, plazas };
 }
 
@@ -519,6 +542,12 @@ export function genScatter(seed = 99) {
       const x = cx + (R() - 0.5) * 140, z = cz + (R() - 0.5) * 140;
       if (!isWater(x, z)) trees.push([x, z, 0.9 + R() * 0.8]);
     }
+  }
+  // the port parks, and plane trees either side of the promenade
+  for (const p of PORT_PARKS) for (let k = 0; k < ((p[1] - p[0]) * (p[3] - p[2])) / 300; k++) trees.push([p[0] + 6 + R() * (p[1] - p[0] - 12), p[2] + 6 + R() * (p[3] - p[2] - 12), 0.8 + R() * 0.6]);
+  for (let k = 0; k < PROMENADE.length - 1; k++) {
+    const [ax, az] = PROMENADE[k], [bx, bz] = PROMENADE[k + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+    for (let t = 6; t < L; t += 16) { const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L; if (Math.abs(z) < 22) continue; trees.push([x + nx * 9, z + nz * 9, 0.75], [x - nx * 9, z - nz * 9, 0.75]); }
   }
   return { trees, houses };
 }

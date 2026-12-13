@@ -1,6 +1,6 @@
 // materials.js: shader-patched standard materials (facades with interior mapping, concrete, ground, water)
 import * as THREE from 'three';
-import { LANES, PARKS } from './world.js';
+import { LANES, PARKS, PORT_PARKS, PROMENADE } from './world.js';
 
 export const U = { night: { value: 0 }, day: { value: 1 }, time: { value: 0 }, dmg: { value: null },
   // ground-pound ripples (x, z, start time, amplitude) and craters (x, z, radius, depth)
@@ -498,8 +498,11 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
     col = mix(col, vec3(.7), line(mod(p.x + 1870., 12.8) - 12.5, .12) * step(ly, 17.) * step(p.y, 64.));
     if (p.y > 95.) { col = vec3(.56,.55,.51) * (.88 + .16*n2 + .08*n3); col = mix(col, vec3(.22), line(p.y - 134., .5) + line(p.y - 104., .5)); col = mix(col, vec3(.85,.72,.2), line(p.y - 138.6, .3)); }
   }
+  // the promenade from the quay to the stadium: pale pavers, a darker edge course, laid over whatever is under it
+  { float dp = 1e9; ${PROMENADE.slice(1).map((b, k) => { const a = PROMENADE[k]; return `{ vec2 a = vec2(${a[0].toFixed(1)},${a[1].toFixed(1)}), ab = vec2(${(b[0] - a[0]).toFixed(1)},${(b[1] - a[1]).toFixed(1)}); float t = clamp(dot(p - a, ab)/dot(ab, ab), 0., 1.); dp = min(dp, length(p - a - ab*t)); }`; }).join(' ')}
+    if (dp < 6.5) { vec2 q = p / 1.1; col = vec3(.66,.63,.57) * (.88 + .14*hash12(floor(q)) + .06*n3); col *= .9 + .1*step(.07, min(fract(q.x), fract(q.y))); col = mix(col, vec3(.36,.35,.33), smoothstep(5.3, 5.6, dp)); rough = .8; } }
   // parks
-  bool park = ${PARKS.map((r) => `inR(p, vec4(${r.map((v) => v.toFixed(1)).join(',')}))`).join(' || ')}
+  bool park = ${[...PARKS, ...PORT_PARKS].map((r) => `inR(p, vec4(${r.map((v) => v.toFixed(1)).join(',')}))`).join(' || ')}
     || (inR(p, vec4(400.,900.,484.,700.)) && p.y < rz - 52.);
   // north of Franklin St: open grass either side of the streets
   if (!road && inR(p, vec4(-815.,815.,-920.,-652.))) col = plain; // the same grass as the plains beyond, so no seam
