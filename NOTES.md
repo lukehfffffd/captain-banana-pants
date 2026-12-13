@@ -108,3 +108,4 @@
 - v5.67: Creaks (weakened buildings, city.onCreak) and metal straining (sections hanging before they fall, some chain snaps, 35% of creaks): stick-slip click trains through wooden / inharmonic metal resonances. Zero-level sliders no longer throw.
 - v5.68: Near-continuous thunder in full flow (flowBooms 5/s); wind quieter (0.32), slower rise (curve 1.8) and eased (0.8 s smoothing); grab sound is now a heave (car 0.8, tram 1.4) instead of smash/bell.
 - v5.69: Smash is now drywall (hit.variant 6 = whump + dusty patter + paper tear + knock, each with a level). Variants 1-5 kept for the lab; 0 = old smash.
+- v5.70: Smash default = mix C (whump 0.7, dust 1.3, paper 1.1, knock 0.5) plus a deep bass layer (brown noise <70 Hz, 0.4 s).
