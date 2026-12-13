@@ -756,9 +756,22 @@ let last = performance.now(), frames = 0, frameMs = 16, lodT = 0;
 resize();
 setStatus('');
 $('go').disabled = false; $('go').textContent = 'Click to fly';
+// While a very large building (a landmark) is coming down, the world steps a fixed 1/30 s per drawn frame and
+// drawing is held to 30 fps: a steady cadence instead of uneven jumps. If a frame takes longer, the fall just
+// runs a little slower for that moment; it never skips ahead.
+const BIG_CELLS = 2000, LOCK_DT = 1 / 30;
+let lockT = 0;
+function bigCollapse() {
+  for (const c of city.blocks) if (!c.dead && c.b && c.b.N >= BIG_CELLS && c.count > 150) return true;
+  return false;
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (started && bigCollapse()) lockT = 1.5; // and a moment after, so it doesn't flicker on and off
+  const lock = lockT > 0;
+  if (lock && now - last < 1000 * LOCK_DT - 4) return; // skip this vsync: hold 30 fps
+  let dt = lock ? LOCK_DT : Math.min(0.05, (now - last) / 1000); last = now;
+  if (lock) lockT -= Math.min(0.1, dt);
   frameMs = frameMs * 0.95 + (dt * 1000) * 0.05;
   if (menuOpen) dt = 0;
   if (hitStop > 0) { hitStop -= dt; dt *= 0.25; }
@@ -820,4 +833,4 @@ function frame(now) {
   composer.render();
 }
 requestAnimationFrame(frame);
-window.__game = { H, city, wrecks, traffic, grab, save, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
