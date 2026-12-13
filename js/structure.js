@@ -388,7 +388,7 @@ const loadOf = (o, i) => pc(o.slab[i]) + pc(o.roof[i]) + (o.cells[i] === T.CORE 
 
 export class Building {
   constructor(s, id) {
-    Object.assign(this, { id, tough: s.tough || 1, x0: s.x0, z0: s.z0, yaw: s.yaw, nx: s.nx, ny: s.ny, nz: s.nz, cw: s.cw, ch: s.ch, cd: s.cd, plan: s.plan, styles: s.styles, boxes: s.boxes, colW: s.colW, colD: s.colD });
+    Object.assign(this, { id, tough: s.tough || 1, roundBoxes: s.roundBoxes, x0: s.x0, z0: s.z0, yaw: s.yaw, nx: s.nx, ny: s.ny, nz: s.nz, cw: s.cw, ch: s.ch, cd: s.cd, plan: s.plan, styles: s.styles, boxes: s.boxes, colW: s.colW, colD: s.colD });
     this.c = Math.cos(s.yaw); this.s = Math.sin(s.yaw);
     this.ox = this.oy = this.oz = 0;
     this.W = s.nx * s.cw; this.H = s.ny * s.ch; this.D = s.nz * s.cd; this.dim = [this.W, this.H, this.D];

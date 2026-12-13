@@ -76,3 +76,4 @@
 - v5.35: ~1 in 10 tall black-glass towers (glass 4, styles 0/6, >60 m; chosen by seed hash) have each tower box corner cut back one cell full height, for a softened corner
 - v5.36: cut corners on ~66% of tall black-glass towers (23 of 38)
 - v5.37: cut-corner towers now use 5.2 m cells so slim ones can be cut too (21 of 39 actually cut, was 7); TEST tower (seed 90, round: true) on the planned Burj site for inspection; burj() and its spire decor written but not placed
+- v5.38: cut corners filled with instanced quarter-round dark glass (floor lines every 3.8 m), in 6-floor bands tied to the neighbouring cell; one draw call for the city

@@ -204,6 +204,11 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
   const haloMat = new THREE.MeshStandardMaterial({ color: 0x223040, emissive: 0xcfe6ff, emissiveIntensity: 0, roughness: 0.4 });
   // aviation warning lights: unlit red, pushed past 1 so the bloom picks them up when lit
   sky.haloMat = haloMat;
+  const roundGlassMat = new THREE.MeshStandardMaterial({ color: 0x1b2432, roughness: 0.18, metalness: 0.75 });
+  roundGlassMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat fl = fract(vWY / 3.8); diffuseColor.rgb *= mix(1., .35, step(fl, .07)) * (1. - .25*step(.5, fract(vWY / 3.8 * .5 + .25)));');
+  };
   const KINDS = {
     plant: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x9a9893, roughness: 0.8, metalness: 0.2 })],
     metal: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xb9bec4, roughness: 0.35, metalness: 0.85 })],
@@ -213,6 +218,8 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     pyr: [new THREE.ConeGeometry(0.71, 1, 4).rotateY(Math.PI / 4), new THREE.MeshStandardMaterial({ color: 0x6f8f86, roughness: 0.55, metalness: 0.5 })],
     stone: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xcdb48c, roughness: 0.9 })],
     beacon: [new THREE.SphereGeometry(0.5, 8, 6), beaconMat],
+    // quarter-round of dark glass that fills a cut corner (unit radius, unit height; +x/+z quadrant), with floor lines
+    qcyl: [new THREE.CylinderGeometry(1, 1, 1, 7, 1, false, 0, Math.PI / 2), roundGlassMat],
   };
   const pieces = Object.fromEntries(Object.keys(KINDS).map((k) => [k, []]));
   const put = (kind, b, cell, lx, ly, lz, sx, sy, sz, rot = 0) => pieces[kind].push({ b, cell, lx, ly, lz, sx, sy, sz, rot });
@@ -255,6 +262,17 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
         if (w > 10) put('stone', b, cellAt(cx, z0 + 0.3), cx, top + 1.8, z0 + 0.3, Math.min(8, w * 0.35), 2.2, 0.6);
       }
     });
+    // cut corners: a quarter-round of glass in each notch, in bands of six floors, each tied to the cell beside it
+    for (const [x0, x1, y0, y1, z0, z1] of b.roundBoxes || []) {
+      const r = b.cw, rz = b.cd;
+      for (const [ix, iz, rot, nx2, nz2] of [[x1 - 1, z1 - 1, 0, x1 - 2, z1 - 1], [x0 + 1, z0 + 1, Math.PI, x0 + 1, z0], [x1 - 1, z0 + 1, Math.PI / 2, x1 - 2, z0], [x0 + 1, z1 - 1, -Math.PI / 2, x0 + 1, z1 - 1]]) {
+        for (let y = y0; y < y1; y += 6) {
+          const n = Math.min(6, y1 - y), cy = y + (n >> 1);
+          const sw = Math.abs(Math.sin(rot)) > 0.5; // turned a quarter: its local x lies along the building's z
+          put('qcyl', b, (cy * b.nz + nz2) * b.nx + nx2, ix * b.cw, (y + n / 2) * b.ch, iz * b.cd, sw ? rz : r, n * b.ch, sw ? r : rz, rot);
+        }
+      }
+    }
   }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
   for (const k in pieces) {

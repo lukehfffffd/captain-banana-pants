@@ -162,11 +162,13 @@ function spec(o) {
     if (boxes.length === coreBox) boxes.push([x0, x1, y, ny, z0, z1, 0]);
   }
   let rounded = false, cutN = 0;
+  const roundBoxes = []; // outer extents of each cut box: main.js fills the corner notches with curved glass
   if (roundMe) {
     rounded = true;
     for (let k = 0, n = boxes.length; k < n; k++) {
       const [x0, x1, y0, y1, z0, z1, st] = boxes[k];
       if (st === 1 || x1 - x0 < 4 || z1 - z0 < 4) continue; // not podiums, not slim boxes
+      roundBoxes.push([x0, x1, y0, y1, z0, z1]);
       boxes[k] = [x0 + 1, x1 - 1, y0, y1, z0, z1, st];
       boxes.push([x0, x0 + 1, y0, y1, z0 + 1, z1 - 1, st], [x1 - 1, x1, y0, y1, z0 + 1, z1 - 1, st]);
       cutN++;
@@ -186,7 +188,7 @@ function spec(o) {
   return {
     x0: o.x0, z0: o.z0, yaw: o.yaw || 0, nx, ny, nz, cw: o.w / nx, cd: o.d / nz, ch: fh,
     style, glass, frame, seed, decor, plan, styles, boxes, coreBox, top, podiumPark,
-    tough: o.tough || 1, rounded: rounded && cutN > 0,
+    tough: o.tough || 1, rounded: rounded && cutN > 0, roundBoxes,
     beams: (plan === 'core' || plan === 'side' || plan === 'park') && R() < 0.4, colW, colD, rand: R, simple: !!o.simple,
   };
 }
