@@ -263,7 +263,7 @@ function dropFurn(det, i, test, fx, b, dir) {
 }
 const _c = new THREE.Color();
 // blast-edge noise: how far the radius may swing either way, and a cheap smooth 3D value noise
-const RAG = 0.32;
+const RAG = 0; // off: varying the real blast radius upset the balance (too much collapse). Raggedness is to be visual only.
 function hash3(x, y, z) { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); }
 function vnoise(x, y, z) {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
