@@ -20,7 +20,7 @@ const NAMES = {
   gap: 'min gap between (ms)', tick: 'tick (the t)', tickF: 'tick brightness (Hz)', shh: 'hiss (the shhh)', shhLo: 'hiss low cut (Hz)', shhHi: 'hiss top (Hz)', shhDur: 'hiss length (s)', swell: 'hiss swell-in (s)', grain: 'grain', wet: 'room reverb', speedK: 'speed effect', dur: 'length (s)', 'bell.f1': 'note 1 (Hz)', 'bell.f2': 'note 2 (Hz)', 'wind.gain': 'level at speed',
   gapS: 'gap between notes (s)', jitter: 'wobble (Hz)', cutoff: 'cutoff (Hz)',
 };
-const ORDER = ['hit', 'heave', 'beat', 'creak', 'strain', 'crack', 'clap', 'rumble', 'storm', 'debris', 'collapse', 'boom', 'glass', 'sonic', 'bell', 'beam', 'wind'];
+const ORDER = ['hit', 'heave', 'beat', 'creak', 'strain', 'crack', 'clap', 'rumble', 'storm', 'debris', 'collapse', 'boom', 'sonic', 'bell', 'beam', 'wind'];
 
 export function soundLab(audio, standalone = false) {
   let el = null, seq = null, dist = 150, hitN = 3, glassV = 120;

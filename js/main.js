@@ -111,7 +111,6 @@ frags.onImpact = (p, j, f) => {
 const trams = new Trams(scene);
 const hero = new Hero(scene);
 const audio = new Audio();
-let lastSmashMs = -1e9;
 soundLab(audio); // (` opens the sound tuning panel)
 
 // ground: a coarse grid over everything (15 m in the city, opening out to the horizon) plus a fine
@@ -717,7 +716,7 @@ function smashAt(p, r, dir, fxl = 2, ry = r) {
     city.shatter(p, r * 1.8, dir, 0.25);
     fx.debris.push(p, r * 3, 14);
     frags.blast(p, r * 3, 10);
-    audio.hit(Math.min(6, n * 0.5)); { const now = performance.now(); if (glass && now - lastSmashMs > 400) audio.glass(H.vel.length()); lastSmashMs = now; } // (glass only on the first, outside hit: not again until you have been out in the air) shake = Math.max(shake, Math.min(0.5, 0.1 + n * 0.02));
+    audio.hit(Math.min(6, n * 0.5)); // (no glass sound: cut by request; audio.glass() is kept, unused) shake = Math.max(shake, Math.min(0.5, 0.1 + n * 0.02));
   }
   return n;
 }
