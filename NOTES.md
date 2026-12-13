@@ -112,3 +112,4 @@
 - v5.71: Glass is now a "tishhh" (tiny tick + fading bright hiss, light grain, little room), played only on the first hit from outside (not again until 0.4 s without smashing). Smash treble capped (hit.top 2300 Hz on paper/dust), paper 0.95.
 - v5.72: User-tuned defaults applied (wind, beat, creak, glass tish, etc).
 - v5.73: Glass sound cut (audio.glass kept but no longer called; removed from the lab).
+- v5.74: Smash treble ceiling 2300 -> 3400 Hz (halfway back).
