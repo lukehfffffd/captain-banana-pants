@@ -712,7 +712,7 @@ function smashAt(p, r, dir, fxl = 2, ry = r) {
     city.shatter(p, r * 1.8, dir, 0.25);
     fx.debris.push(p, r * 3, 14);
     frags.blast(p, r * 3, 10);
-    audio.hit(Math.min(6, n * 0.5)); if (glass) audio.glass(); shake = Math.max(shake, Math.min(0.5, 0.1 + n * 0.02));
+    audio.hit(Math.min(6, n * 0.5)); if (glass) audio.glass(H.vel.length()); shake = Math.max(shake, Math.min(0.5, 0.1 + n * 0.02));
   }
   return n;
 }
@@ -758,7 +758,6 @@ function punch(power) {
   H.mode = 'dash'; H.modeT = 0.28 + power * 0.45; H.dashPower = power; H.punchT = 0.35;
   H.vel.copy(camF).multiplyScalar(Math.max(H.vel.length(), 75 + power * 110 + lv('speed') * 10));
   H.cool.punch = 0.35;
-  audio.whoosh();
 }
 function groundPound() {
   if (!lv('pound') || H.cool.pound > 0) return toast(lv('pound') ? 'Recharging' : 'Ground Pound is locked. Press Tab.');
@@ -794,7 +793,6 @@ function throwHeld() {
   _v.copy(camF).multiplyScalar(95).add(H.vel);
   if (it.kind === 'car') wrecks.throw(it, _v);
   else { it.state = 'thrown'; trams.fling(it, _v); }
-  audio.whoosh();
 }
 
 function stepHero(dt) {

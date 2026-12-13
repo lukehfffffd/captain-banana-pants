@@ -96,3 +96,4 @@
 - v5.55: Burj heap starts at first ground contact and builds over ~16 s; ragged breaks 0-6 floors in chunks; sliding sections tear the seam of the part beside them; whole-tower failure topples as one ~70%; a pancake flowing 5 s goes over 60% of the time.
 - v5.56: Sound lab panel (` key): live sliders for wind, pancake floor beat and rumble, test buttons, copy/reset, old-sound A/B. New flowing wind (brown noise, gusts) and a deep, distance-delayed floor crunch replace the hiss and the bang.
 - v5.57: Every sound parameterised (smash, beat, rumble, collapse, boom, glass, sonic, whoosh, bell, beam, wind). Smash treble cut: brown-noise body plus a small treble edge. Standalone sound lab artifact in soundlab/ (copies of js/audio.js and js/soundlab.js; keep in sync).
+- v5.58: User-tuned sound defaults applied; whoosh removed (dash/throw silent apart from wind); glass rethought as a speed-scaled shatter (crack, crash, spray of resonant noise shards), no sine tinkles.

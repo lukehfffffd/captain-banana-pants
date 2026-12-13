@@ -5,8 +5,8 @@ import { SND, SND_DEF } from './audio.js';
 
 const TITLES = {
   hit: 'Smash (punching through walls, wrecks, trams)', beat: 'Pancake floor beat', rumble: 'Collapse rumble (continuous)',
-  collapse: 'Collapse start', boom: 'Ground pound / meteor boom', glass: 'Glass breaking', sonic: 'Sonic boom (over ~100 km/h)',
-  whoosh: 'Whoosh (dash, throw)', bell: 'Tram bell', beam: 'Heat vision (continuous)', wind: 'Flying wind (continuous)',
+  collapse: 'Collapse start', boom: 'Ground pound / meteor boom', glass: 'Glass shattering', sonic: 'Sonic boom (over ~100 km/h)',
+  bell: 'Tram bell', beam: 'Heat vision (continuous)', wind: 'Flying wind (continuous)',
 };
 const NAMES = {
   legacy: 'old sound (A/B)', gain: 'level', gain0: 'level at rest', curve: 'speed curve', f0: 'cutoff at rest (Hz)', f1: 'cutoff at speed (Hz)',
@@ -17,14 +17,14 @@ const NAMES = {
   crackle: 'debris crackle', crackleF: 'crackle pitch (Hz)', crackleDur: 'crackle length (s)',
   crack: 'crack level', crackF: 'crack pitch (Hz)', crackDur: 'crack length (s)',
   vary: 'randomness', attack: 'attack softness (s)', delay: 'distance delay', far: 'distance dulling', max: 'max level', f: 'pitch / cutoff (Hz)',
-  gap: 'min gap between (ms)', noiseF: 'shatter cutoff (Hz)', noiseDur: 'shatter length (s)', chimes: 'tinkles', chime: 'tinkle level',
-  chimeLo: 'tinkle low (Hz)', chimeHi: 'tinkle high (Hz)', chimeDur: 'tinkle length (s)', dur: 'length (s)', 'bell.f1': 'note 1 (Hz)', 'bell.f2': 'note 2 (Hz)', 'wind.gain': 'level at speed',
+  gap: 'min gap between (ms)', grains: 'shard count', grain: 'shard level', grainLo: 'shard low (Hz)', grainHi: 'shard high (Hz)', grainQ: 'shard ring', grainDur: 'shard length (s)',
+  spread: 'scatter time (s)', speedK: 'speed effect', dur: 'length (s)', 'bell.f1': 'note 1 (Hz)', 'bell.f2': 'note 2 (Hz)', 'wind.gain': 'level at speed',
   gapS: 'gap between notes (s)', jitter: 'wobble (Hz)', cutoff: 'cutoff (Hz)',
 };
-const ORDER = ['hit', 'beat', 'rumble', 'collapse', 'boom', 'glass', 'sonic', 'whoosh', 'bell', 'beam', 'wind'];
+const ORDER = ['hit', 'beat', 'rumble', 'collapse', 'boom', 'glass', 'sonic', 'bell', 'beam', 'wind'];
 
 export function soundLab(audio, standalone = false) {
-  let el = null, seq = null, dist = 150, hitN = 3;
+  let el = null, seq = null, dist = 150, hitN = 3, glassV = 120;
   const save = () => { const o = {}; for (const g in SND) { o[g] = {}; for (const k in SND[g]) o[g][k] = SND[g][k][0]; } localStorage.setItem('cc-snd', JSON.stringify(o)); return o; };
   const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin:2px 4px 2px 0;padding:4px 9px;font:12px system-ui;cursor:pointer;border:0;border-radius:5px;background:#ffd84a;color:#111;'; b.onclick = (e) => { e.stopPropagation(); audio.start(); fn(b); }; return b; };
   const ctl = (label, min, max, step, val, fn) => {
@@ -43,9 +43,8 @@ export function soundLab(audio, standalone = false) {
     rumble: () => [ctl('test rumble (-1 = off)', -1, 80, 1, audio.rumbleOv ?? -1, (v) => { audio.rumbleOv = v; })],
     collapse: () => [btn('Play', () => audio.collapse())],
     boom: () => [btn('Small', () => audio.boom(0.7)), btn('Big', () => audio.boom(1.6))],
-    glass: () => [btn('Play', () => audio.glass())],
+    glass: () => [btn('Play', () => audio.glass(glassV)), btn('Window run', () => { clearTimeout(seq); let n = 0; const go = () => { audio.glass(glassV); if (++n < 8) seq = setTimeout(go, 90 + Math.random() * 160); }; go(); }), ctl('test speed', 0, 200, 5, glassV, (v) => { glassV = v; })],
     sonic: () => [btn('Play', () => audio.sonic())],
-    whoosh: () => [btn('Play', () => audio.whoosh())],
     bell: () => [btn('Play', () => audio.bell())],
     beam: () => [btn(audio.beamOv ? 'Beam off' : 'Beam on', (b) => { audio.beamOv = !audio.beamOv; b.textContent = audio.beamOv ? 'Beam off' : 'Beam on'; })],
     wind: () => [ctl('test speed (-1 = off)', -1, 200, 1, audio.speedOv ?? -1, (v) => { audio.speedOv = v; })],

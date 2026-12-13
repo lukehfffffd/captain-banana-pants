@@ -3,17 +3,18 @@
 // and keeps them in localStorage; pasting them back here makes them the defaults.
 export const SND = {
   wind: { legacy: [0, 0, 1, 1], gain0: [0.03, 0, 0.3, 0.005], gain: [0.5, 0, 1.5, 0.01], curve: [1.4, 0.5, 3, 0.1], f0: [110, 40, 600, 5], f1: [650, 100, 3000, 10], q: [0.6, 0.1, 4, 0.05], rush: [0.12, 0, 1, 0.01], rushF: [900, 200, 4000, 10], gustRate: [0.5, 0, 3, 0.05], gustDepth: [0.35, 0, 1, 0.01] },
-  beat: { legacy: [0, 0, 1, 1], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 1, 0.05], far: [1, 0, 2, 0.05] },
-  rumble: { gain: [0.025, 0, 0.1, 0.001], max: [1.4, 0, 3, 0.05], f: [90, 30, 300, 5] },
+  beat: { legacy: [0, 0, 1, 1], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
+  rumble: { gain: [0.095, 0, 0.2, 0.001], max: [2.4, 0, 3, 0.05], f: [180, 30, 300, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
-  hit: { legacy: [0, 0, 1, 1], gain: [0.8, 0, 2, 0.01], bodyF: [520, 80, 3000, 10], bodyQ: [0.6, 0.1, 4, 0.05], bodyDur: [0.45, 0.05, 2, 0.05], air: [0.08, 0, 1, 0.01], airF: [1400, 300, 8000, 20], airDur: [0.12, 0.02, 1, 0.01], thump: [0.7, 0, 2, 0.01], thumpF0: [85, 20, 300, 1], thumpF1: [35, 10, 150, 1], thumpDur: [0.3, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
-  glass: { gain: [0.25, 0, 1, 0.01], noiseF: [5000, 500, 12000, 50], noiseDur: [0.25, 0.02, 2, 0.01], chimes: [3, 0, 8, 1], chime: [0.08, 0, 0.5, 0.005], chimeLo: [2500, 300, 8000, 50], chimeHi: [6500, 500, 12000, 50], chimeDur: [0.2, 0.02, 2, 0.01], gap: [70, 0, 300, 5] },
-  boom: { thump: [1, 0, 2, 0.01], thumpF0: [120, 20, 400, 1], thumpF1: [28, 10, 150, 1], thumpDur: [1.2, 0.1, 4, 0.05], body: [0.9, 0, 2, 0.01], bodyF: [400, 50, 3000, 10], bodyDur: [1.4, 0.1, 5, 0.05] },
+  hit: { legacy: [0, 0, 1, 1], gain: [0.93, 0, 2, 0.01], bodyF: [2460, 80, 3000, 10], bodyQ: [0.1, 0.1, 4, 0.05], bodyDur: [0.1, 0.05, 2, 0.05], air: [0.02, 0, 1, 0.01], airF: [4400, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.76, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
+  // glass: smashed through at speed. A sharp crack, a short crunchy crash, then a spray of tiny noise grains
+  // (resonant, so they read as shards) scattering and thinning out. More, louder and tighter the faster you go.
+  glass: { gain: [0.6, 0, 2, 0.01], crack: [0.7, 0, 2, 0.01], crackF: [3200, 500, 10000, 50], crackDur: [0.03, 0.005, 0.3, 0.005], body: [0.35, 0, 2, 0.01], bodyF: [1800, 200, 8000, 20], bodyDur: [0.25, 0.02, 2, 0.01], grains: [26, 0, 80, 1], grain: [0.35, 0, 1.5, 0.01], grainLo: [2200, 300, 10000, 50], grainHi: [7500, 500, 14000, 50], grainQ: [6, 0.5, 30, 0.5], grainDur: [0.025, 0.003, 0.2, 0.001], spread: [0.45, 0.02, 3, 0.01], speedK: [0.6, 0, 1, 0.01], gap: [70, 0, 300, 5] },
+  boom: { thump: [1.82, 0, 4, 0.01], thumpF0: [51, 20, 400, 1], thumpF1: [28, 10, 150, 1], thumpDur: [1.15, 0.1, 4, 0.05], body: [2, 0, 4, 0.01], bodyF: [290, 50, 3000, 10], bodyDur: [3.7, 0.1, 5, 0.05] },
   collapse: { body: [1, 0, 2, 0.01], bodyF: [160, 30, 1500, 5], bodyDur: [3, 0.2, 8, 0.1], thump: [0.8, 0, 2, 0.01], thumpF0: [60, 15, 300, 1], thumpF1: [25, 10, 150, 1], thumpDur: [2.5, 0.1, 8, 0.1] },
-  sonic: { thump: [0.8, 0, 2, 0.01], thumpF0: [200, 30, 600, 5], thumpF1: [40, 10, 200, 1], thumpDur: [0.5, 0.05, 3, 0.05], crack: [0.5, 0, 2, 0.01], crackF: [2000, 200, 8000, 20], crackDur: [0.4, 0.02, 2, 0.01] },
-  whoosh: { gain: [0.5, 0, 2, 0.01], f: [900, 100, 5000, 10], q: [1.5, 0.1, 8, 0.05], dur: [0.5, 0.05, 3, 0.05] },
-  bell: { gain: [0.18, 0, 1, 0.01], f1: [1180, 200, 4000, 10], f2: [1480, 200, 4000, 10], gapS: [0.18, 0, 1, 0.01], dur: [0.6, 0.05, 3, 0.05] },
-  beam: { gain: [0.12, 0, 1, 0.01], f: [100, 30, 600, 1], jitter: [40, 0, 300, 1], cutoff: [900, 100, 6000, 10] },
+  sonic: { thump: [1.42, 0, 2, 0.01], thumpF0: [40, 30, 600, 5], thumpF1: [10, 10, 200, 1], thumpDur: [0.2, 0.05, 3, 0.05], crack: [0.15, 0, 2, 0.01], crackF: [200, 200, 8000, 20], crackDur: [1, 0.02, 2, 0.01] },
+  bell: { gain: [0.03, 0, 1, 0.01], f1: [1180, 200, 4000, 10], f2: [1480, 200, 4000, 10], gapS: [0.18, 0, 1, 0.01], dur: [0.6, 0.05, 3, 0.05] },
+  beam: { gain: [0.19, 0, 1, 0.01], f: [298, 30, 600, 1], jitter: [65, 0, 300, 1], cutoff: [4410, 100, 6000, 10] },
 };
 export const SND_DEF = JSON.parse(JSON.stringify(SND));
 try { const o = JSON.parse(localStorage.getItem('cc-snd') || 'null'); if (o) for (const g in o) for (const k in o[g]) if (SND[g]?.[k]) SND[g][k][0] = o[g][k]; } catch {}
@@ -125,18 +126,20 @@ export class Audio {
     this.burst(P('beat', 'bodyDur') * r(), P('beat', 'bodyF') * dull * r(), P('beat', 'body') * G, 'lowpass', P('beat', 'bodyQ'), t, atk * 2, this.brown);
     if (P('beat', 'crackle') > 0) this.burst(P('beat', 'crackleDur') * r(), P('beat', 'crackleF') * dull * r(), P('beat', 'crackle') * G, 'bandpass', 0.7, t + 0.02 + Math.random() * 0.05, atk * 3);
   }
-  glass() {
+  glass(speed = 60) {
     if (!this.ctx) return;
     const now = performance.now();
     if (now - this.lastGlass < P('glass', 'gap')) return;
     this.lastGlass = now;
-    this.burst(P('glass', 'noiseDur'), P('glass', 'noiseF'), P('glass', 'gain'), 'highpass');
-    const c = this.ctx, t = c.currentTime, lo = P('glass', 'chimeLo'), hi = Math.max(lo, P('glass', 'chimeHi')), cd = P('glass', 'chimeDur');
-    for (let k = 0; k < P('glass', 'chimes'); k++) {
-      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = lo + Math.random() * (hi - lo);
-      const g = c.createGain(); const t0 = t + k * 0.03 + Math.random() * 0.05;
-      g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(Math.max(0.0001, P('glass', 'chime')), t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + cd);
-      o.connect(g); g.connect(this.master); o.start(t); o.stop(t0 + cd + 0.05);
+    const c = this.ctx, t = c.currentTime, sk = P('glass', 'speedK'), v = Math.min(1, speed / 140), k = 1 - sk + sk * v, G = P('glass', 'gain') * (0.4 + 0.6 * k);
+    this.burst(P('glass', 'crackDur'), P('glass', 'crackF'), P('glass', 'crack') * G, 'bandpass', 1.2);
+    this.burst(P('glass', 'bodyDur'), P('glass', 'bodyF'), P('glass', 'body') * G, 'highpass', 0.7);
+    const n = Math.round(P('glass', 'grains') * (0.4 + 0.6 * k)), sp = P('glass', 'spread') * (1.3 - 0.6 * k), lo = P('glass', 'grainLo'), hi = Math.max(lo, P('glass', 'grainHi'));
+    for (let i = 0; i < n; i++) {
+      // most shards right away, a thinning tail after (exponential spacing)
+      const t0 = t + 0.005 + sp * -Math.log(1 - Math.random() * 0.98) / 3.9;
+      const far = (t0 - t) / Math.max(0.05, sp);
+      this.burst(P('glass', 'grainDur') * (0.5 + Math.random()), lo + Math.random() * (hi - lo), P('glass', 'grain') * G * (1 - 0.7 * Math.min(1, far)) * (0.4 + Math.random() * 0.6), 'bandpass', P('glass', 'grainQ'), t0);
     }
   }
   boom(size = 1) {
@@ -155,5 +158,4 @@ export class Audio {
       o.connect(g); g.connect(this.master); o.start(t); o.stop(t + d + d1 + 0.1);
     }
   }
-  whoosh() { if (!this.ctx) return; this.burst(P('whoosh', 'dur'), P('whoosh', 'f'), P('whoosh', 'gain'), 'bandpass', P('whoosh', 'q')); }
 }
