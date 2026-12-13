@@ -316,18 +316,18 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
           addDecor(g, b.W * fx, cz * b.cd + b.cd * 0.5, 4, foot); // goes when the slab it holds up goes
         }
       }
-      // diagonal bronze braces: an X across each face of every tier above the shaft
+      // bronze diamonds on the stepped ends (west and east faces) of the shaft and every tier
       const bronze = new THREE.MeshStandardMaterial({ color: 0x8c6a44, roughness: 0.35, metalness: 0.85 });
       const bar = (a, c) => { const dir = c.clone().sub(a), L = dir.length(), m = new THREE.Mesh(new THREE.BoxGeometry(1.4, L, 0.7), bronze); m.position.copy(a).addScaledVector(dir, 0.5); m.quaternion.setFromUnitVectors(up, dir.normalize()); m.castShadow = true; return m; };
+      const W = (lx, ly, lz) => b.toWorld(lx, ly, lz, new THREE.Vector3());
       for (const bx of b.boxes) {
-        if (bx[2] < 30) continue;
-        const xa = bx[0] * b.cw, xb = bx[1] * b.cw, za = bx[4] * b.cd, zb = bx[5] * b.cd, ya = bx[2] * b.ch + 0.3, yb = bx[3] * b.ch - 0.3, e = 0.45;
-        const ym = (bx[2] + bx[3]) >> 1;
-        for (const [ax, az, cx2, cz2] of [[xa, za - e, xb, za - e], [xa, zb + e, xb, zb + e], [xa - e, za, xa - e, zb], [xb + e, za, xb + e, zb]]) {
-          const g = new THREE.Group(), W = (lx, ly, lz) => b.toWorld(lx, ly, lz, new THREE.Vector3());
-          g.add(bar(W(ax, ya, az), W(cx2, yb, cz2)), bar(W(ax, yb, az), W(cx2, ya, cz2)));
-          const mx = (ax + cx2) / 2, mz = (az + cz2) / 2;
-          addDecor(g, Math.min(xb - 0.1, Math.max(xa + 0.1, mx)), Math.min(zb - 0.1, Math.max(za + 0.1, mz)), ym, W(mx, ym * b.ch, mz)); // tied to a cell of this tier
+        if (bx[2] < 4) continue; // not the lobby
+        const za = bx[4] * b.cd + 0.6, zb = bx[5] * b.cd - 0.6, zm = (za + zb) / 2, ya = bx[2] * b.ch + 0.3, yb = bx[3] * b.ch - 0.3, ym = (ya + yb) / 2, e = 0.45;
+        const cy = (bx[2] + bx[3]) >> 1;
+        for (const [fx, cx] of [[bx[0] * b.cw - e, bx[0] * b.cw + 0.1], [bx[1] * b.cw + e, bx[1] * b.cw - 0.1]]) {
+          const g = new THREE.Group(), B = W(fx, ya, zm), Lf = W(fx, ym, za), T = W(fx, yb, zm), R = W(fx, ym, zb);
+          g.add(bar(B, Lf), bar(Lf, T), bar(T, R), bar(R, B));
+          addDecor(g, cx, zm, cy, W(fx, ym, zm)); // tied to a cell of this tier
         }
       }
     } else if (b.decorKind === 'star') {

@@ -388,7 +388,7 @@ const loadOf = (o, i) => pc(o.slab[i]) + pc(o.roof[i]) + (o.cells[i] === T.CORE 
 
 export class Building {
   constructor(s, id) {
-    Object.assign(this, { id, x0: s.x0, z0: s.z0, yaw: s.yaw, nx: s.nx, ny: s.ny, nz: s.nz, cw: s.cw, ch: s.ch, cd: s.cd, plan: s.plan, styles: s.styles, boxes: s.boxes, colW: s.colW, colD: s.colD });
+    Object.assign(this, { id, tough: s.tough || 1, x0: s.x0, z0: s.z0, yaw: s.yaw, nx: s.nx, ny: s.ny, nz: s.nz, cw: s.cw, ch: s.ch, cd: s.cd, plan: s.plan, styles: s.styles, boxes: s.boxes, colW: s.colW, colD: s.colD });
     this.c = Math.cos(s.yaw); this.s = Math.sin(s.yaw);
     this.ox = this.oy = this.oz = 0;
     this.W = s.nx * s.cw; this.H = s.ny * s.ch; this.D = s.nz * s.cd; this.dim = [this.W, this.H, this.D];
@@ -1427,10 +1427,10 @@ export class City {
     for (let s = ny - 2; s >= 0; s--) {
       M += Ld[s + 1]; MX += LX[s + 1]; MZ += LZ[s + 1];
       if (M <= 0 || !b.S0[s]) continue;
-      const cap = S[s] / b.S0[s], loadf = M / Math.max(1, b.M0[s]), need = cap / Math.max(0.05, loadf);
+      const cap = S[s] / b.S0[s], loadf = M / Math.max(1, b.M0[s]), need = (b.tough || 1) * cap / Math.max(0.05, loadf); // landmarks are tougher: more must go before they fail
       let cx = MX / M, cz = MZ / M, shoved = false;
       if (shL > 0 && s <= shY) {
-        const d = Math.min(12 * shL / M, 0.6 * Math.min(b.W, b.D));
+        const d = Math.min(12 * shL / (M * (b.tough || 1)), 0.6 * Math.min(b.W, b.D));
         cx += (shX / shL) * d; cz += (shZ / shL) * d; shoved = d > 0.5;
       }
       const outside = S[s] > 0 && (cx < bx0[s] || cx > bx1[s] || cz < bz0[s] || cz > bz1[s]);

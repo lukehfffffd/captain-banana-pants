@@ -166,6 +166,7 @@ function spec(o) {
   return {
     x0: o.x0, z0: o.z0, yaw: o.yaw || 0, nx, ny, nz, cw: o.w / nx, cd: o.d / nz, ch: fh,
     style, glass, frame, seed, decor, plan, styles, boxes, coreBox, top, podiumPark,
+    tough: o.tough || 1,
     beams: (plan === 'core' || plan === 'side' || plan === 'park') && R() < 0.4, colW, colD, rand: R, simple: !!o.simple,
   };
 }
@@ -178,26 +179,27 @@ function willis(x0, z0) {
   const boxes = [];
   for (let ix = 0; ix < 3; ix++) for (let iz = 0; iz < 3; iz++) if (!(ix < 2 && iz === 1)) boxes.push([ix * 3, ix * 3 + 3, 0, H[ix][iz], iz * 3, iz * 3 + 3, 0]);
   boxes.push([0, 6, 0, 108, 3, 6, 0]); // west + centre tubes: the top, as one box
-  return spec({ x0, z0, w: 68.6, d: 68.6, nx: 9, nz: 9, ny: 108, fh: 4.09, style: 0, seed: 51, plan: 'core', decor: 'twinmast', boxes, styles: [[0, 4, 2]] });
+  return spec({ x0, z0, w: 68.6, d: 68.6, nx: 9, nz: 9, ny: 108, fh: 4.09, style: 0, seed: 51, plan: 'core', decor: 'twinmast', tough: 1.7, boxes, styles: [[0, 4, 2]] });
 }
 // Eureka Tower (Southbank): dark blue glass with pale lines, gold glass on the top floors, a red stripe
 // down the east face; the top few floors step back.
 function eureka(x0, z0) {
   const boxes = [[0, 5, 0, 81, 0, 5, 0], [0, 5, 81, 87, 0, 5, 1], [0, 5, 87, 91, 0, 3, 1]];
-  return spec({ x0, z0, w: 42, d: 38, nx: 5, nz: 5, ny: 91, fh: 3.26, style: 0, seed: 41, plan: 'core', decor: 'redstripe', boxes, styles: [[0, 4, 0], [4, 2, 3]] });
+  return spec({ x0, z0, w: 42, d: 38, nx: 5, nz: 5, ny: 91, fh: 3.26, style: 0, seed: 41, plan: 'core', decor: 'redstripe', tough: 1.7, boxes, styles: [[0, 4, 0], [4, 2, 3]] });
 }
 // 270 Park Avenue (NYC, JPMorgan Chase HQ): a tall open lobby with fan columns on the long faces, then a
 // shaft that breaks into staggered tiers, each stepping in on alternate sides, up to a narrow bronze crown.
 // Bronze fins all over; big diagonal braces cross the faces of the tiers (decor 'fans' draws both).
 function parkAve(x0, z0) {
+  // the long faces (north, south: the fan faces) run straight up; only the short ends step in, tier by tier
   const boxes = [
     [0, 8, 0, 4, 1, 8, 0], // lobby, set in under the fans
     [0, 8, 4, 36, 0, 9, 0], // shaft
-    [0, 7, 36, 46, 0, 8, 0], [1, 7, 46, 55, 0, 7, 0], [1, 6, 55, 62, 1, 7, 0], [2, 6, 62, 68, 1, 6, 0], // tiers
-    [3, 5, 68, 74, 2, 5, 1], // crown
+    [1, 7, 36, 52, 0, 9, 0], [2, 6, 52, 64, 0, 9, 0], [3, 5, 64, 74, 0, 9, 1], // tiers, then the top
   ];
-  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 74, fh: 5.5, style: 6, seed: 52, plan: 'core', decor: 'fans', boxes, styles: [[6, 3, 2], [6, 2, 2]] });
+  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 74, fh: 5.5, style: 6, seed: 52, plan: 'core', decor: 'fans', tough: 1.7, boxes, styles: [[6, 3, 2], [6, 4, 2]] });
 }
+
 export function genCity(seed = 1835) {
   const R = mulberry(seed);
   const specs = [], plazas = [];

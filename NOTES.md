@@ -66,3 +66,4 @@
 - v5.25: landmarks: Willis Tower and 270 Park Ave (JPMorgan, with fan columns) north of Fitzroy Gardens; the Southbank Eureka-ish tower rebuilt as Eureka (gold top, red stripe). spec() takes hand-made boxes (o.boxes/o.styles/nx/ny/nz)
 - v5.26: while a landmark-size building (2000+ cells) collapses, the world steps a fixed 1/30 s per frame and drawing holds 30 fps (no slow-mo; heavy frames slow the fall instead of jumping)
 - v5.27: 270 Park reworked after a render: staggered tiers stepping in on alternate sides, bronze fin facade, X braces on every tier face, narrow crown
+- v5.28: 270 Park: long faces straight, only the short ends step in, bronze diamonds on the stepped ends. Landmarks get tough 1.7 (support must fall further before a level fails; shoves count less); collapse physics unchanged
