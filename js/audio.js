@@ -6,12 +6,12 @@ export const SND = {
   beat: { legacy: [0, 0, 1, 1], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
   rumble: { gain: [0.095, 0, 0.2, 0.001], max: [2.4, 0, 3, 0.05], f: [180, 30, 300, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
-  hit: { legacy: [0, 0, 1, 1], gain: [0.93, 0, 2, 0.01], bodyF: [2460, 80, 3000, 10], bodyQ: [0.1, 0.1, 4, 0.05], bodyDur: [0.1, 0.05, 2, 0.05], air: [0.02, 0, 1, 0.01], airF: [4400, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.76, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
+  hit: { legacy: [0, 0, 1, 1], gain: [1.6, 0, 2, 0.01], bodyF: [1380, 80, 3000, 10], bodyQ: [2.75, 0.1, 4, 0.05], bodyDur: [1.5, 0.05, 2, 0.05], air: [0.02, 0, 1, 0.01], airF: [4060, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.22, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
   // glass: works like the wind. Two long, looping textures of breaking glass (a dense crash and a sparse fall of
   // settling shards) run all the time at zero; every pane you smash feeds them energy, which drains away over seconds.
   // Each pane also fires a short impact, and everything goes through a little room reverb.
-  glass: { gain: [0.7, 0, 2, 0.01], impact: [0.6, 0, 2, 0.01], push: [0.5, 0, 2, 0.01], dense: [0.7, 0, 2, 0.01], fade: [1.2, 0.1, 6, 0.05], sparse: [0.5, 0, 2, 0.01], tail: [3.5, 0.2, 10, 0.1], bright: [3500, 500, 12000, 50], brightE: [4000, 0, 10000, 50], low: [500, 50, 3000, 10], wet: [0.35, 0, 1, 0.01], speedK: [0.6, 0, 1, 0.01], gap: [70, 0, 300, 5] },
-  boom: { thump: [1.82, 0, 4, 0.01], thumpF0: [51, 20, 400, 1], thumpF1: [28, 10, 150, 1], thumpDur: [1.15, 0.1, 4, 0.05], body: [2, 0, 4, 0.01], bodyF: [290, 50, 3000, 10], bodyDur: [3.7, 0.1, 5, 0.05] },
+  glass: { gain: [1.2, 0, 2, 0.01], impact: [0.65, 0, 2, 0.01], push: [0.27, 0, 2, 0.01], dense: [1.34, 0, 2, 0.01], fade: [4.3, 0.1, 6, 0.05], sparse: [1.26, 0, 2, 0.01], tail: [1.1, 0.2, 10, 0.1], bright: [6250, 500, 12000, 50], brightE: [2900, 0, 10000, 50], low: [500, 50, 3000, 10], wet: [0.21, 0, 1, 0.01], speedK: [0.6, 0, 1, 0.01], gap: [160, 0, 300, 5] },
+  boom: { thump: [1.82, 0, 4, 0.01], thumpF0: [22, 20, 400, 1], thumpF1: [12, 10, 150, 1], thumpDur: [1.15, 0.1, 4, 0.05], body: [1.22, 0, 4, 0.01], bodyF: [290, 50, 3000, 10], bodyDur: [3.7, 0.1, 5, 0.05] },
   collapse: { body: [1, 0, 2, 0.01], bodyF: [160, 30, 1500, 5], bodyDur: [3, 0.2, 8, 0.1], thump: [0.8, 0, 2, 0.01], thumpF0: [60, 15, 300, 1], thumpF1: [25, 10, 150, 1], thumpDur: [2.5, 0.1, 8, 0.1] },
   sonic: { thump: [1.42, 0, 2, 0.01], thumpF0: [40, 30, 600, 5], thumpF1: [10, 10, 200, 1], thumpDur: [0.2, 0.05, 3, 0.05], crack: [0.15, 0, 2, 0.01], crackF: [200, 200, 8000, 20], crackDur: [1, 0.02, 2, 0.01] },
   bell: { gain: [0.03, 0, 1, 0.01], f1: [1180, 200, 4000, 10], f2: [1480, 200, 4000, 10], gapS: [0.18, 0, 1, 0.01], dur: [0.6, 0.05, 3, 0.05] },
@@ -114,7 +114,8 @@ export class Audio {
     if (P('hit', 'legacy')) { this.burst(0.35, 700 + Math.random() * 900, 0.7 * k); this.thump(90, 40, 0.25, 0.6 * k); return; }
     const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k;
     this.burst(P('hit', 'bodyDur') * r(), P('hit', 'bodyF') * r(), G, 'lowpass', P('hit', 'bodyQ'), undefined, 0, this.brown);
-    if (P('hit', 'air') > 0) this.burst(P('hit', 'airDur') * r(), P('hit', 'airF') * r(), G * P('hit', 'air'), 'lowpass', 0.7);
+    const air = P('hit', 'airLo') + Math.random() * (P('hit', 'airHi') - P('hit', 'airLo')); // (a different treble edge on each smash)
+    if (air > 0) this.burst(P('hit', 'airDur') * r(), P('hit', 'airF') * r(), G * air, 'lowpass', 0.7);
     this.thump(P('hit', 'thumpF0') * r(), P('hit', 'thumpF1'), P('hit', 'thumpDur'), P('hit', 'thump') * k);
   }
   // one floor of a pancake giving way, heard from dist metres: a deep, soft-edged crunch of concrete rather than

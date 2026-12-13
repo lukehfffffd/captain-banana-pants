@@ -13,7 +13,7 @@ const NAMES = {
   q: 'resonance', rush: 'air rush amount', rushF: 'air rush pitch (Hz)', gustRate: 'gust rate', gustDepth: 'gust depth',
   thump: 'thump level', thumpF0: 'thump start (Hz)', thumpF1: 'thump end (Hz)', thumpDur: 'thump length (s)',
   body: 'body level', bodyF: 'body cutoff (Hz)', bodyQ: 'body resonance', bodyDur: 'body length (s)',
-  air: 'treble edge level', airF: 'treble edge cutoff (Hz)', airDur: 'treble edge length (s)',
+  airLo: 'treble edge min', airHi: 'treble edge max', airF: 'treble edge cutoff (Hz)', airDur: 'treble edge length (s)',
   crackle: 'debris crackle', crackleF: 'crackle pitch (Hz)', crackleDur: 'crackle length (s)',
   crack: 'crack level', crackF: 'crack pitch (Hz)', crackDur: 'crack length (s)',
   vary: 'randomness', attack: 'attack softness (s)', delay: 'distance delay', far: 'distance dulling', max: 'max level', f: 'pitch / cutoff (Hz)',
