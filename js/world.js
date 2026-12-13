@@ -78,7 +78,12 @@ function spec(o) {
   const R = mulberry(((o.seed ?? 1) * 7919 + 17) | 0);
   const style = o.style;
   const plan = o.plan || (style === 5 ? 'park' : style === 3 ? 'herit' : style === 2 ? 'corr' : (o.tw ?? o.w) < 24 && R() < 0.6 ? 'side' : 'core');
-  const cs = plan === 'herit' ? 5.6 : plan === 'corr' ? 6.6 : plan === 'park' ? 8.5 : 8;
+  // about two in three tall black-glass towers get their corners cut back a cell all the way up (an extra facet
+  // at each corner: a softened corner from a distance). Decided from the seed, not R, so nothing else changes;
+  // these towers use finer cells so even a slim one is wide enough to cut.
+  const hs = Math.sin((o.seed ?? 1) * 12.9898 + 78.233) * 43758.5453;
+  const roundMe = !o.boxes && !o.simple && (o.glass ?? 0) === 4 && (style === 0 || style === 6) && o.h > 60 && (o.round || hs - Math.floor(hs) < 0.66);
+  const cs = roundMe ? 5.2 : plan === 'herit' ? 5.6 : plan === 'corr' ? 6.6 : plan === 'park' ? 8.5 : 8;
   const nx = o.nx || Math.max(1, Math.round(o.w / cs)), nz = o.nz || Math.max(1, Math.round(o.d / cs));
   const fh = o.fh || FH[style];
   const ny = o.ny || Math.max(1, Math.round(o.h / fh));
@@ -156,18 +161,15 @@ function spec(o) {
     } else { top = 'flat'; add(x0, x1, y, ny, z0, z1, 0); }
     if (boxes.length === coreBox) boxes.push([x0, x1, y, ny, z0, z1, 0]);
   }
-  // about two in three black-glass towers get their corners cut back by a cell, all the way up: an extra facet
-  // at each corner that reads as a softened, rounded-off corner from a distance. Decided from the seed (not R),
-  // so no other building changes.
-  const hs = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
-  let rounded = false;
-  if (!o.boxes && !o.simple && glass === 4 && (style === 0 || style === 6) && ny * fh > 60 && hs - Math.floor(hs) < 0.66) {
+  let rounded = false, cutN = 0;
+  if (roundMe) {
     rounded = true;
     for (let k = 0, n = boxes.length; k < n; k++) {
       const [x0, x1, y0, y1, z0, z1, st] = boxes[k];
       if (st === 1 || x1 - x0 < 4 || z1 - z0 < 4) continue; // not podiums, not slim boxes
       boxes[k] = [x0 + 1, x1 - 1, y0, y1, z0, z1, st];
       boxes.push([x0, x0 + 1, y0, y1, z0 + 1, z1 - 1, st], [x1 - 1, x1, y0, y1, z0 + 1, z1 - 1, st]);
+      cutN++;
     }
   }
   while (styles.length < 3) styles.push(styles[styles.length - 1]);
@@ -184,7 +186,7 @@ function spec(o) {
   return {
     x0: o.x0, z0: o.z0, yaw: o.yaw || 0, nx, ny, nz, cw: o.w / nx, cd: o.d / nz, ch: fh,
     style, glass, frame, seed, decor, plan, styles, boxes, coreBox, top, podiumPark,
-    tough: o.tough || 1, rounded,
+    tough: o.tough || 1, rounded: rounded && cutN > 0,
     beams: (plan === 'core' || plan === 'side' || plan === 'park') && R() < 0.4, colW, colD, rand: R, simple: !!o.simple,
   };
 }
@@ -248,6 +250,36 @@ function swfc(x0, z0) {
     if (k !== key) { if (key !== null) flush(y0, y, key); y0 = y; key = k; }
   }
   return spec({ x0, z0, w: 58, d: 58, nx: n, nz: n, ny, fh: 4.87, style: 0, seed: 53, plan: 'core', decor: 'swfc', tough: TOUGH, boxes, styles: [[0, 3, 0]] });
+}
+
+// Burj Khalifa (simplified): a square core with three wings at 120 degrees (the Y plan). Each wing is its own
+// building, turned to its angle, and steps back from its tip as it rises; the three wings step at staggered
+// floors so the setbacks spiral round the tower. The core goes on alone above the wings, narrows, and carries
+// the spire. 154 floors (~585 m) plus a ~240 m spire. Wings overlap the core a little so no gap shows.
+function burj(cx, cz) {
+  const fh = 3.8, ny = 154, cs = 9, out = [];
+  // core: 4 x 4 cells, then 2 x 2 for the last floors
+  const core = [[0, 4, 0, 130, 0, 4, 0], [1, 3, 130, ny, 1, 3, 0]];
+  out.push(spec({ x0: cx - 2 * cs, z0: cz - 2 * cs, w: 4 * cs, d: 4 * cs, nx: 4, nz: 4, ny, fh, style: 6, seed: 61, plan: 'core', decor: 'burjspire', tough: TOUGH, boxes: core, styles: [[6, 3, 0]] }));
+  const len = 6, r0 = 12, wd = 3; // wing: 6 cells long from 12 m out, 3 cells wide
+  for (let k = 0; k < 3; k++) {
+    const th = (Math.PI / 2) + k * (2 * Math.PI / 3), yaw = -th;
+    // setbacks: the wing loses a cell from its tip every 19 floors, each wing a third of that later than the last
+    const boxes = [];
+    let y = 0, n = len;
+    const first = 22 + k * 6;
+    while (n > 0) {
+      const y1 = Math.min(ny, y === 0 ? first : y + 19);
+      boxes.push([0, n, y, y1, 0, wd, 0]);
+      y = y1; n--;
+      if (y >= ny) break;
+    }
+    const w = len * cs, d = wd * cs, c = Math.cos(yaw), sn = Math.sin(yaw);
+    // wing centre r0 + w/2 out along th; origin = centre - xAxis*w/2 - zAxis*d/2 with xAxis = (cos, -sin), zAxis = (sin, cos)
+    const mx = cx + Math.cos(th) * (r0 + w / 2), mz = cz + Math.sin(th) * (r0 + w / 2);
+    out.push(spec({ x0: mx - c * (w / 2) - sn * (d / 2), z0: mz + sn * (w / 2) - c * (d / 2), yaw, w, d, nx: len, nz: wd, ny: y, fh, style: 6, seed: 62 + k, plan: 'core', tough: TOUGH, boxes, styles: [[6, 3, 0]] }));
+  }
+  return out;
 }
 
 export function genCity(seed = 1835) {
@@ -394,6 +426,8 @@ export function genCity(seed = 1835) {
   rowT(832, 1248, -910, -862); rowT(832, 1248, -854, -808);
   rowT(832, 1000, -800, -742); rowT(1078, 1248, -800, -742);
   rowT(832, 1248, -734, -692); rowT(832, 1248, -686, -646);
+
+  specs.push(spec({ x0: 1051, z0: 281, w: 44, d: 44, h: 180, style: 0, glass: 4, frame: 1, seed: 90, round: true })); // TEST: a cut-corner black tower on the Burj site
 
   // Southbank: wasteland, plus a few giants
   specs.push(eureka(20, 630));

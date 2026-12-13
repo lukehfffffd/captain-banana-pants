@@ -353,6 +353,13 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
           addDecor(g, cx, zm, cy, Wp(fx, ym, zm)); // tied to a cell of this tier
         }
       }
+    } else if (b.decorKind === 'burjspire') {
+      // the spire: a slim tapering steel needle in three stages
+      const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.85, roughness: 0.25 });
+      const g = new THREE.Group();
+      for (const [r0, r1, h, y] of [[6, 4.5, 60, 30], [4.5, 2.6, 90, 105], [2.6, 0.4, 90, 195]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 8), steel); m.position.y = y; m.castShadow = true; g.add(m); }
+      g.position.copy(b.toWorld(b.W / 2, b.H, b.D / 2, new THREE.Vector3()));
+      addDecor(g, b.W / 2, b.D / 2, b.ny - 1);
     } else if (b.decorKind === 'star') {
       const y = Math.floor(b.ny * 0.72);
       const star = new THREE.Group();
