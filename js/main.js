@@ -319,7 +319,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     }
     quads.forEach(([rot, tx, tz], q) => {
       const geo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, false, 0, Math.PI / 2).rotateY(rot).translate(tx, 0, tz);
-      facadePieces(geo, lists[q]); facadePieces(geo, rides[q], true);
+      facadePieces(geo, lists[q], true); facadePieces(geo, rides[q], true); // (cut corners ride with falling sections too, until their own floor is crushed)
     });
     facadePieces(new THREE.CylinderGeometry(0.5, 0.5, 1, 14), tops, true);
     // Burj wing tips: a rounded lobe past the tip of every floor, so the Y reads soft; it steps back with the tip
