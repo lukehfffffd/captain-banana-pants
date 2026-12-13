@@ -277,7 +277,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
   // per-piece style data as the walls) so windows and floor lines run round the curve. Each piece fills a box in
   // building space ({ b, st, x, y, z: low corner; dx, dy, dz: size; cell: the cell it hangs on }); its geometry
   // already faces the right way inside a unit cube, so one instanced mesh per geometry.
-  const facadePieces = (geo, L) => {
+  const facadePieces = (geo, L, ride = false) => {
     if (!L.length) return;
     const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), vv = new THREE.Vector3(), ss = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0);
     const g = geo.clone(), n = L.length, sa = new Float32Array(n * 4), sb = new Float32Array(n * 4), dm = new Float32Array(n * 3), of = new Float32Array(n * 4);
@@ -288,7 +288,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       dm.set([r.dx, r.dy, r.dz], i * 3); of.set([r.x, r.y, r.z, b.H], i * 4);
       b.toWorld(r.x + r.dx / 2, r.y + r.dy / 2, r.z + r.dz / 2, vv);
       im.setMatrixAt(i, mm.compose(vv, qq.setFromAxisAngle(UPY, b.yaw), ss.set(r.dx, r.dy, r.dz)));
-      b.decor.push({ cell: r.cell, alive: true, inst: i, mesh: im, p: vv.clone() });
+      b.decor.push({ cell: r.cell, alive: true, inst: i, mesh: im, p: vv.clone(), ride: ride ? { geo, sa: sa.slice(i * 4, i * 4 + 4), sb: sb.slice(i * 4, i * 4 + 4), of: of.slice(i * 4, i * 4 + 4), d: [r.dx, r.dy, r.dz] } : null });
     });
     g.setAttribute('aSA', new THREE.InstancedBufferAttribute(sa, 4)); g.setAttribute('aSB', new THREE.InstancedBufferAttribute(sb, 4));
     g.setAttribute('aDim', new THREE.InstancedBufferAttribute(dm, 3)); g.setAttribute('aOff', new THREE.InstancedBufferAttribute(of, 4));
@@ -308,8 +308,33 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     const lobes = [];
     for (const b of city.buildings) if (b.decorKind === 'burjwing') for (const [, n, y0, y1] of b.boxes)
       for (let y = y0; y < y1; y++) lobes.push({ b, st: 0, x: n * b.cw, y: y * b.ch, z: 0, dx: b.D / 2, dy: b.ch, dz: b.D, cell: (y * b.nz + (y & 1)) * b.nx + n - 1 });
-    facadePieces(new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1, false, 0, Math.PI).scale(2, 1, 1).translate(-0.5, 0, 0), lobes);
+    facadePieces(new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1, false, 0, Math.PI).scale(2, 1, 1).translate(-0.5, 0, 0), lobes, true);
   }
+  // Burj lobes ride with the section that breaks off (and with any piece that breaks off that), so the round
+  // tips stay on until their own floor is crushed. Each move builds one small instanced mesh on the new block,
+  // in building-local space (the block's detail group sits at -com inside its rotated outer group).
+  city.onCellsMoved = (src, moved, blk) => {
+    const recs = src.decor ? src.decor : src.riders;
+    if (!recs || !recs.some(d => d.alive && d.ride)) return;
+    const map = new Map(); for (let k = 0; k < moved.length; k += 2) map.set(moved[k], moved[k + 1]);
+    const take = recs.filter(d => d.alive && d.ride && map.has(d.cell));
+    if (!take.length) return;
+    const n = take.length, geo = take[0].ride.geo.clone();
+    const sa = new Float32Array(n * 4), sb = new Float32Array(n * 4), dm = new Float32Array(n * 3), of = new Float32Array(n * 4);
+    const im = new THREE.InstancedMesh(geo, mats.shell, n), mm = new THREE.Matrix4(), q0 = new THREE.Quaternion(), vv = new THREE.Vector3(), ss = new THREE.Vector3();
+    blk.riders = [];
+    take.forEach((d, k) => {
+      d.alive = false; d.mesh.setMatrixAt(d.inst, _zero); d.mesh.instanceMatrix.needsUpdate = true;
+      const R = d.ride;
+      sa.set(R.sa, k * 4); sb.set(R.sb, k * 4); of.set(R.of, k * 4); dm.set(R.d, k * 3);
+      im.setMatrixAt(k, mm.compose(vv.set(R.of[0] + R.d[0] / 2, R.of[1] + R.d[1] / 2, R.of[2] + R.d[2] / 2), q0, ss.set(R.d[0], R.d[1], R.d[2])));
+      blk.riders.push({ cell: map.get(d.cell), alive: true, inst: k, mesh: im, ride: R });
+    });
+    geo.setAttribute('aSA', new THREE.InstancedBufferAttribute(sa, 4)); geo.setAttribute('aSB', new THREE.InstancedBufferAttribute(sb, 4));
+    geo.setAttribute('aDim', new THREE.InstancedBufferAttribute(dm, 3)); geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(of, 4));
+    im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.userData.ownGeo = true;
+    const grp = new THREE.Group(); grp.position.copy(blk.com).negate(); grp.add(im); blk.outer.add(grp);
+  };
   // stadium stands: each tier of each segment carries a sloped crowd panel (rows of seats, nearly all full),
   // laid on the line from the step behind to this step, so the stepped boxes read as a smooth rake. One panel per
   // cell across, tied to the cell it rests on, so the crowd goes with the concrete.

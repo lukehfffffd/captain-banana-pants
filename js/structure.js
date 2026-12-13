@@ -485,6 +485,7 @@ class SpatialIndex {
 }
 
 // A large falling section: rigid until it hits something, then sheds floors as plates where it crushes.
+const _ZM = new THREE.Matrix4().makeScale(0, 0, 0);
 export class Block {
   constructor(city, src, list, mode, pivot, axis) {
     const b = src.b;
@@ -496,9 +497,11 @@ export class Block {
     for (const k of ['cells', 'sty', 'cols', 'wall', 'beam']) this[k] = new Uint8Array(N);
     for (const k of ['slab', 'roof', 'fac', 'facO', 'roofO']) this[k] = new Uint16Array(N);
     let cx = 0, cy = 0, cz = 0;
+    const moved = []; // pairs: source cell index, this block's cell index (for decoration that rides along)
     for (const i of list) {
       const [x, y, z] = dec(i);
       const j = ((y - mny) * this.nz + (z - mnz)) * this.nx + (x - mnx);
+      moved.push(i, j);
       for (const k of ['cells', 'sty', 'cols', 'wall', 'beam', 'slab', 'roof', 'fac', 'facO', 'roofO']) this[k][j] = src[k][i];
       src.cells[i] = 0; src.slab[i] = src.roof[i] = src.cols[i] = src.wall[i] = src.fac[i] = src.beam[i] = 0;
       if (src === b) { b.alive--; b.chunkCells++; } else src.count--;
@@ -526,7 +529,10 @@ export class Block {
     city.scene.add(this.outer);
     this.dead = false; this.rest = 0;
     this.inertia();
+    if (city.onCellsMoved) city.onCellsMoved(src, moved, this);
   }
+  // decoration riding on this block (city.onCellsMoved): it goes when the cell it hangs on goes
+  dropRider(i) { if (this.riders) for (const r of this.riders) if (r.alive && r.cell === i) { r.alive = false; r.mesh.setMatrixAt(r.inst, _ZM); r.mesh.instanceMatrix.needsUpdate = true; } }
   localToWorld(L, out) { return out.copy(L).sub(this.com).applyQuaternion(this.quat).add(this.pos); }
   worldQuat(out) { return out.copy(this.quat); }
   update(dt, city) {
@@ -562,7 +568,7 @@ export class Block {
       else if (city.hitB === this.b && city.cellAt(wx, wy, wz)) { city.crushStatic(city.hitB, city.hitI, this.vel); hit = true; }
       if (hit) {
         city.queuePlate(this, i, this.vel);
-        cells[i] = 0; this.count--; hideCell(this.det, i); this.b.chunkCells--;
+        cells[i] = 0; this.count--; hideCell(this.det, i); this.b.chunkCells--; this.dropRider(i);
         this.slab[i] = this.roof[i] = this.cols[i] = this.wall[i] = this.fac[i] = this.beam[i] = 0;
         city.onCrush(wx, wy, wz, this);
         rxs += wx - this.pos.x; rzs += wz - this.pos.z;
@@ -693,7 +699,7 @@ export class Block {
   crushOwn(i, wx, wy, wz, city, spread) {
     if (!this.cells[i]) return 0;
     city.queuePlate(this, i, this.vel);
-    this.cells[i] = 0; this.count--; hideCell(this.det, i); this.b.chunkCells--;
+    this.cells[i] = 0; this.count--; hideCell(this.det, i); this.b.chunkCells--; this.dropRider(i);
     this.slab[i] = this.roof[i] = this.cols[i] = this.wall[i] = this.fac[i] = this.beam[i] = 0;
     city.onCrush(wx, wy, wz, this);
     if (!spread) return 1;
@@ -919,6 +925,7 @@ export class Block {
   }
   dispose() {
     if (this.dead) return; this.dead = true; disposeDetail(this.det); this.outer.removeFromParent();
+    this.outer.traverse(o => { if (o.userData.ownGeo) { o.geometry.dispose(); o.dispose(); } });
     if (this.ownMats) for (const k in this.mats) this.mats[k].dispose();
   }
 }
