@@ -128,3 +128,12 @@
 - v5.87: two port sheds are parking decks (plan park, ribbon facade): their detail is built at load with seeThrough so the parked cars show from outside (after city.furniture is set: cars need it).
 - v5.88: the bay: sea south of the river and west of coastX(z) (from the x -620 bridge, running SE) to the horizon (seaD/isWater/groundHeight beach to -14, one ShapeGeometry sheet kept off the city, sand strip in shader); 3 more parking decks on the river bank (detailed at load); a falling crane hits other cranes with its top/boom/back points at their speed (domino), slowing as it leans on them.
 - v5.89: all port sheds harbour→stadium are parking decks (CARPARKS auto-listed), every third open-roofed; riverside decks by the moored ship back to plain sheds; restored the shed lost in v5.87.
+
+## Plan: v6.x kaiju campaign (agreed 2026-12-13)
+- 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
+- Scale: kaiju foot ≈ one 40 ft container (12 m) → ~80 m tall, stride 30–40 m. Check against crane height in-game.
+- Kaiju controller: slow, heavy, momentum; camera well back. Body = a few capsules (feet, tail, torso) feeding port.shove / port.blast / city.smash; one skinned mesh.
+- Two kaiju attacks:
+  - SMASH: local, like the hero (punch/stomp → city.smash at the contact point).
+  - PUSH: spread the force over the building's whole facade, so it goes over as a unit and tips into its neighbour (dominos). To check: can structure.js take a lateral load spread across all facade cells / topple a building whole, or does it need a new mode? Port containers already domino via shove.
+- Open: what the banana does while you play the kaiju (cutscene handover?). Camera vs towers in the city (pull up / see-through walls) by 6.3.
