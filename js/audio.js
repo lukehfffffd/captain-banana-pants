@@ -10,6 +10,12 @@ export const SND = {
   // break-off crack: concrete splitting. A rapid ragged run of sharp snaps (like the first crack of thunder) over
   // ~0.1 s, a short gritty body, a little bass under it
   crack: { gain: [1.3, 0, 5, 0.01], snaps: [6, 1, 20, 1], spread: [0.12, 0.01, 0.6, 0.01], f: [1600, 200, 6000, 20], q: [0.9, 0.1, 6, 0.05], snapDur: [0.025, 0.003, 0.2, 0.001], body: [0.6, 0, 3, 0.01], bodyF: [500, 80, 3000, 10], bodyDur: [0.5, 0.05, 3, 0.05], boom: [0.5, 0, 4, 0.01], gap: [80, 0, 1000, 10] },
+  // creak: a weakened building groaning. Stick-slip: an uneven train of tiny clicks (friction catching and
+  // letting go) rung through a few wooden/concrete resonances, slowing and speeding as the load shifts
+  creak: { gain: [0.8, 0, 3, 0.01], rate: [35, 5, 150, 1], glide: [0.5, 0, 2, 0.01], rough: [0.5, 0, 1, 0.01], f: [420, 80, 2000, 10], q: [6, 0.5, 30, 0.5], dur: [1.1, 0.2, 4, 0.05], gap: [600, 0, 3000, 50] },
+  // metal straining: steel under load before it lets go. The same stick-slip, faster, through ringing inharmonic
+  // metal resonances that slide in pitch, swelling for as long as the section hangs before it falls
+  strain: { gain: [0.7, 0, 3, 0.01], rate: [110, 20, 400, 5], glide: [0.35, 0, 2, 0.01], rough: [0.4, 0, 1, 0.01], f: [230, 60, 1500, 5], q: [18, 1, 60, 1], spread: [2.76, 1.1, 6, 0.01], dur: [1.6, 0.3, 5, 0.05], gap: [400, 0, 3000, 50] },
   // thunderclap: a big piece slamming into the ground or another building. A hard, mid crack then a huge bass bang
   // with a long rolling echo; far away it arrives late and duller
   clap: { gain: [1.5, 0, 5, 0.01], crack: [0.25, 0, 3, 0.01], crackF: [1400, 200, 6000, 20], crackDur: [0.08, 0.01, 0.5, 0.01], boom: [2.8, 0, 6, 0.01], roll: [1.2, 0, 4, 0.01], rollDur: [2.5, 0.2, 8, 0.1], min: [0.25, 0, 1, 0.01], gap: [120, 0, 1000, 10] },
@@ -147,7 +153,7 @@ export class Audio {
     const s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value = 0.6 + Math.random() * 0.6;
     const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = c.createGain();
-    if (atk > 0) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + atk); } else g.gain.setValueAtTime(gain, t);
+    if (atk > 0) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(1e-4, gain), t + atk); } else g.gain.setValueAtTime(Math.max(1e-4, gain), t);
     g.gain.exponentialRampToValueAtTime(0.001, t + atk + dur);
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + atk + dur + 0.05);
   }
@@ -155,7 +161,7 @@ export class Audio {
     const c = this.ctx;
     const o = c.createOscillator(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + atk + dur);
     const g = c.createGain();
-    if (atk > 0) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + atk); } else g.gain.setValueAtTime(gain, t);
+    if (atk > 0) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(1e-4, gain), t + atk); } else g.gain.setValueAtTime(Math.max(1e-4, gain), t);
     g.gain.exponentialRampToValueAtTime(0.001, t + atk + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
   }
@@ -231,11 +237,48 @@ export class Audio {
     this.bDrive.gain.value = P('rumble', 'drive') * 0.25; this.bOut.gain.value = P('rumble', 'bang') / Math.max(1, P('rumble', 'drive') * 0.5); this.bWet.gain.value = P('rumble', 'space');
     const s = c.createBufferSource(); s.buffer = this.brown; s.playbackRate.value = 0.7 + Math.random() * 0.5;
     const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.setValueAtTime(P('rumble', 'boomF') * 3 * r(), t); f.frequency.exponentialRampToValueAtTime(P('rumble', 'boomF') * 0.6, t + D * 0.5);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(G * 2.5, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + D);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(1e-4, G * 2.5), t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + D);
     s.connect(f); f.connect(g); g.connect(this.bIn); s.start(t, Math.random() * 1.5); s.stop(t + D + 0.05);
     const o = c.createOscillator(); const f0 = 55 * r(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.5, t + 0.35);
-    const og = c.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(G * P('rumble', 'punch'), t + 0.006); og.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    const og = c.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(Math.max(1e-4, G * P('rumble', 'punch')), t + 0.006); og.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
     o.connect(og); og.connect(this.bIn); o.start(t); o.stop(t + 0.5);
+  }
+  // an uneven click train (stick-slip friction) whose rate glides from r0 towards r1
+  slipTrain(secs, r0, r1, rough) {
+    const c = this.ctx, sr = c.sampleRate, len = Math.round(secs * sr), b = c.createBuffer(1, len, sr), d = b.getChannelData(0);
+    let t = 0, amp = 0.6;
+    while (t < secs) {
+      const r = r0 + (r1 - r0) * (t / secs) + (Math.random() - 0.5) * r0 * rough;
+      amp = Math.max(0.1, Math.min(1, amp + (Math.random() - 0.5) * 0.5 * rough));
+      const i0 = Math.round(t * sr), n = Math.round(sr * (0.0008 + Math.random() * 0.002));
+      for (let k = 0; k < n && i0 + k < len; k++) d[i0 + k] += (Math.random() * 2 - 1) * amp * Math.exp(-5 * k / n);
+      t += 1 / Math.max(3, r) * (1 + (Math.random() - 0.5) * rough);
+    }
+    return b;
+  }
+  resonate(g, buf, fs, q, G, t, dur, swell) {
+    const c = this.ctx, src = c.createBufferSource(); src.buffer = buf;
+    const env = c.createGain(); env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(Math.max(1e-4, G), t + dur * swell); env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const [f, w] of fs) { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(f, t); bp.frequency.linearRampToValueAtTime(f * (0.85 + Math.random() * 0.3), t + dur); bp.Q.value = q;
+      const wg = c.createGain(); wg.gain.value = w * Math.sqrt(q); src.connect(bp); bp.connect(wg); wg.connect(env); }
+    env.connect(g); src.start(t); src.stop(t + dur + 0.05);
+  }
+  creak(dist = 100) {
+    if (!this.ctx) return;
+    const now = performance.now(); if (now - (this.lastCreak || 0) < P('creak', 'gap')) return; this.lastCreak = now;
+    const t = this.ctx.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 300), dur = P('creak', 'dur') * (0.7 + Math.random() * 0.6);
+    const r = P('creak', 'rate') * (0.7 + Math.random() * 0.6), f = P('creak', 'f') * (0.8 + Math.random() * 0.4) * (0.5 + 0.5 * far);
+    const buf = this.slipTrain(dur, r, r * (1 + (Math.random() - 0.3) * P('creak', 'glide')), P('creak', 'rough'));
+    this.resonate(this.master, buf, [[f, 1], [f * 1.9, 0.5], [f * 3.1, 0.25]], P('creak', 'q'), P('creak', 'gain') * (0.3 + 0.7 * far), t, dur, 0.35);
+  }
+  strain(k = 1, dist = 100, hang = 1.5) {
+    if (!this.ctx) return;
+    const now = performance.now(); if (now - (this.lastStrain || 0) < P('strain', 'gap')) return; this.lastStrain = now;
+    const t = this.ctx.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 300), dur = Math.max(P('strain', 'dur'), hang) * (0.8 + Math.random() * 0.4);
+    const r = P('strain', 'rate') * (0.7 + Math.random() * 0.6), f = P('strain', 'f') * (0.75 + Math.random() * 0.5) * (0.6 + 0.4 * far), sp = P('strain', 'spread');
+    const buf = this.slipTrain(dur, r, r * (1 - P('strain', 'glide') * Math.random()), P('strain', 'rough'));
+    this.resonate(this.master, buf, [[f, 1], [f * sp, 0.6], [f * sp * 1.93, 0.35], [f * 0.51, 0.5]], P('strain', 'q'), P('strain', 'gain') * Math.min(1.5, Math.max(0.4, k)) * (0.3 + 0.7 * far), t, dur, 0.7);
   }
   crack(k = 1, dist = 100) {
     if (!this.ctx) return;
