@@ -15,19 +15,30 @@ float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vnoise(p); p*=2.03; a*=.5; } return s; }
 `;
 
-// Torn edges (visual only): a surviving piece near a hero blast loses a noisy band of its edge facing the blast,
-// up to ~36% of the blast radius past it, and is sooted out to 1.5x. aTornR = 0 means untouched.
-const TORN_VDECL = 'attribute vec4 aTorn; attribute float aTornR; varying vec4 vTorn; varying float vTornR;';
-const TORN_VBODY = 'vTorn = aTorn; vTornR = aTornR;';
-const TORN_FDECL = 'varying vec4 vTorn; varying float vTornR;';
+// Torn edges (visual only): a surviving piece near a hero blast gets a ragged bite along the sides of it that
+// face the blast, never a hole in its middle. Only sides longer than 1.5 m can be bitten (so columns lose their
+// ends, slabs and walls their rims), at most ~0.75 m deep, shallower further from the blast; sooted around.
+// aTornR = 0 means untouched.
+const TORN_VDECL = 'attribute vec4 aTorn; attribute float aTornR; varying vec4 vTorn; varying float vTornR; varying vec3 vBox; varying vec3 vBDim; varying vec3 vBCtr;';
+const TORN_VBODY = `vTorn = aTorn; vTornR = aTornR;
+  vBDim = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+  vBox = position * vBDim; vBCtr = instanceMatrix[3].xyz;`;
+const TORN_FDECL = 'varying vec4 vTorn; varying float vTornR; varying vec3 vBox; varying vec3 vBDim; varying vec3 vBCtr;';
 const TORN_FBODY = `
   float tSoot = 0.;
   if (vTornR > 0.) {
     vec3 tdv = vLoc - vTorn.xyz; tdv.y *= vTorn.w;
     float td = length(tdv) / vTornR;
     float tn = vnoise(vLoc.xz*.85 + vLoc.y*.31)*.6 + vnoise(vLoc.zy*2.1 + vLoc.x*.47)*.28 + vnoise(vLoc.xy*6.3 + vLoc.z*2.9)*.12;
-    if (td < 1. + .36*tn) discard;
-    tSoot = smoothstep(1.5, 1.02, td - .12*tn) * (.6 + .4*tn);
+    // distance in from the nearest bitable side: a side longer than 1.5 m whose outward face points at the blast
+    vec3 toB = vTorn.xyz - vBCtr, e = vBDim*.5 - abs(vBox);
+    float ed = 1e5;
+    if (vBDim.x > 1.5 && toB.x * vBox.x > 0.) ed = min(ed, e.x);
+    if (vBDim.y > 1.5 && toB.y * vBox.y > 0.) ed = min(ed, e.y);
+    if (vBDim.z > 1.5 && toB.z * vBox.z > 0.) ed = min(ed, e.z);
+    float reach = smoothstep(1.45, .95, td);
+    if (ed < reach * (.15 + .6*tn)) discard;
+    tSoot = smoothstep(1.5, 1.02, td - .12*tn) * (.6 + .4*tn) * smoothstep(1.6, .2, ed);
   }`;
 
 const FAC_VARS = /* glsl */ `

@@ -190,7 +190,7 @@ export function buildDetail(o, mats, opts) {
   const group = new THREE.Group();
   const see = o.b.seeThrough || !mats.panelFake;
   const mm = [mats.slab, mats.col, mats.wall, see ? mats.panel : mats.panelFake, mats.furn];
-  const mt = [mats.slabT, mats.colT, mats.wallT, see ? mats.panelT : mats.panelFakeT];
+  const mt = [mats.slabT, null, mats.wallT, see ? mats.panelT : mats.panelFakeT]; // columns and beams stay square: no torn mesh, no cost
   const parts = P.map((p, k) => {
     const n = p.arr.length / 16;
     if (!n) return { mesh: null, start: p.start, cnt: p.cnt };
@@ -235,7 +235,7 @@ function elemSlot(det, part, i, bit) {
 // Torn edges, visual only. Each hero blast is remembered per building ([x, y, z, r, ry] in building metres);
 // every surviving piece near one carries the nearest blast to its shader, which eats its edge back by up to
 // about a third of the blast radius in a noisy line and sooties it. The load model never sees any of this.
-const TORN_REACH = 1.5, TORN_MAX = 80;
+const TORN_REACH = 1.5, TORN_MAX = 200;
 function tornBest(L, ks, ox, oy, oz, x0, x1, y0, y1, z0, z1) {
   let best = -1, bq = TORN_REACH * TORN_REACH;
   for (const k of ks) {
@@ -1112,7 +1112,7 @@ export class City {
       seen.push(b);
       const L = b.torn || (b.torn = []), n = L.length;
       // a flight path smashes every metre or so: skip blasts that sit almost on top of the last one
-      if (n && Math.hypot(L[n - 5] - _w.x, L[n - 4] - _w.y, L[n - 3] - _w.z) < 0.6 * r && Math.abs(L[n - 2] - r) < 0.5) continue;
+      if (n && Math.hypot(L[n - 5] - _w.x, L[n - 4] - _w.y, L[n - 3] - _w.z) < 0.2 * r && Math.abs(L[n - 2] - r) < 0.5) continue; // only true repeats: a redraw rebuilds bites from this list
       L.push(_w.x, _w.y, _w.z, r, ry);
       if (L.length > TORN_MAX * 5) L.splice(0, 5);
     }
