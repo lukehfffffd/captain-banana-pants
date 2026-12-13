@@ -312,8 +312,10 @@ float mdH(vec2 p, out float cover){
     if (uMb[k].x <= 0.) continue;
     vec2 v = p - uMa[k].xy; float c = cos(uMb[k].y), s = sin(uMb[k].y);
     vec2 q = vec2(c*v.x - s*v.y, s*v.x + c*v.y), hb = uMa[k].zw;
-    float m = min(hb.x, hb.y), r = m*.55 + 2.;
-    float dd = length(max(abs(q) - (hb - m*.55), 0.));
+    // organic (w = 1, the Burj): rounder ends and a wavy, warped outline instead of a neat rounded rectangle
+    float org = uMb[k].w, m = min(hb.x, hb.y), cr = .55 + .4*org, r = m*cr + 2.;
+    q += org * m * .7 * (vec2(vnoise(p*.03 + float(k)*3.1), vnoise(p*.03 + 11.7 + float(k)*5.3)) - .5);
+    float dd = length(max(abs(q) - max(hb - m*cr, 0.), 0.));
     if (dd > r) continue;
     float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2., uTime);
     float lump = .72 + .22*vnoise(p*.11 + float(k)*7.3) + .12*vnoise(p*.47);
@@ -363,8 +365,10 @@ float mdH(vec2 p, out float cover){
     if (uMb[k].x <= 0.) continue;
     vec2 v = p - uMa[k].xy; float c = cos(uMb[k].y), s = sin(uMb[k].y);
     vec2 q = vec2(c*v.x - s*v.y, s*v.x + c*v.y), hb = uMa[k].zw;
-    float m = min(hb.x, hb.y), r = m*.55 + 2.;
-    float dd = length(max(abs(q) - (hb - m*.55), 0.));
+    // organic (w = 1, the Burj): rounder ends and a wavy, warped outline instead of a neat rounded rectangle
+    float org = uMb[k].w, m = min(hb.x, hb.y), cr = .55 + .4*org, r = m*cr + 2.;
+    q += org * m * .7 * (vec2(vnoise(p*.03 + float(k)*3.1), vnoise(p*.03 + 11.7 + float(k)*5.3)) - .5);
+    float dd = length(max(abs(q) - max(hb - m*cr, 0.), 0.));
     if (dd > r) continue;
     float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2., uTime);
     float lump = .72 + .22*vnoise(p*.11 + float(k)*7.3) + .12*vnoise(p*.47);

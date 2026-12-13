@@ -545,6 +545,7 @@ export class Block {
       city.rumble += dt * 25;
       return;
     }
+    if (this.hinged) { this.outer.position.copy(this.pos); this.outer.quaternion.copy(this.quat); city.rumble += dt * 20; return; } // (a whole topple's first phase: City.stepHinges moves it)
     if (this.hold > 0) { this.hold -= dt; city.rumble += dt * 15; this.dropFx(dt, city, 0); return; }
     if (this.mode === 'body') { this.bodyContacts(dt, city); return; }
     this.vel.y = Math.max(-16 - 16 * (1 - Math.exp(-this.beats / 10)), this.vel.y - G * dt);
@@ -642,8 +643,8 @@ export class Block {
     if (b.mounded || !city.fx.mound || this.n0 < 12) return; // (a small scrap finishing first doesn't make the heap)
     b.mounded = true;
     // (rubble > 1: a bigger heap, spread a little wider; the Burj's four parts make a Y of heaps)
-    const k = b.rubble || 1, sp = 1 + 0.25 * (k - 1);
-    city.fx.mound(b.toWorld(b.W / 2, 0, b.D / 2, _v), b.W / 2 * sp, b.D / 2 * sp, Math.min(11, 0.75 + b.H * 0.06) * k, b.yaw);
+    const k = b.rubble || 1, sp = 1 + 0.625 * (k - 1);
+    city.fx.mound(b.toWorld(b.W / 2, 0, b.D / 2, _v), b.W / 2 * sp, b.D / 2 * sp, Math.min(11, 0.75 + b.H * 0.06) * k, b.yaw, k > 1 ? 1 : 0);
   }
   // pancaking: the structure loses its sideways stiffness (a slow sway wave up the section plus kinks at
   // the crush front) and a band of dust sits on the crush line, hiding the gap between falling and standing floors
@@ -742,7 +743,7 @@ export class Block {
     let crushed = 0, maxPen = 0, ground = 0;
     // other falling bodies near enough to touch
     const rad = 0.5 * Math.hypot(nx * cw, ny * ch, nz * cd), near = [];
-    for (const o of city.blocks) if (o !== this && !o.dead && o.mode === 'body' && o.count > 0) {
+    for (const o of city.blocks) if (o !== this && !o.dead && o.mode === 'body' && o.count > 0 && !(this.ties && this.ties.has(o))) { // (pieces still tied together don't collide)
       const ro = 0.5 * Math.hypot(o.nx * o.cw, o.ny * o.ch, o.nz * o.cd);
       if (o.pos.distanceToSquared(this.pos) < (rad + ro) * (rad + ro)) { o._iq = (o._iq || new THREE.Quaternion()).copy(o.quat).invert(); near.push(o); }
     }
@@ -1351,11 +1352,88 @@ export class City {
     }
     return segs;
   }
+  // A landmark built of several buildings (the Burj: core + three wings) topples as one: every part breaks at
+  // the failed height and goes over as a chain of segments turning about the same pivot, and the parts are tied
+  // to each other where they meet (core to each wing, two heights x two points per overlapping pair). The ties
+  // are a bit stronger than a chain's own; past their stretch they snap and the pieces part company.
+  toppleGroup(b0, s, axis, pivot) {
+    const h = (s + 1) * b0.ch, all = [];
+    // the side it falls toward gives first: the top two stub floors on that half crush out, so the whole top
+    // drops onto that side and levers over instead of pancaking straight down
+    const out = new THREE.Vector3(-axis.z, 0, axis.x), cen = new THREE.Vector3(), _c = new THREE.Vector3();
+    for (const P of b0.group) if (P.decorKind === 'burjspire') P.toWorld(P.W / 2, 0, P.D / 2, cen);
+    for (const P of b0.group) {
+      const fs = Math.round(h / P.ch), L = P.nx * P.nz, list = [];
+      for (let y = Math.max(0, fs - 2); y < fs; y++) for (let i = y * L; i < (y + 1) * L; i++) if (P.cells[i]) {
+        const x = i % P.nx, z = ((i / P.nx) | 0) % P.nz;
+        P.toWorld((x + 0.5) * P.cw, 0, (z + 0.5) * P.cd, _c);
+        if ((_c.x - cen.x) * out.x + (_c.z - cen.z) * out.z > -2) this.crushStatic(P, i, null);
+      }
+      for (let i = fs * L; i < P.cells.length; i++) if (P.cells[i]) list.push(i);
+      if (list.length < 20) continue;
+      const segs = this.spawnChain(P, list, axis, 0.16, pivot);
+      if (P.pancake) for (const g of segs) g.wcap /= 1 - 0.6 * P.pancake; // (a whole topple may turn at full speed)
+      if (segs.length && this.onChunk) this.onChunk(segs[0]);
+      this.rebuildDetail(P); this.markDirty(P, 0.4);
+      for (const d of P.decor) if (d.alive && !P.cells[d.cell] && this.onDecor) this.onDecor(d, P);
+      this.checkEmpty(P);
+      all.push({ P, segs });
+    }
+    // one shared creak before they go, so no part leaves early
+    let gr = 0; for (const { segs } of all) for (const g of segs) gr = Math.max(gr, g.groan);
+    for (const { segs } of all) for (const g of segs) g.groan = gr;
+    // the first phase is a hinge: everything turns rigidly about the pivot, gathering speed like a felled tree
+    const H = { pivot: pivot.clone(), axis: axis.clone().normalize(), th: 0.06, w: 0.03, segs: [] };
+    let my = 0, mn = 0;
+    for (const { segs } of all) for (const g of segs) {
+      g.hinged = true; H.segs.push({ g, r0: g.pos.clone().sub(pivot), q0: g.quat.clone() });
+      my += (g.pos.y - pivot.y) * g.count; mn += g.count;
+    }
+    H.L = Math.max(30, my / Math.max(1, mn)); // height of the centre of mass above the pivot
+    (this.hinges || (this.hinges = [])).push(H);
+    const core = all.find(e => e.P.decorKind === 'burjspire');
+    if (!core) return;
+    const _p = new THREE.Vector3();
+    for (const { P, segs } of all) if (P !== core.P) for (const W of segs) for (const C of core.segs) {
+      const y0 = Math.max(W.oy, C.oy), y1 = Math.min(W.oy + W.ny, C.oy + C.ny);
+      if (y1 - y0 < 1) continue;
+      const an = [];
+      for (const fy of [y0 + 0.5, y1 - 0.5]) for (const lz of [1, P.D - 1]) {
+        const LA = new THREE.Vector3(0.4, fy * P.ch, lz), wp = P.toWorld(LA.x, LA.y, LA.z, _p);
+        const dx = wp.x - core.P.x0, dz = wp.z - core.P.z0, c = core.P.c, sn = core.P.s;
+        an.push({ LA, LB: new THREE.Vector3(c * dx - sn * dz, LA.y, sn * dx + c * dz), brk: 0.8 + Math.random() * 0.9, ok: true });
+      }
+      this.joints.push({ A: W, B: C, an, m: W.count * C.count / (W.count + C.count), slack: 0, cross: true });
+    }
+  }
+  // hinged topples: an inverted pendulum about the pivot (angular acceleration 1.5 g sin(theta) / L), every
+  // segment placed rigidly; past ~26 degrees the pieces are let go with matching velocities and the ties take over
+  stepHinges(dt) {
+    if (!this.hinges || !this.hinges.length) return;
+    const q = new THREE.Quaternion(), v = new THREE.Vector3();
+    this.hinges = this.hinges.filter((H) => {
+      const live = H.segs.filter(s => !s.g.dead);
+      if (!live.length) return false;
+      if (live.some(s => s.g.groan > 0)) return true;
+      H.w += 1.5 * 9.8 * Math.sin(H.th) / H.L * dt; H.th += H.w * dt;
+      q.setFromAxisAngle(H.axis, H.th);
+      const done = H.th > 0.45;
+      for (const { g, r0, q0 } of live) {
+        g.pos.copy(r0).applyQuaternion(q).add(H.pivot); g.quat.copy(q).multiply(q0);
+        g.angVel.copy(H.axis).multiplyScalar(H.w); g.vel.crossVectors(g.angVel, v.copy(g.pos).sub(H.pivot));
+        g.y0 = Math.max(g.y0 || 0, g.pos.y);
+        if (done) { g.hinged = false; g.inertia(); g.wcap = Math.max(g.wcap, H.w * 1.5); }
+      }
+      return !done;
+    });
+  }
   // springs between chained segments; substepped with gravity so stiff ties stay stable at low fps
   stepBodies(dt) {
-    const bodies = this.blocks.filter((b) => b.mode === 'body' && !b.dead && b.groan <= 0 && b.hold <= 0);
+    const bodies = this.blocks.filter((b) => b.mode === 'body' && !b.dead && b.groan <= 0 && b.hold <= 0 && !b.hinged);
     if (!bodies.length) return;
     this.joints = this.joints.filter((j) => !j.A.dead && !j.B.dead && j.an.some((a) => a.ok));
+    for (const b of this.blocks) if (b.ties) b.ties.clear();
+    for (const j of this.joints) if (j.cross) { (j.A.ties || (j.A.ties = new Set())).add(j.B); (j.B.ties || (j.B.ties = new Set())).add(j.A); }
     const G = 9.8, n = Math.max(2, Math.ceil(dt / 0.007)), h = dt / n;
     const W = 2 * Math.PI * 2.2;
     for (let s = 0; s < n; s++) {
@@ -1371,7 +1449,7 @@ export class City {
         const m = Math.max(1, Math.min(j.m, A.count, B.count)), K = m * W * W / 4, Cd = m * W * 2 / 4;
         for (const a of j.an) {
           if (!a.ok) continue;
-          A.localToWorld(a.L, _a1); B.localToWorld(a.L, _a2);
+          A.localToWorld(a.LA || a.L, _a1); B.localToWorld(a.LB || a.L, _a2);
           _t1.subVectors(_a2, _a1);
           const d = _t1.length(), ex = d - j.slack;
           if (ex <= 0) continue; // floors between them have pancaked: free play until they close up again
@@ -1533,6 +1611,7 @@ export class City {
       }
       // every collapse starts as a pancake: the section drops onto the floor below, leaning toward
       // the side that gave. If the lean grows while it crushes down (past ~30°) it becomes a tumbling chain.
+      if (b.group) { this.toppleGroup(b, s, axis, b.toWorld(pivX, (s + 1) * b.ch, pivZ, new THREE.Vector3())); return; }
       const blk = this.spawnFalling(b, list, 'drop');
       if (blk) { blk.angVel.copy(axis).multiplyScalar(0.14 * (1 - 0.6 * b.pancake)); blk.tipping = true; } // starts gently; crushing on the weak side grows the lean
     }
@@ -1548,6 +1627,7 @@ export class City {
       if (++k >= 3) break;
     }
     this.rumble *= Math.exp(-dt * 3);
+    this.stepHinges(dt);
     this.stepBodies(dt);
     for (let j = 0; j < this.blocks.length; j++) this.blocks[j].update(dt, this);
     if (this.blocks.some((c) => c.dead)) this.blocks = this.blocks.filter((c) => !c.dead);

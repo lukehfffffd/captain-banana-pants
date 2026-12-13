@@ -77,7 +77,7 @@ const wrecks = new Wrecks(scene, city);
 const traffic = new Traffic(scene, wrecks.mat, wrecks);
 wrecks.onCarve = (p, r, v) => traffic.hit(p, r, v, 0.5); // a flying wreck knocks half the cars it meets
 let mndK = 0; // rubble mounds are back-dated 1.2 s: already over half grown when the end cloud starts
-fx.mound = (c, hw, hd, h, yaw) => { const k = mndK++ % 8; U.ma.value[k].set(c.x, c.z, hw, hd); U.mb.value[k].set(h, -yaw, U.time.value - 1.2, 0); };
+fx.mound = (c, hw, hd, h, yaw, org = 0) => { const k = mndK++ % 8; U.ma.value[k].set(c.x, c.z, hw, hd); U.mb.value[k].set(h, -yaw, U.time.value - 1.2, org); };
 fx.carWreck = (p, yaw, r, g, b, dir) => wrecks.spawn(p, yaw, r, g, b, dir);
 const frags = new Frags(scene, mats.shell, city);
 city.frags = frags;
@@ -198,6 +198,7 @@ const scatter = genScatter();
 }
 // rooftop plant and landmark decor, tied to cells so they fall when the roof goes
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+{ const parts = city.buildings.filter(b => b.decorKind === 'burjspire' || b.decorKind === 'burjwing'); for (const b of parts) b.group = parts; } // the Burj topples as one
 let match = null; // the footy on the stadium field (see the stands below)
 let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own clock
 {
