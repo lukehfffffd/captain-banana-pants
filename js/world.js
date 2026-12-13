@@ -188,7 +188,7 @@ function spec(o) {
   return {
     x0: o.x0, z0: o.z0, yaw: o.yaw || 0, nx, ny, nz, cw: o.w / nx, cd: o.d / nz, ch: fh,
     style, glass, frame, seed, decor, plan, styles, boxes, coreBox, top, podiumPark,
-    tough: o.tough || 1, rounded: rounded && cutN > 0, roundBoxes,
+    tough: o.tough || 1, pancake: o.pancake || 0, rounded: rounded && cutN > 0, roundBoxes,
     beams: (plan === 'core' || plan === 'side' || plan === 'park') && R() < 0.4, colW, colD, rand: R, simple: !!o.simple,
   };
 }
@@ -262,10 +262,13 @@ function swfc(x0, z0) {
 // The core goes on alone to ~600 m, then one slim cell to ~670 m, then the spire (decoration) to 828 m.
 // The parts are 32% tougher than the other landmarks (x1.1, then x1.2): about 1.40 x an ordinary building.
 const BURJ_TOUGH = TOUGH * 1.32;
+// and it pancakes: 80% of would-be topples crush straight down, shoves and lean are damped, so the slender
+// parts sink into themselves rather than swing out into each other
+const BURJ_PANCAKE = 0.8;
 function burj(cx, cz) {
   const fh = 3.8, out = [], cw = 7.5, half = 1.5 * cw;
   const core = [[0, 3, 0, 158, 0, 3, 0], [1, 2, 158, 177, 1, 2, 0]];
-  out.push(spec({ x0: cx - half, z0: cz - half, w: 3 * cw, d: 3 * cw, nx: 3, nz: 3, ny: 177, fh, style: 6, seed: 61, plan: 'core', decor: 'burjspire', tough: BURJ_TOUGH, boxes: core, styles: [[6, 5, 0]] }));
+  out.push(spec({ x0: cx - half, z0: cz - half, w: 3 * cw, d: 3 * cw, nx: 3, nz: 3, ny: 177, fh, style: 6, seed: 61, plan: 'core', decor: 'burjspire', tough: BURJ_TOUGH, pancake: BURJ_PANCAKE, boxes: core, styles: [[6, 5, 0]] }));
   // setback heights (m) per wing; lengths 7, 5, 3, 1 cells of 4.5 m beyond the core
   const tops = [[107, 200, 314, 455], [120, 216, 334, 486], [133, 233, 355, 517]];
   const len = 7, cl = 4.5, r0 = half - 0.75;
@@ -277,7 +280,7 @@ function burj(cx, cz) {
     const w = len * cl, d = 3 * cw, c = Math.cos(yaw), sn = Math.sin(yaw);
     // wing centre r0 + w/2 out along th; origin = centre - xAxis*w/2 - zAxis*d/2 with xAxis = (cos, -sin), zAxis = (sin, cos)
     const mx = cx + Math.cos(th) * (r0 + w / 2), mz = cz + Math.sin(th) * (r0 + w / 2);
-    out.push(spec({ x0: mx - c * (w / 2) - sn * (d / 2), z0: mz + sn * (w / 2) - c * (d / 2), yaw, w, d, nx: len, nz: 2, ny: y, fh, style: 6, seed: 62 + k, plan: 'core', decor: 'burjwing', tough: BURJ_TOUGH, boxes, styles: [[6, 5, 0]] }));
+    out.push(spec({ x0: mx - c * (w / 2) - sn * (d / 2), z0: mz + sn * (w / 2) - c * (d / 2), yaw, w, d, nx: len, nz: 2, ny: y, fh, style: 6, seed: 62 + k, plan: 'core', decor: 'burjwing', tough: BURJ_TOUGH, pancake: BURJ_PANCAKE, boxes, styles: [[6, 5, 0]] }));
   }
   return out;
 }

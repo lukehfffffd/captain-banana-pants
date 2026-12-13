@@ -388,7 +388,7 @@ const loadOf = (o, i) => pc(o.slab[i]) + pc(o.roof[i]) + (o.cells[i] === T.CORE 
 
 export class Building {
   constructor(s, id) {
-    Object.assign(this, { id, tough: s.tough || 1, roundBoxes: s.roundBoxes, x0: s.x0, z0: s.z0, yaw: s.yaw, nx: s.nx, ny: s.ny, nz: s.nz, cw: s.cw, ch: s.ch, cd: s.cd, plan: s.plan, styles: s.styles, boxes: s.boxes, colW: s.colW, colD: s.colD });
+    Object.assign(this, { id, tough: s.tough || 1, pancake: s.pancake || 0, roundBoxes: s.roundBoxes, x0: s.x0, z0: s.z0, yaw: s.yaw, nx: s.nx, ny: s.ny, nz: s.nz, cw: s.cw, ch: s.ch, cd: s.cd, plan: s.plan, styles: s.styles, boxes: s.boxes, colW: s.colW, colD: s.colD });
     this.c = Math.cos(s.yaw); this.s = Math.sin(s.yaw);
     this.ox = this.oy = this.oz = 0;
     this.W = s.nx * s.cw; this.H = s.ny * s.ch; this.D = s.nz * s.cd; this.dim = [this.W, this.H, this.D];
@@ -584,10 +584,16 @@ export class Block {
       this.vel.multiplyScalar(f); this.angVel.multiplyScalar(this.mode === 'drop' ? 0.85 + 0.15 * f : 0.92 + 0.08 * f); this.w *= 0.5 + 0.5 * f;
       // whatever it lands on pushes up where it touches: an off-centre landing tips the section,
       // and once it leans it stops pancaking and becomes a rigid body (a chain if it is tall)
-      const k = 0.105 * (crushed / Math.max(30, this.count + crushed)) / crushed;
+      const k = 0.105 * (1 - 0.95 * (this.b.pancake || 0)) * (crushed / Math.max(30, this.count + crushed)) / crushed;
       this.angVel.x += -rzs * k; this.angVel.z += rxs * k;
       if (this.angVel.length() > this.wcap) this.angVel.setLength(this.wcap);
-      if (_v.set(0, 1, 0).applyQuaternion(this.quat).y < 0.87) { this.toBody(city); return; }
+      const upY = _v.set(0, 1, 0).applyQuaternion(this.quat).y;
+      if (this.b.pancake) {
+        // a pancake-prone section (the Burj) fights its lean: each crush bleeds off spin, and only a section
+        // that is already well over (past ~60 degrees) gives up pancaking and goes rigid
+        if (upY < 0.97) this.angVel.multiplyScalar(1 - 0.85 * this.b.pancake);
+        if (upY < 0.5) { this.toBody(city); return; }
+      } else if (upY < 0.87) { this.toBody(city); return; }
       this.floorAcc = (this.floorAcc || 0) + crushed;
       if (this.mode === 'drop' && this.floorAcc >= Math.max(4, nx * nz * 0.5)) {
         this.floorAcc = 0;
@@ -664,6 +670,7 @@ export class Block {
     const m = Math.max(1, this.count), X = this.nx * this.cw, Y = this.ny * this.ch, Z = this.nz * this.cd;
     this.m = m;
     this.wcap = Math.min(1.5, 2.2 * Math.sqrt(9.8 / Math.max(4, X, Y, Z)));
+    if (this.b.pancake) this.wcap *= 1 - 0.6 * this.b.pancake; // Burj pieces turn slowly: they sink, not swing
     if (this.y0 === undefined) this.y0 = this.pos.y;
     this.iI = [12 / (m * (Y * Y + Z * Z) + 1), 12 / (m * (X * X + Z * Z) + 1), 12 / (m * (X * X + Y * Y) + 1)];
   }
@@ -1445,7 +1452,7 @@ export class City {
       const cap = S[s] / b.S0[s], loadf = M / Math.max(1, b.M0[s]), need = (b.tough || 1) * cap / Math.max(0.05, loadf); // landmarks are tougher: more must go before they fail
       let cx = MX / M, cz = MZ / M, shoved = false;
       if (shL > 0 && s <= shY) {
-        const d = Math.min(12 * shL / (M * (b.tough || 1)), 0.6 * Math.min(b.W, b.D));
+        const d = Math.min(12 * shL / (M * (b.tough || 1)), 0.6 * Math.min(b.W, b.D)) * (1 - 0.7 * b.pancake);
         cx += (shX / shL) * d; cz += (shZ / shL) * d; shoved = d > 0.5;
       }
       const outside = S[s] > 0 && (cx < bx0[s] || cx > bx1[s] || cz < bz0[s] || cz > bz1[s]);
@@ -1468,6 +1475,8 @@ export class City {
         const above = ny - s - 1;
         if (above > 5 && Math.random() < Math.min(0.81, (above - 5) / 12.7) * (outside ? 0.5 : 1)) f = 'crush';
       }
+      // pancake-prone buildings (the Burj): most would-be topples crush straight down instead
+      if (f === 'tip' && b.pancake && Math.random() < b.pancake) f = 'crush';
       if (f) { fail = s; type = f; fcx = cx; fcz = cz; lean = ecc > 0.12 ? [ex, ez, ecc] : null; }
     }
     if (fail < 0) {
@@ -1485,7 +1494,7 @@ export class City {
       // lopsided pancake: lean toward the weak side as it drops
       if (blk && lean) {
         const lx = lean[0], lz = lean[1], wx = b.c * lx + b.s * lz, wz = -b.s * lx + b.c * lz, l = Math.hypot(wx, wz) || 1;
-        const k = Math.min(0.2, 0.05 + lean[2] * 0.4);
+        const k = Math.min(0.2, 0.05 + lean[2] * 0.4) * (1 - 0.6 * b.pancake);
         blk.angVel.set(wz / l, 0, -wx / l).multiplyScalar(k);
       }
     } else {
@@ -1508,7 +1517,7 @@ export class City {
       // every collapse starts as a pancake: the section drops onto the floor below, leaning toward
       // the side that gave. If the lean grows while it crushes down (past ~30°) it becomes a tumbling chain.
       const blk = this.spawnFalling(b, list, 'drop');
-      if (blk) { blk.angVel.copy(axis).multiplyScalar(0.14); blk.tipping = true; } // starts gently; crushing on the weak side grows the lean
+      if (blk) { blk.angVel.copy(axis).multiplyScalar(0.14 * (1 - 0.6 * b.pancake)); blk.tipping = true; } // starts gently; crushing on the weak side grows the lean
     }
   }
 

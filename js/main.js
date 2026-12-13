@@ -308,7 +308,9 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     const lobes = [];
     for (const b of city.buildings) if (b.decorKind === 'burjwing') for (const [, n, y0, y1] of b.boxes)
       for (let y = y0; y < y1; y++) lobes.push({ b, st: 0, x: n * b.cw, y: y * b.ch, z: 0, dx: b.D / 2, dy: b.ch, dz: b.D, cell: (y * b.nz + (y & 1)) * b.nx + n - 1 });
-    facadePieces(new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1, false, 0, Math.PI).scale(2, 1, 1).translate(-0.5, 0, 0), lobes, true);
+    // (with a flat back, so a lobe never shows hollow where the wing behind it has gone)
+    const lobeG = mergeGeometries([new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1, false, 0, Math.PI).toNonIndexed(), new THREE.PlaneGeometry(1, 1).rotateY(-Math.PI / 2).toNonIndexed()]).scale(2, 1, 1).translate(-0.5, 0, 0);
+    facadePieces(lobeG, lobes, true);
   }
   // Burj lobes ride with the section that breaks off (and with any piece that breaks off that), so the round
   // tips stay on until their own floor is crushed. Each move builds one small instanced mesh on the new block,
@@ -553,7 +555,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       const slabG = new THREE.ExtrudeGeometry(sh, { depth: 2.4, bevelEnabled: false }).rotateX(-Math.PI / 2);
       const slab = new THREE.Mesh(slabG, new THREE.MeshStandardMaterial({ color: 0x9a9893, roughness: 0.9 }));
       slab.position.set(c.x, groundHeight(c.x, c.z) - 0.4, c.z); slab.receiveShadow = true; scene.add(slab);
-      const poolM = new THREE.MeshStandardMaterial({ color: 0x1d4f6e, roughness: 0.08, metalness: 0.3 });
+      const poolM = new THREE.MeshStandardMaterial({ color: 0x1fd6d0, emissive: 0x0a5f5c, emissiveIntensity: 0.6, roughness: 0.15, metalness: 0.05 }); // bright turquoise
       for (let k = 0; k < 3; k++) {
         const th = Math.PI / 2 + Math.PI / 3 + k * 2 * Math.PI / 3; // the V's bisectors
         const pool = new THREE.Mesh(new THREE.CircleGeometry(13, 20).rotateX(-Math.PI / 2), poolM);
