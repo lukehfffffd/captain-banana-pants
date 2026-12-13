@@ -119,3 +119,4 @@
 - v5.78: Passing-glass tinkle: sparse glassy pings loop, level = shards in flight (>8 m/s) within 20 m, only after 0.6 s without smashing (main.js counts every 4 frames).
 - v5.79: Passing glass is now mostly shhh (fluttering bright noise, 2.8-7 kHz) with only a hint of pings (0.15).
 - v5.80: final limiter + soft safety clip on the summed output (main + hurricane), overall trim -6 dB (lab: master trim/limit).
+- v5.81: filter economy (glass reverb + legacy wind loop removed, tinkle HP+LP -> one band-pass, drywall extra high-pass dropped, crack snaps share one filter) + stereo panning of event sounds from the camera (bass centred or half-way; rolling thunder drifts).

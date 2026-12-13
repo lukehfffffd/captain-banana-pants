@@ -106,7 +106,7 @@ frags.onCrumbleTick = (f, dt) => {
 };
 frags.onImpact = (p, j, f) => {
   if (fx.dustBudget > 0 && Math.random() < 0.5) { fx.dustBudget--; const s = 3 + f.h.x * 0.6; fx.dust.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 2, 0.6, (Math.random() - 0.5) * 2, s, s * 0.5, 0.5, 4 + Math.random() * 3, 0.68, 0.63, 0.56, -0.05); }
-  if (j > 8 && Math.random() < 0.3) { const d = p.distanceTo(H.pos); if (d < 400) audio.debris(d); }
+  if (j > 8 && Math.random() < 0.3) { const d = p.distanceTo(H.pos); if (d < 400) audio.debris(d, panOf(p.x, p.z)); }
 };
 const trams = new Trams(scene);
 const hero = new Hero(scene);
@@ -602,13 +602,17 @@ city.onDecor = (d) => {
   if (d.onKill) d.onKill();
   for (let k = 0; k < 4; k++) fx.debris.spawn(d.p.x, d.p.y, d.p.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0.8 + Math.random() * 1.5, fx.concrete(0), 10);
 };
-city.onCreak = (b) => { const d = Math.hypot(b.x0 + b.W / 2 - H.pos.x, b.z0 + b.D / 2 - H.pos.z); if (d < 700) { if (Math.random() < 0.35) audio.strain(0.5, d, 1.2); else audio.creak(d); } };
-city.onCrack = (p, n) => { const d = p.distanceTo(H.pos); if (n > 60 && d < 1500) { audio.crack(n / 400, d); if (Math.random() < 0.3 && d < 900) audio.strain(n / 400, d, 0.8); } }; // (a falling chain snapping apart: a crack)
-city.onClap = (p, J) => { const d = p.distanceTo(H.pos); if (d < 1500) audio.clap(Math.min(1.5, J / 1500), d); if (d < 500) shake = Math.max(shake, Math.min(0.6, J / 8000) * (1 - d / 500)); };
-city.onFloorBeat = (c) => { const d = c.pos.distanceTo(H.pos); if (d < 1200) audio.floorBeat(d); if (d < 700) { shake = Math.max(shake, 0.25); } };
+// left-right place of a sound from the camera (-1 left .. 1 right): how far the source sits along the camera's
+// right-hand side, scaled so nothing goes hard into one ear
+const _pr = new THREE.Vector3();
+function panOf(x, z) { _pr.setFromMatrixColumn(camera.matrixWorld, 0); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1; return 0.75 * (dx * _pr.x + dz * _pr.z) / l; }
+city.onCreak = (b) => { const d = Math.hypot(b.x0 + b.W / 2 - H.pos.x, b.z0 + b.D / 2 - H.pos.z); if (d < 700) { const pn = panOf(b.x0 + b.W / 2, b.z0 + b.D / 2); if (Math.random() < 0.35) audio.strain(0.5, d, 1.2, pn); else audio.creak(d, pn); } };
+city.onCrack = (p, n) => { const d = p.distanceTo(H.pos); if (n > 60 && d < 1500) { const pn = panOf(p.x, p.z); audio.crack(n / 400, d, pn); if (Math.random() < 0.3 && d < 900) audio.strain(n / 400, d, 0.8, pn); } }; // (a falling chain snapping apart: a crack)
+city.onClap = (p, J) => { const d = p.distanceTo(H.pos); if (d < 1500) audio.clap(Math.min(1.5, J / 1500), d, panOf(p.x, p.z)); if (d < 500) shake = Math.max(shake, Math.min(0.6, J / 8000) * (1 - d / 500)); };
+city.onFloorBeat = (c) => { const d = c.pos.distanceTo(H.pos); if (d < 1200) audio.floorBeat(d, panOf(c.pos.x, c.pos.z)); if (d < 700) { shake = Math.max(shake, 0.25); } };
 city.onChunk = (c) => {
   audio.collapse();
-  { const d = c.pos.distanceTo(H.pos); if (d < 1500 && c.count > 40) { audio.crack(c.count / 400, d); if (c.count > 80 && d < 900) audio.strain(c.count / 400, d, c.groan || 1); } } // (a section breaking away: a crack, and its steel straining while it hangs)
+  { const d = c.pos.distanceTo(H.pos); if (d < 1500 && c.count > 40) { const pn = panOf(c.pos.x, c.pos.z); audio.crack(c.count / 400, d, pn); if (c.count > 80 && d < 900) audio.strain(c.count / 400, d, c.groan || 1, pn); } } // (a section breaking away: a crack, and its steel straining while it hangs)
   shake = Math.max(shake, 0.6);
   fx.burstDust(c.pos.clone().setY(c.oy * c.ch), 8, 5, 16);
   toast(c.count > 300 ? 'Collapse!' : 'Section down');

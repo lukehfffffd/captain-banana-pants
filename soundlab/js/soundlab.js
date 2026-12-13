@@ -7,7 +7,7 @@ const TITLES = {
   master: 'Master EQ (the whole mix: takes the sting out)',
   tinkle: 'Glass cloud passing you (continuous)',
   hit: 'Smash (punching through walls, wrecks, trams)', beat: 'Pancake floor beat', rumble: 'Collapse rumble / thunder (continuous)', storm: 'Full-flow hurricane (eye of the storm)', clap: 'Thunder thump (piece hits ground / another section)', crack: 'Break-off crack (a section splitting away)', creak: 'Creak (a weakened building groaning)', heave: 'Heave (picking up a car / wreck / tram)', strain: 'Metal straining (steel under load, before it breaks)', debris: 'Debris landing (during collapses)',
-  collapse: 'Collapse start', boom: 'Ground pound / meteor boom', glass: 'Glass shattering', sonic: 'Sonic boom (over ~100 km/h)',
+  collapse: 'Collapse start', boom: 'Ground pound / meteor boom', sonic: 'Sonic boom (over ~100 km/h)',
   bell: 'Tram bell', beam: 'Heat vision (continuous)', wind: 'Flying wind (continuous)',
 };
 const NAMES = {
@@ -25,7 +25,7 @@ const NAMES = {
 const ORDER = ['master', 'hit', 'tinkle', 'heave', 'beat', 'creak', 'strain', 'crack', 'clap', 'rumble', 'storm', 'debris', 'collapse', 'boom', 'sonic', 'bell', 'beam', 'wind'];
 
 export function soundLab(audio, standalone = false) {
-  let el = null, seq = null, dist = 150, hitN = 3, glassV = 120;
+  let el = null, seq = null, dist = 150, hitN = 3;
   const save = () => { const o = {}; for (const g in SND) { o[g] = {}; for (const k in SND[g]) o[g][k] = SND[g][k][0]; } localStorage.setItem('cc-snd', JSON.stringify(o)); return o; };
   const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin:2px 4px 2px 0;padding:4px 9px;font:12px system-ui;cursor:pointer;border:0;border-radius:5px;background:#ffd84a;color:#111;'; b.onclick = (e) => { e.stopPropagation(); audio.start(); fn(b); }; return b; };
   const ctl = (label, min, max, step, val, fn) => {
@@ -61,17 +61,11 @@ btn('Play', () => audio.hit(hitN)), btn('Rapid smashing', () => { clearTimeout(s
     heave: () => [btn('Car', () => audio.heave(0.8)), btn('Tram', () => audio.heave(1.4))],
     creak: () => [btn('Creak', () => audio.creak(dist)), btn('Creaking building', () => { clearTimeout(seq); let i = 0; const go = () => { audio.lastCreak = 0; audio.creak(dist); if (++i < 4) seq = setTimeout(go, 900 + Math.random() * 1500); }; go(); }), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],
     strain: () => [btn('Strain', () => audio.strain(1, dist, 1.5)), btn('Long hang then break', () => { audio.lastStrain = 0; audio.strain(1.2, dist, 2.6); setTimeout(() => { audio.crack(1.2, dist); }, 2300); })],
-    crack: () => [btn('Small break', () => audio.crack(0.3, dist)), btn('Big break', () => audio.crack(1, dist)), btn('Huge break', () => audio.crack(1.5, dist)), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],
-    clap: () => [btn('Small piece', () => audio.clap(0.3, dist)), btn('Big piece', () => audio.clap(1, dist)), btn('Huge (Burj section)', () => audio.clap(1.5, dist)), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],
+    crack: () => [btn('Small break', () => audio.crack(0.3, dist)), btn('Big break', () => audio.crack(1, dist)), btn('Huge break', () => audio.crack(1.5, dist)), btn('Left', () => audio.crack(1, dist, -0.8)), btn('Right', () => audio.crack(1, dist, 0.8)), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],
+    clap: () => [btn('Small piece', () => audio.clap(0.3, dist)), btn('Big piece', () => audio.clap(1, dist)), btn('Huge (Burj section)', () => audio.clap(1.5, dist)), btn('Left', () => audio.clap(1, dist, -0.8)), btn('Right', () => audio.clap(1, dist, 0.8)), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],
     storm: () => [btn('Hurricane test (10 s of full flow)', () => { let k = 0; const iv = setInterval(() => { audio.rumbleOv = k < 100 ? 50 : -1; audio.flowOv = k < 100 ? 30 : -1; if (++k > 100) clearInterval(iv); }, 100); })],
     debris: () => [btn('Play', () => audio.debris(dist)), btn('Debris shower', () => { clearTimeout(seq); let i = 0; const go = () => { audio.debris(dist * (0.5 + Math.random())); if (++i < 25) seq = setTimeout(go, 40 + Math.random() * 150); }; go(); })],
     boom: () => [btn('Small', () => audio.boom(0.7)), btn('Big', () => audio.boom(1.6))],
-    glass: () => [
-      btn('One pane', () => audio.glass(glassV)),
-      btn('Smash through (with hits)', () => { clearTimeout(seq); let i = 0; const go = () => { audio.hit(3); if (Math.random() < 0.7) audio.glass(glassV); if (++i < 12) seq = setTimeout(go, 70 + Math.random() * 80); }; go(); }),
-      btn('Smash through (glass only)', () => { clearTimeout(seq); let i = 0; const go = () => { if (Math.random() < 0.7) audio.glass(glassV); if (++i < 12) seq = setTimeout(go, 70 + Math.random() * 80); }; go(); }),
-      btn('Glass tower run (one tish per window, 4 s)', () => { clearTimeout(seq); let i = 0; const go = () => { audio.hit(2); audio.glass(glassV); if (++i < 40) seq = setTimeout(go, 70 + Math.random() * 60); }; go(); }),
-      ctl('test speed', 0, 200, 5, glassV, (v) => { glassV = v; })],
     sonic: () => [btn('Play', () => audio.sonic())],
     bell: () => [btn('Play', () => audio.bell())],
     beam: () => [btn(audio.beamOv ? 'Beam off' : 'Beam on', (b) => { audio.beamOv = !audio.beamOv; b.textContent = audio.beamOv ? 'Beam off' : 'Beam on'; })],
