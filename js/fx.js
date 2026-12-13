@@ -115,13 +115,13 @@ class Billboards {
     g.setAttribute('iPos', this.aPos); g.setAttribute('iData', this.aData); g.setAttribute('iCol', this.aCol);
     g.instanceCount = max;
     this.V = new Float32Array(max * 3); this.life = new Float32Array(max); this.life0 = new Float32Array(max); this.grow = new Float32Array(max); this.a0 = new Float32Array(max); this.gr = new Float32Array(max);
-    this.uni = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLight: { value: new THREE.Color(1, 1, 1) } }]);
+    this.uni = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLight: { value: new THREE.Color(1, 1, 1) }, uSquash: { value: 1 } }]);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uni, fog: true, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       defines: additive ? { ADD: '' } : {},
       vertexShader: `
-        attribute vec3 iPos; attribute vec4 iData; attribute vec3 iCol;
+        attribute vec3 iPos; attribute vec4 iData; attribute vec3 iCol; uniform float uSquash;
         varying vec2 vUv; varying float vA; varying vec3 vC; varying float vS;
         #include <fog_pars_vertex>
         void main(){
@@ -129,7 +129,7 @@ class Billboards {
           vec4 mvPosition = modelViewMatrix * vec4(iPos, 1.);
           float c = cos(iData.w), s = sin(iData.w);
           vec2 q = mat2(c, -s, s, c) * position.xy;
-          mvPosition.xy += q * iData.x;
+          mvPosition.xy += q * iData.x * vec2(1., uSquash); // (squash < 1: a low, spreading puff)
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
@@ -201,7 +201,7 @@ export class FX {
     // the big end-of-collapse clouds get their own pool, so crush dust never recycles them, and they hold their density before thinning
     this.cloud = new Billboards(scene, 400, false); this.cloud.linger = true; this.cloud.grey = 1;
     // an epic collapse (the Burj) sheds long-lived crush dust: its own pool, so it never recycles anything else
-    this.bigDust = new Billboards(scene, 1400, false); this.bigDust.linger = true; this.bigDust.grey = 1;
+    this.bigDust = new Billboards(scene, 1400, false); this.bigDust.linger = true; this.bigDust.grey = 1; this.bigDust.uni.uSquash.value = 0.45;
     this.glow = new Billboards(scene, 900, true);
     this.scar = new Billboards(scene, 1500, true); // laser cut lines on facades
     this.rings = [];
@@ -248,14 +248,6 @@ export class FX {
   // dust band on a pancake's crush line: puffs born on the line, pushed out a little, dragged down with the fall
   band(p, c, vy, cell, big = false) {
     // an epic collapse (the Burj) has its own budget on top of the shared one, so it never starves the rest
-    if (big) {
-      // fewer, bigger puffs that hang about 10-14 s, so the whole fall stays shrouded
-      if ((this.bandBig ?? 0) <= 0) return;
-      this.bandBig--;
-      const s = cell * (2.2 + Math.random() * 1.2), dx = p.x - c.x, dz = p.z - c.z, l = Math.hypot(dx, dz) || 1, out = 1 + Math.random() * 2;
-      this.bigDust.spawn(p.x, p.y, p.z, (dx / l) * out, vy * 0.4 + Math.random(), (dz / l) * out, s, s * 0.35, 0.6, 10 + Math.random() * 4, 0.7, 0.65, 0.58, -0.03);
-      return;
-    }
     if ((this.bandBudget = (this.bandBudget ?? 0)) <= 0) return; this.bandBudget--;
     const s = cell * (1.3 + Math.random() * 0.9), dx = p.x - c.x, dz = p.z - c.z, l = Math.hypot(dx, dz) || 1;
     const out = 1.5 + Math.random() * 2.5;
@@ -280,6 +272,15 @@ export class FX {
     S.aData.needsUpdate = true;
   }
   // the end of a pancake: a big, slow, billowing cloud rolling out from the base
+  // an epic collapse (the Burj): a low, flattened dust cloud rolling out round the base for as long as it comes
+  // down; puffs hang 10-14 s. (The falling sections themselves shed only ordinary dust.)
+  groundRoll(x, y, z, R) {
+    if ((this.bandBig ?? 0) <= 0) return;
+    this.bandBig--;
+    const a = Math.random() * Math.PI * 2, r = R * (0.6 + Math.random() * 0.9), sp = 2 + Math.random() * 4, s = 30 + Math.random() * 30;
+    this.bigDust.spawn(x + Math.cos(a) * r, y + 3 + Math.random() * 8, z + Math.sin(a) * r, Math.cos(a) * sp, 0.2 + Math.random() * 0.6, Math.sin(a) * sp,
+      s, s * 0.3, 0.85, 10 + Math.random() * 4, 0.62, 0.57, 0.5, -0.02);
+  }
   endCloud(x, y, z, R, big = false) {
     // (big: the Burj, a denser, wider cloud that lasts ~18-24 s and hides its heap as it rises)
     const n = big ? (this.slow ? 30 : 50) : Math.min(40, 14 + Math.round(R * 0.8)), sb = big ? 1.6 : 1; // (thinner when the device is struggling)
@@ -287,7 +288,7 @@ export class FX {
       const a = Math.random() * Math.PI * 2, r = R * (0.15 + Math.random() * 0.45), sp = 1.5 + Math.random() * 3; // kept tight round the footprint
       // puffs swell to about 3.3x their start size over a 14 s life; start them small so the whole cloud stays ~3 building widths across
       const s = (R * (0.5 + Math.random() * 0.4) + 6) * sb;
-      this.cloud.spawn(x + Math.cos(a) * r, y + 2 + Math.random() * R * 0.4, z + Math.sin(a) * r, Math.cos(a) * sp, 0.8 + Math.random() * 2.2, Math.sin(a) * sp,
+      (big ? this.bigDust : this.cloud).spawn(x + Math.cos(a) * r, y + 2 + Math.random() * R * (big ? 0.2 : 0.4), z + Math.sin(a) * r, Math.cos(a) * sp, 0.8 + Math.random() * 2.2, Math.sin(a) * sp,
         s, s * 0.25, 0.75, big ? 18 + Math.random() * 6 : 11 + Math.random() * 6, 0.7, 0.66, 0.6, -0.05);
     }
   }

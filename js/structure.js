@@ -671,13 +671,14 @@ export class Block {
     if (!going || !city.fx.band) return;
     const { nx, nz, ox, oz, cw, ch, cd } = this;
     const fy = this.uBk.value.y - ch * 0.35;
-    const dm = this.b.dust || 1, n = Math.round(Math.min(6, 2 + Math.ceil(nx * nz / 12)) * dm);
+    const n = Math.min(6, 2 + Math.ceil(nx * nz / 12));
+    if ((this.b.dust || 1) > 1 && city.fx.groundRoll) { const B = this.b; B.toWorld(B.W / 2, 0, B.D / 2, _t4); city.fx.groundRoll(_t4.x, groundHeight(_t4.x, _t4.z), _t4.z, 70); } // (the Burj: extra dust at the bottom only)
     for (let k = 0; k < n; k++) {
       // mostly round the edge of the footprint, some inside
       let x = ox + Math.random() * nx, z = oz + Math.random() * nz;
       if (Math.random() < 0.7) { if (Math.random() < 0.5) x = ox + (Math.random() < 0.5 ? 0 : nx); else z = oz + (Math.random() < 0.5 ? 0 : nz); }
       _t3.set(x * cw, fy, z * cd); this.localToWorld(_t3, _t4);
-      city.fx.band(_t4, this.pos, this.vel.y, Math.max(cw, cd) * Math.sqrt(dm), dm > 1);
+      city.fx.band(_t4, this.pos, this.vel.y, Math.max(cw, cd));
     }
   }
   // ---- articulated rigid body -------------------------------------------------------------

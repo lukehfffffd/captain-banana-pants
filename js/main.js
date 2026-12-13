@@ -603,7 +603,7 @@ city.onFloorBeat = (c) => { if (c.pos.distanceTo(H.pos) < 700) { audio.hit(3); s
 city.onChunk = (c) => {
   audio.collapse();
   shake = Math.max(shake, 0.6);
-  const dm = c.b.dust || 1; fx.burstDust(c.pos.clone().setY(c.oy * c.ch), 8 * dm, Math.round(5 * dm), 16 * Math.sqrt(dm)); // (more for the Burj)
+  fx.burstDust(c.pos.clone().setY(c.oy * c.ch), 8, 5, 16);
   toast(c.count > 300 ? 'Collapse!' : 'Section down');
 };
 
