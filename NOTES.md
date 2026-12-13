@@ -71,3 +71,4 @@
 - v5.30: 270 Park moved to x 1040 (~110 m from Willis, domino range); landmark block filled with small/medium/large rows and three pocket parks (PARKS now drives the ground shader); 270 Park base: lobby set in 1-2 cells, 5-floor void, fans from single feet (long faces, ends, corners) with soffit panels and entrance canopies
 - v5.31: landmark toughness = 0.35/0.30 (crush at ~30% of needed support); no streets, lamps or tram track north of Franklin St; Shanghai World Financial Center (101 floors, stair-stepped curved faces, top opening) north of the Willis block among tall/mid towers and three more pocket parks
 - v5.32: landmark toughness 1.06 (about 6% tougher than ordinary buildings)
+- v5.33: rubble mounds (visual only): a pancake that reaches the street leaves a lumpy rounded-rectangle heap on the footprint (+2 m), height 1.5 + 12% of the building (max 22 m), rising over 2.5 s; 8 slots, oldest replaced; ground shader (vertex + per-pixel normals + rubble colour)

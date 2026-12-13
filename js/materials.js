@@ -5,7 +5,10 @@ import { LANES, PARKS } from './world.js';
 export const U = { night: { value: 0 }, day: { value: 1 }, time: { value: 0 }, dmg: { value: null },
   // ground-pound ripples (x, z, start time, amplitude) and craters (x, z, radius, depth)
   rip: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) },
-  cr: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 1, 0)) } };
+  cr: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 1, 0)) },
+  // rubble mounds left by pancaked buildings: ma = (x, z, half width, half depth), mb = (height, yaw, start time, -)
+  ma: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 1)) },
+  mb: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) } };
 
 export const GLSL_UTIL = /* glsl */ `
 float hash13(vec3 p3){ p3 = fract(p3*.1031); p3 += dot(p3, p3.zyx+31.32); return fract((p3.x+p3.y)*p3.z); }
@@ -299,7 +302,26 @@ export function makeGroundMaterial(hole) {
   m.onBeforeCompile = (s) => {
     if (hole) s.uniforms.uHole = hole;
     s.uniforms.uNight = U.night; s.uniforms.uDmg = U.dmg; s.uniforms.uRip = U.rip; s.uniforms.uCr = U.cr; s.uniforms.uTime = U.time;
-    patchVertex(s, `varying vec3 vGW; uniform vec4 uRip[4]; uniform vec4 uCr[12]; uniform float uTime;
+    s.uniforms.uMa = U.ma; s.uniforms.uMb = U.mb;
+    patchVertex(s, `varying vec3 vGW; uniform vec4 uRip[4]; uniform vec4 uCr[12]; uniform float uTime; uniform vec4 uMa[8]; uniform vec4 uMb[8];
+${GLSL_UTIL}
+float mdH(vec2 p, out float cover){
+  // a low rounded-rectangle heap on the footprint, lumpy, reaching only ~2 m past it; it rises over 2.5 s
+  float h = 0.; cover = 0.;
+  for (int k = 0; k < 8; k++) {
+    if (uMb[k].x <= 0.) continue;
+    vec2 v = p - uMa[k].xy; float c = cos(uMb[k].y), s = sin(uMb[k].y);
+    vec2 q = vec2(c*v.x - s*v.y, s*v.x + c*v.y), hb = uMa[k].zw;
+    float m = min(hb.x, hb.y), r = m*.55 + 2.;
+    float dd = length(max(abs(q) - (hb - m*.55), 0.));
+    if (dd > r) continue;
+    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2.5, uTime);
+    float lump = .72 + .22*vnoise(p*.11 + float(k)*7.3) + .12*vnoise(p*.47);
+    h += uMb[k].x * grow * prof * lump;
+    cover = max(cover, grow * smoothstep(1., .8, dd / r));
+  }
+  return h;
+}
 #ifdef HOLE
 uniform vec4 uHole;
 #endif
@@ -313,7 +335,7 @@ float crH(vec2 p, float ring){
     float w = smoothstep(.4, 1., d);
     h += uCr[k].w * (-(1. - w*w) + ring * .28 * exp(-pow((d - 1.02)/.06, 2.)));
   }
-  return h;
+  float cv; return h + mdH(p, cv);
 }`, `
   vec3 gwp = (modelMatrix * vec4(position, 1.)).xyz;
   transformed.y += crH(gwp.xz, 0.);
@@ -332,8 +354,25 @@ float crH(vec2 p, float ring){
   vGW = (modelMatrix * vec4(transformed,1.0)).xyz;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vGW; uniform float uNight; uniform sampler2D uDmg; uniform vec4 uCr[12];
+varying vec3 vGW; uniform float uNight; uniform sampler2D uDmg; uniform vec4 uCr[12]; uniform vec4 uMa[8]; uniform vec4 uMb[8]; uniform float uTime;
 ${GLSL_UTIL}
+float mdH(vec2 p, out float cover){
+  // a low rounded-rectangle heap on the footprint, lumpy, reaching only ~2 m past it; it rises over 2.5 s
+  float h = 0.; cover = 0.;
+  for (int k = 0; k < 8; k++) {
+    if (uMb[k].x <= 0.) continue;
+    vec2 v = p - uMa[k].xy; float c = cos(uMb[k].y), s = sin(uMb[k].y);
+    vec2 q = vec2(c*v.x - s*v.y, s*v.x + c*v.y), hb = uMa[k].zw;
+    float m = min(hb.x, hb.y), r = m*.55 + 2.;
+    float dd = length(max(abs(q) - (hb - m*.55), 0.));
+    if (dd > r) continue;
+    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2.5, uTime);
+    float lump = .72 + .22*vnoise(p*.11 + float(k)*7.3) + .12*vnoise(p*.47);
+    h += uMb[k].x * grow * prof * lump;
+    cover = max(cover, grow * smoothstep(1., .8, dd / r));
+  }
+  return h;
+}
 float crH(vec2 p, float ring){
   // flat floor, concave walls, and (per pixel only) a thin raised rim ring
   float h = 0.;
@@ -344,7 +383,7 @@ float crH(vec2 p, float ring){
     float w = smoothstep(.4, 1., d);
     h += uCr[k].w * (-(1. - w*w) + ring * .28 * exp(-pow((d - 1.02)/.06, 2.)));
   }
-  return h;
+  float cv; return h + mdH(p, cv);
 }
 // crater floor: scorched, compacted dirt, radial and ring fractures, chunks of road left at the rim, ejecta rays
 void crater(vec2 p, inout vec3 col, inout float rough){
@@ -472,6 +511,14 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
     rough = mix(rough, .95, d.r);
   }
   crater(p, col, rough);
+  // rubble heaps: broken concrete, dark gaps, the odd pale slab
+  float mc; float mh = mdH(p, mc);
+  if (mc > 0.) {
+    float ch = vnoise(p*1.3), sl = vnoise(p*.35 + 4.1);
+    vec3 rb = mix(vec3(.55,.53,.49), vec3(.33,.32,.30), ch) * (.7 + .5*vnoise(p*4.1));
+    rb = mix(rb, vec3(.72,.70,.66), smoothstep(.68, .7, sl) * .7);
+    col = mix(col, rb, mc); rough = mix(rough, .97, mc);
+  }
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 gC, gE; float gR; ground(vGW.xz, gC, gR, gE); diffuseColor.rgb = gC;`)
