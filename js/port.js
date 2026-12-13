@@ -164,7 +164,7 @@ export class Port {
     for (let s = 0; s < 100; s += 7) {
       P.copy(C.base).addScaledVector(d, s + 6); P.y = 4; down.copy(d).multiplyScalar(8).setY(-22);
       this.shove(P, 7, down, 1, true, true); // (and a crane it falls across takes the hit too)
-      for (const S of this.ships) { _v.copy(P).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y); if (Math.abs(_v.x) < S.L / 2 && Math.abs(_v.z) < S.B / 2) this.push(S, P, _s.set(0, -60, 0)); }
+      for (const S of this.ships) { _v.copy(P).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.yaw); if (Math.abs(_v.x) < S.L / 2 && Math.abs(_v.z) < S.B / 2) this.push(S, P, _s.set(0, -60, 0)); }
       if (isWater(P.x, P.z) && !this.inQuay(P.x, P.z) && s % 14 === 0) this.splash(P, true);
       else if (s % 14 === 0) this.fx.burstDust(P, 10, 3, 8);
     }
@@ -199,7 +199,8 @@ export class Port {
     }
     for (const o of [hull, house, win, funnel, im]) { o.castShadow = true; o.receiveShadow = true; }
     g.add(hull, band, house, win, funnel, im); g.position.set(x, WATER_Y, z); g.rotation.y = yaw; this.scene.add(g);
-    return { g, im, stacks, L, B, deckY, x0, x: x, z: z, yaw, anchored, roll: 0, rollV: 0, pitch: 0, pitchV: 0, heave: 0, heaveV: 0, drift: new THREE.Vector3(), ph: R() * 6 };
+    const solid = [[hx - 7, deckY, -12, hx + 7, deckY + 26, 12], [hx - 2.5, deckY + 23, -B / 2 - 1, hx + 6.5, deckY + 26, B / 2 + 1], [hx - 9.5, deckY + 26, -3, hx - 2.5, deckY + 35, 3]]; // bridge house, bridge wings, funnel
+    return { g, im, stacks, solid, L, B, deckY, x0, x: x, z: z, yaw, anchored, roll: 0, rollV: 0, pitch: 0, pitchV: 0, heave: 0, heaveV: 0, drift: new THREE.Vector3(), ph: R() * 6 };
   }
   loose() {
     const N = 300, im = new THREE.InstancedMesh(this.cGeo, this.cMat, N);
@@ -223,10 +224,11 @@ export class Port {
   floorAt(x, z, y = Infinity) {
     let f = this.inQuay(x, z) ? 0.05 : -999;
     for (const S of this.ships) {
-      _v.set(x, 0, z).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
+      _v.set(x, 0, z).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.yaw);
       if (Math.abs(_v.x) > S.L / 2 || Math.abs(_v.z) > S.B / 2) continue;
       const base = S.g.position.y - _v.z * Math.sin(S.roll) + _v.x * Math.sin(S.pitch), st = this.stackAt(S, _v.x, _v.z);
       let top = base + S.deckY + (st ? st.ids.filter((id) => id >= 0).length * CH : 0);
+      for (const h of S.solid) if (_v.x > h[0] && _v.x < h[3] && _v.z > h[2] && _v.z < h[5]) top = Math.max(top, base + h[4]); // (the bridge roof, the wings)
       if (top > y + 1.5) top = base + S.deckY; if (top <= y + 1.5) f = Math.max(f, top);
     }
     if (x < -1390 && z < 70) for (const s of this.slotsNear(x, z, 0)) { const top = groundHeight(s.x, s.z) + s.ids.filter((id) => id >= 0).length * CH; if (top <= y + 1.5) f = Math.max(f, top); }
@@ -238,8 +240,8 @@ export class Port {
   }
   // knock a ship: an impulse (m/s, scaled by how heavy a ship is) at a world point rolls, pitches and heaves it
   push(S, P, J) {
-    _v.copy(P).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y); const lx = _v.x, ly = _v.y, lz = _v.z;
-    _s.copy(J).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
+    _v.copy(P).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.yaw); const lx = _v.x, ly = _v.y, lz = _v.z;
+    _s.copy(J).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.yaw);
     S.rollV += (_s.z * Math.max(2, ly) * 0.0003 - _s.y * lz * 0.0003) / (S.L / 180);
     S.pitchV += (_s.y * lx * 0.00003 - _s.x * ly * 0.00003) / (S.L / 180) ** 2;
     S.heaveV += _s.y * 0.05;
@@ -253,6 +255,13 @@ export class Port {
     S.im.getMatrixAt(id, _m); _m.premultiply(S.g.matrixWorld);
     const dir = new THREE.Vector3(0, 0, side).applyQuaternion(S.g.quaternion);
     this.free(S.im, id, _m, dir.multiplyScalar(4 + Math.random() * 5).setY(1 + Math.random() * 2), 0.6);
+  }
+  shedBow(S) {
+    const cand = S.stacks.filter((st) => st.ids.some((id) => id >= 0)); if (!cand.length) return;
+    const mx = Math.max(...cand.map((st) => st.lx)), front = cand.filter((st) => st.lx > mx - 14), st = front[(Math.random() * front.length) | 0];
+    const t = st.ids.findLastIndex((id) => id >= 0), id = st.ids[t]; st.ids[t] = -1;
+    S.im.getMatrixAt(id, _m); _m.premultiply(S.g.matrixWorld);
+    this.free(S.im, id, _m, new THREE.Vector3(5 + Math.random() * 5, 0.5, (Math.random() - 0.5) * 2).applyQuaternion(S.g.quaternion), 0.6);
   }
   // knock loose every box in stacks near a point (and all above it), flung with this velocity
   burst(stacks, test, worldOf, vel, spread) {
@@ -284,7 +293,7 @@ export class Port {
         this.free(this._mesh, id, m, kv, t === t0 ? Math.min(1, vel.length() / 30) : 0.3); n++; }
     };
     for (const S of this.ships) {
-      _v.copy(p).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
+      _v.copy(p).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.yaw);
       if (Math.abs(_v.x) > S.L / 2 + r || Math.abs(_v.z) > S.B / 2 + r || _v.y > S.deckY + 7 * CH + r || _v.y < -12) continue;
       const lx = _v.x, lz = _v.z; this._ly = _v.y; this._mesh = S.im;
       S.g.updateMatrixWorld(); const n0 = n;
@@ -311,21 +320,35 @@ export class Port {
   // a body of radius r against the hulls: pushed back out, and the ship takes what it took off you (it rolls, heaves,
   // the anchored one drifts). Returns the speed it hit at (0 if no contact). p and vel are changed in place
   hullHit(p, vel, r = 1.2) {
-    let best = 0;
+    let best = 0; const iq = new THREE.Quaternion();
     for (const S of this.ships) {
-      const yaw = S.g.rotation.y; _v.copy(p).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yaw);
-      const lx = _v.x, ly = _v.y, lz = _v.z;
-      if (Math.abs(lx) > S.L / 2 + r || ly > S.deckY || ly < -10) continue;
-      const hb = this.halfBeam(S, Math.abs(lx) * Math.sign(lx)) ; if (Math.abs(lz) > hb + r) continue;
-      const side = hb + r - Math.abs(lz), end = S.L / 2 + r - Math.abs(lx), top = S.deckY + r - ly;
-      if (top < Math.min(side, end) && top < 3) continue; // (coming down onto the deck: the floor handles that)
-      const nl = side <= end ? _s.set(0, 0, Math.sign(lz) || 1) : _s.set(Math.sign(lx) || 1, 0, 0), pen = Math.min(side, end);
-      const n = nl.applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).clone();
+      if (S.g.position.distanceToSquared(p) > (S.L / 2 + 40) ** 2) continue;
+      iq.copy(S.g.quaternion).invert(); _v.copy(p).sub(S.g.position).applyQuaternion(iq); // (in the ship's own frame, tilt and all)
+      const lx = _v.x, ly = _v.y, lz = _v.z; let nl = null, pen = 0;
+      // the hull: sides, ends (the bow narrows), coming down onto the deck is the floor's business
+      if (Math.abs(lx) < S.L / 2 + r && ly < S.deckY && ly > -10) {
+        const hb = this.halfBeam(S, lx); if (Math.abs(lz) < hb + r) {
+          const side = hb + r - Math.abs(lz), end = S.L / 2 + r - Math.abs(lx), top = S.deckY + r - ly;
+          if (!(top < Math.min(side, end) && top < 3)) { nl = side <= end ? _s.set(0, 0, Math.sign(lz) || 1) : _s.set(Math.sign(lx) || 1, 0, 0); pen = Math.min(side, end); }
+        }
+      }
+      // the bridge house, its wings, the funnel: solid boxes; landing on the roof is the floor's business too
+      if (!nl) for (const h of S.solid) {
+        const cx = Math.max(h[0], Math.min(h[3], lx)), cy = Math.max(h[1], Math.min(h[4], ly)), cz = Math.max(h[2], Math.min(h[5], lz));
+        const dx = lx - cx, dy = ly - cy, dz = lz - cz, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r * r) continue;
+        if (d2 > 1e-6) { const d = Math.sqrt(d2); if (dy > 0 && dy >= Math.abs(dx) && dy >= Math.abs(dz)) continue; nl = _s.set(dx / d, dy / d, dz / d); pen = r - d; }
+        else { const o = [[lx - h[0], -1, 0, 0], [h[3] - lx, 1, 0, 0], [h[4] - ly, 0, 1, 0], [lz - h[2], 0, 0, -1], [h[5] - lz, 0, 0, 1]].sort((a, b) => a[0] - b[0])[0]; nl = _s.set(o[1], o[2], o[3]); pen = o[0] + r; }
+        break;
+      }
+      if (!nl) continue;
+      const n = nl.applyQuaternion(S.g.quaternion).clone();
       p.addScaledVector(n, pen); const vn = vel.dot(n); if (vn >= 0) continue;
       if ((S.hullT || 0) < this.t) {
-        S.hullT = this.t + 0.25; const into = -vn;
-        const sideHit = side <= end; S.rollV += sideHit ? -(Math.sign(lz) || 1) * into * 0.0025 / (S.L / 180) : 0; // (shoved at the waterline: it heels away from you)
-        S.pitchV += sideHit ? 0 : -(Math.sign(lx) || 1) * into * 0.0006; S.heaveV -= into * 0.01;
+        S.hullT = this.t + 0.25; const into = -vn, sc = 180 / S.L;
+        // the shove, at the point you hit: sideways heels it (more the higher up), along it pitches a little
+        const ln = _v.copy(n).applyQuaternion(iq); // (normal back in the ship's frame)
+        S.rollV += -ln.z * into * (0.0025 + Math.max(0, ly) * 0.00006) * sc;
+        S.pitchV += (-ln.x * into * 0.0006 + ln.z * 0) * sc * sc; S.heaveV -= into * 0.01;
         if (S.anchored) S.drift.addScaledVector(n, -into * 0.04);
         best = Math.max(best, into);
       }
@@ -352,12 +375,21 @@ export class Port {
   // a ground pound or a meteor: ships near it heave and roll, boxes near it fly
   blast(p, R, power) {
     for (const C of this.cranesL) { const d = _v.copy(C.g.position).sub(p).setY(0); if (d.length() < R + 40) this.craneHit(p, R * 0.7, d.normalize().multiplyScalar(45 * power).setY(10)); }
+    // a pound presses DOWN on the ship where it lands (or the nearest part of it): that end or side dips, the far
+    // end rises, and the boxes on the rising end are flicked into the air
     for (const S of this.ships) {
-      const d = _v.copy(S.g.position).sub(p).setY(0).length(); if (d > R * 3 + S.L / 2) continue;
-      const k = Math.max(0, 1 - Math.max(0, d - S.L / 2) / (R * 3)) * power;
-      this.push(S, p, _s.copy(S.g.position).sub(p).setY(0).normalize().multiplyScalar(30 * k).setY(-20 * k));
+      _v.copy(p).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.yaw); const lx = _v.x, lz = _v.z;
+      const cx = Math.max(-S.L / 2, Math.min(S.L / 2, lx)), hb = this.halfBeam(S, cx), cz = Math.max(-hb, Math.min(hb, lz));
+      const k = power * Math.max(0, 1 - Math.hypot(lx - cx, lz - cz) / (R * 2)); if (k <= 0) continue;
+      const sc = 180 / S.L, dP = -(cx / (S.L / 2)) * 0.45 * k * sc;
+      S.pitchV += dP; S.rollV += (cz / (S.B / 2)) * 0.22 * k; S.heaveV -= 1.6 * k;
       S.g.updateMatrixWorld();
-      _v.copy(p).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y); const lx = _v.x, lz = _v.z;
+      // the rising end: the top boxes of the end bays leave the deck at the speed the deck comes up
+      const far = -Math.sign(cx || 1), lift = Math.abs(dP) * S.L / 2;
+      if (lift > 4) for (const st of S.stacks) { if (st.lx * far < S.L / 2 - 60 || Math.random() > 0.45) continue;
+        const t = st.ids.findLastIndex((id) => id >= 0); if (t < 0) continue; const id = st.ids[t]; st.ids[t] = -1;
+        S.im.getMatrixAt(id, _m); _m.premultiply(S.g.matrixWorld);
+        this.free(S.im, id, _m, _s.set((Math.random() - 0.5) * 4, lift * (0.5 + Math.random() * 0.5) * Math.abs(st.lx) / (S.L / 2), (Math.random() - 0.5) * 4), 1.2); }
       this.burst(S.stacks.filter((st) => Math.hypot(st.lx - lx, st.lz - lz) < R * 0.5), () => true, (st, id) => { S.im.getMatrixAt(id, _m); return { mesh: S.im, m: _m.premultiply(S.g.matrixWorld) }; }, _s.set(0, 12 * power, 0), 14 * power);
     }
     if (p.x < -1350 && p.z < 100) this.burst(this.slotsNear(p.x, p.z, R * 0.5), () => true, (s, id) => { this.yardMesh.getMatrixAt(id, _m); return { mesh: this.yardMesh, m: _m }; }, _s.set(0, 12 * power, 0), 14 * power);
@@ -368,7 +400,7 @@ export class Port {
     for (const S of this.ships) {
       const d = Math.hypot(S.g.position.x - x, S.g.position.z - z), k = strength * Math.max(0.1, 1 - d / 700);
       // the swell lifts the near side first: a hard roll away from the rise, a heave, a shove
-      _v.set(S.g.position.x - x, 0, S.g.position.z - z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
+      _v.set(S.g.position.x - x, 0, S.g.position.z - z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.yaw);
       S.rollV += 0.55 * k * Math.sign(_v.z || 1) * (0.4 + 0.6 * Math.abs(_v.z)); S.pitchV += 0.12 * k * _v.x; S.heaveV += 2.5 * k;
       if (S.anchored) S.drift.add(_v.set(S.g.position.x - x, 0, S.g.position.z - z).normalize().multiplyScalar(4 * k));
     }
@@ -395,7 +427,7 @@ export class Port {
     for (const S of this.ships) {
       // a slow swell keeps every ship breathing; knocks ring on and die away (roll ~9 s, pitch ~6 s, heave ~4 s)
       S.rollV += (-0.5 * S.roll - 0.2 * S.rollV) * dt; S.roll += S.rollV * dt; S.roll = Math.max(-0.75, Math.min(0.75, S.roll));
-      S.pitchV += (-1.1 * S.pitch - 0.3 * S.pitchV) * dt; S.pitch += S.pitchV * dt; S.pitch = Math.max(-0.25, Math.min(0.25, S.pitch));
+      S.pitchV += (-1.1 * S.pitch - 0.3 * S.pitchV) * dt; S.pitch += S.pitchV * dt; S.pitch = Math.max(-0.3, Math.min(0.3, S.pitch));
       S.heaveV += (-2.4 * S.heave - 0.8 * S.heaveV) * dt; S.heave += S.heaveV * dt;
       if (S.anchored) { S.g.position.addScaledVector(S.drift, dt); S.drift.multiplyScalar(Math.exp(-0.15 * dt)); }
       const sw = Math.sin(t * 0.55 + S.ph) * 0.012, sp = Math.sin(t * 0.8 + S.ph * 2) * 0.004;
@@ -404,6 +436,7 @@ export class Port {
       // listing past ~8 degrees, boxes on the low side start to go, faster the further it lists
       const a = Math.abs(S.roll) - 0.14;
       if (a > 0 && Math.random() < a * 14 * dt) this.shed(S, Math.sign(S.roll));
+      if (S.pitch < -0.1 && Math.random() < (-S.pitch - 0.1) * 25 * dt) this.shedBow(S); // (bow down: the front bays slide off)
     }
     // loose boxes: through the air, a splash, floating low (a corner or a roof just showing), then down
     let moved = false;
