@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { genCity, genScatter, groundHeight, STADIUM, BURJ_CORNER, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater, coastX } from './world.js';
+import { genCity, genScatter, groundHeight, STADIUM, BURJ_CORNER, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater, coastX, CARPARKS } from './world.js';
 import { makeFacadeMaterial, makeConcrete, makeGroundMaterial, makeWaterMaterial, U } from './materials.js';
 import { City } from './structure.js';
 import { Frags } from './frag.js';
@@ -86,7 +86,12 @@ city.frags = frags;
 city.furniture = !!settings.furniture;
 // the parking decks in the port district show their cars from the start (their insides are built now, not on the
 // first hit; both are low and small, a couple of hundred cells between them)
-for (const [x, z] of [[-966, 49], [-1353, -65], [-1206, 545], [-1115, 555], [-920, 525]]) { const b = city.buildings.find((b) => x > b.aabb[0] && x < b.aabb[1] && z > b.aabb[2] && z < b.aabb[3]); if (b) { b.seeThrough = true; city.ensureDetail(b); } }
+CARPARKS.forEach(([x, z], k) => {
+  const b = city.buildings.find((b) => x > b.aabb[0] && x < b.aabb[1] && z > b.aabb[2] && z < b.aabb[3]); if (!b) return;
+  // every third deck is open to the sky: no roof over its top level, so its cars show from above
+  if (k % 3 === 1) for (let i = (b.ny - 1) * b.nx * b.nz; i < b.ny * b.nx * b.nz; i++) { b.roof[i] = 0; b.roofO[i] = 0; }
+  b.seeThrough = true; city.ensureDetail(b);
+});
 // plates landing kick up dust where they hit, and the heavy ones thud
 const fragDust = (p, s, n, life) => { for (let k = 0; k < n && fx.dustBudget > 0; k++) { fx.dustBudget--; const q = s * (0.7 + Math.random() * 0.6); fx.dust.spawn(p.x + (Math.random() - 0.5) * s, p.y + 0.5, p.z + (Math.random() - 0.5) * s, (Math.random() - 0.5) * 1.5, 0.5 + Math.random(), (Math.random() - 0.5) * 1.5, q, q * 0.5, 0.55, life, 0.68, 0.63, 0.56, -0.05); } };
 // cracking throws chips and a puff; at end of life a slab crumbles into dust where it lies
