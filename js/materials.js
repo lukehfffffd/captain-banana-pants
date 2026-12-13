@@ -15,6 +15,21 @@ float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vnoise(p); p*=2.03; a*=.5; } return s; }
 `;
 
+// Torn edges (visual only): a surviving piece near a hero blast loses a noisy band of its edge facing the blast,
+// up to ~36% of the blast radius past it, and is sooted out to 1.5x. aTornR = 0 means untouched.
+const TORN_VDECL = 'attribute vec4 aTorn; attribute float aTornR; varying vec4 vTorn; varying float vTornR;';
+const TORN_VBODY = 'vTorn = aTorn; vTornR = aTornR;';
+const TORN_FDECL = 'varying vec4 vTorn; varying float vTornR;';
+const TORN_FBODY = `
+  float tSoot = 0.;
+  if (vTornR > 0.) {
+    vec3 tdv = vLoc - vTorn.xyz; tdv.y *= vTorn.w;
+    float td = length(tdv) / vTornR;
+    float tn = vnoise(vLoc.xz*.85 + vLoc.y*.31)*.6 + vnoise(vLoc.zy*2.1 + vLoc.x*.47)*.28 + vnoise(vLoc.xy*6.3 + vLoc.z*2.9)*.12;
+    if (td < 1. + .36*tn) discard;
+    tSoot = smoothstep(1.5, 1.02, td - .12*tn) * (.6 + .4*tn);
+  }`;
+
 const FAC_VARS = /* glsl */ `
 varying vec3 vLoc; varying vec3 vLN; varying vec4 vSA; varying vec4 vSB; varying vec3 vWP2; varying vec3 vDim; varying vec4 vOff;
 uniform float uNight; uniform float uDay;
@@ -191,7 +206,10 @@ export function makeFacadeMaterial(shell, uBk, fake) {
   if (!shell && !fake) m.alphaToCoverage = true;
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = U.night; s.uniforms.uDay = U.day;
-    patchVertex(s, `attribute vec4 aSA; attribute vec4 aSB; attribute vec3 aDim; attribute vec4 aOff;\n${FAC_VARS}`, `
+    patchVertex(s, `attribute vec4 aSA; attribute vec4 aSB; attribute vec3 aDim; attribute vec4 aOff;\n${FAC_VARS}\n#ifndef SHELL\n${TORN_VDECL}\n#endif`, `
+#ifndef SHELL
+  ${TORN_VBODY}
+#endif
 #ifdef SHELL
   vLoc = (position + 0.5) * aDim + aOff.xyz;
 #else
@@ -200,9 +218,15 @@ export function makeFacadeMaterial(shell, uBk, fake) {
   vDim = aDim; vLN = normal; vSA = aSA; vSB = aSB; vOff = aOff;
   vWP2 = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FAC_VARS}\n${GLSL_UTIL}\n${FACADE_FN}`)
+      .replace('#include <common>', `#include <common>\n${FAC_VARS}\n#ifndef SHELL\n${TORN_FDECL}\n#endif\n${GLSL_UTIL}\n${FACADE_FN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+#ifndef SHELL
+${TORN_FBODY}
+#else
+  float tSoot = 0.;
+#endif
   vec3 fE; float fR, fM, fA; facade(diffuseColor.rgb, fE, fR, fM, fA);
+  diffuseColor.rgb *= 1. - .6*tSoot; fE *= 1. - tSoot;
 #if defined(PANEL) && !defined(FAKEIN)
   diffuseColor.a = fA;
 #endif`)
@@ -217,15 +241,16 @@ export function makeFacadeMaterial(shell, uBk, fake) {
 // Concrete for slabs, columns, cores. Slab tops take the instance colour (floor finish: carpet, timber,
 // tiles), undersides are a pale ceiling with sparse light panels at night; sides stay raw concrete.
 export function makeConcrete(color, slab, uBk) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.93, metalness: 0 });
+  // double-sided so a torn edge shows the inside faces of the piece, which reads as solid broken concrete
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.93, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide });
   m.defines = slab ? { CEIL: '' } : {};
   if (uBk) { m.defines.BUCKLE = ''; m.userData.uBk = uBk; }
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = U.night;
-    patchVertex(s, 'varying vec3 vLoc; varying vec3 vLN;', 'vLoc = (instanceMatrix * vec4(position,1.0)).xyz; vLN = normal;');
+    patchVertex(s, 'varying vec3 vLoc; varying vec3 vLN; ' + TORN_VDECL, 'vLoc = (instanceMatrix * vec4(position,1.0)).xyz; vLN = normal; ' + TORN_VBODY);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vLoc; varying vec3 vLN; uniform float uNight;\n${GLSL_UTIL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+      .replace('#include <common>', `#include <common>\nvarying vec3 vLoc; varying vec3 vLN; uniform float uNight;\n${TORN_FDECL}\n${GLSL_UTIL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${TORN_FBODY}
   float g = vnoise(vLoc.xz*1.3 + vLoc.y*.7)*.2 + vnoise(vLoc.xy*5.+vLoc.zz*3.)*.07;
   vec3 cE = vec3(0.);
 #ifdef CEIL
@@ -245,7 +270,8 @@ export function makeConcrete(color, slab, uBk) {
   } else diffuseColor.rgb = vec3(.62,.61,.58) * (.84 + g);
 #else
   diffuseColor.rgb *= .84 + g;
-#endif`)
+#endif
+  diffuseColor.rgb *= 1. - .6*tSoot;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += cE;');
     buckle(m, s);
   };
