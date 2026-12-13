@@ -2,6 +2,8 @@
 // Tunable sound parameters: [value, min, max, step]. The sound lab (js/soundlab.js, the ` key) edits these live
 // and keeps them in localStorage; pasting them back here makes them the defaults.
 export const SND = {
+  // the whole mix: a gentle dip where ears are most sensitive (and where harshness hurts), and a soft top cut
+  master: { dip: [-4, -12, 0, 0.5], dipF: [3500, 1500, 8000, 50], dipQ: [0.9, 0.3, 3, 0.05], top: [11000, 3000, 20000, 100] },
   wind: { legacy: [0, 0, 1, 1], gain0: [0.03, 0, 0.3, 0.005], gain: [0.5, 0, 1.5, 0.01], curve: [1.2, 0.5, 3, 0.1], smooth: [1.2, 0, 4, 0.05], f0: [110, 40, 600, 5], f1: [650, 100, 3000, 10], q: [0.6, 0.1, 4, 0.05], rush: [0.12, 0, 1, 0.01], rushF: [900, 200, 4000, 10], gustRate: [0.5, 0, 3, 0.05], gustDepth: [0.35, 0, 1, 0.01] },
   beat: { legacy: [0, 0, 1, 1], boom: [2.94, 0, 6, 0.01], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.1, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
   // collapse rumble as thunder: a deep sub layer and a rolling low-mid layer whose loudness swells and rolls at
@@ -50,7 +52,9 @@ export class Audio {
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = this.vol;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
-    this.master.connect(comp); comp.connect(c.destination);
+    this.eqDip = c.createBiquadFilter(); this.eqDip.type = 'peaking';
+    this.eqTop = c.createBiquadFilter(); this.eqTop.type = 'lowpass'; this.eqTop.Q.value = 0.5;
+    this.master.connect(this.eqDip); this.eqDip.connect(this.eqTop); this.eqTop.connect(comp); comp.connect(c.destination); this.eqSet();
     const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
@@ -93,9 +97,15 @@ export class Audio {
     this.dryInit();
     this.glassInit(); // (built up front: ~30 ms of synthesis, better on the first click than mid-smash)
   }
+  eqSet() {
+    if (!this.eqDip) return;
+    this.eqDip.frequency.value = P('master', 'dipF'); this.eqDip.gain.value = P('master', 'dip'); this.eqDip.Q.value = P('master', 'dipQ');
+    this.eqTop.frequency.value = P('master', 'top');
+  }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; if (this.sBus) this.sBus.gain.value = v; }
   frame(speed, rumble, beam, flow = 0) {
     if (!this.ctx) return;
+    this.eqSet();
     if (this.speedOv >= 0) speed = this.speedOv; if (this.rumbleOv >= 0) rumble = this.rumbleOv; if (this.flowOv >= 0) flow = this.flowOv; // (sound lab test overrides)
     const t = this.ctx.currentTime;
     const w = Math.min(1, speed / 140);

@@ -114,3 +114,4 @@
 - v5.73: Glass sound cut (audio.glass kept but no longer called; removed from the lab).
 - v5.74: Smash treble ceiling 2300 -> 3400 Hz (halfway back).
 - v5.75: Smash gain 1.6 -> 0.58 to match the ground pound (measured offline with a K-weighting-like filter: ~0.05 vs ~0.045 RMS).
+- v5.76: Master EQ on the whole mix: -4 dB peaking dip at 3.5 kHz (Q 0.9) and a 11 kHz low-pass; lab sliders.
