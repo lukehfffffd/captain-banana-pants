@@ -254,28 +254,30 @@ function swfc(x0, z0) {
   return spec({ x0, z0, w: 58, d: 58, nx: n, nz: n, ny, fh: 4.87, style: 0, seed: 53, plan: 'core', decor: 'swfc', tough: TOUGH, boxes, styles: [[0, 3, 0]] });
 }
 
-// Burj Khalifa (simplified): a core with three wings at 120 degrees (the Y plan). The core is 3 x 3 cells of
-// 9 m, exactly the width of a wing, so the wing faces meet its edges and no core corner shows in the V's.
-// Each wing is its own building, turned to its angle, 12 cells of 4.5 m long and 2 of 13.5 m wide; it loses
-// one 4.5 m cell from its tip every 10 floors, the three wings staggered so the setbacks spiral (36 in all).
-// The core rises alone above the wings: a plus-shaped stage, then a single cell, then the spire.
-// The parts are a touch weaker than an ordinary building, so a wing can go and bring the rest with it.
-const BURJ_TOUGH = 0.95;
+// Burj Khalifa (simplified), proportioned from the elevation drawing (828 m to the tip). A Y plan: a core and
+// three wings at 120 degrees. The core is 3 x 3 cells of 7.5 m, exactly a wing's width, so the wing faces meet
+// its edges and no core corner shows in the V's. Each wing is its own building, cells of 4.5 m along it and
+// 11.25 m across, ending in a rounded lobe; it steps back two cells at a time at the heights the drawing shows
+// (about 110, 200, 315 and 455 m, the three wings staggered), so the steps get further apart as it rises.
+// The core goes on alone to ~600 m, then one slim cell to ~670 m, then the spire (decoration) to 828 m.
+// The parts use the same toughness as the other landmarks.
+const BURJ_TOUGH = TOUGH;
 function burj(cx, cz) {
-  const fh = 3.8, out = [];
-  const core = [[0, 3, 0, 128, 0, 3, 0], [1, 2, 128, 142, 0, 1, 0], [0, 3, 128, 142, 1, 2, 0], [1, 2, 128, 142, 2, 3, 0], [1, 2, 142, 156, 1, 2, 0]];
-  out.push(spec({ x0: cx - 13.5, z0: cz - 13.5, w: 27, d: 27, nx: 3, nz: 3, ny: 156, fh, style: 6, seed: 61, plan: 'core', decor: 'burjspire', tough: BURJ_TOUGH, boxes: core, styles: [[6, 5, 0]] }));
-  const len = 12, cl = 4.5, wd = 2, r0 = 12;
+  const fh = 3.8, out = [], cw = 7.5, half = 1.5 * cw;
+  const core = [[0, 3, 0, 158, 0, 3, 0], [1, 2, 158, 177, 1, 2, 0]];
+  out.push(spec({ x0: cx - half, z0: cz - half, w: 3 * cw, d: 3 * cw, nx: 3, nz: 3, ny: 177, fh, style: 6, seed: 61, plan: 'core', decor: 'burjspire', tough: BURJ_TOUGH, boxes: core, styles: [[6, 5, 0]] }));
+  // setback heights (m) per wing; lengths 7, 5, 3, 1 cells of 4.5 m beyond the core
+  const tops = [[107, 200, 314, 455], [120, 216, 334, 486], [133, 233, 355, 517]];
+  const len = 7, cl = 4.5, r0 = half - 0.75;
   for (let k = 0; k < 3; k++) {
     const th = (Math.PI / 2) + k * (2 * Math.PI / 3), yaw = -th;
     const boxes = [];
-    let y = 0, n = len;
-    const first = 12 + k * 3;
-    while (n > 0) { const y1 = y === 0 ? first : y + 10; boxes.push([0, n, y, y1, 0, wd, 0]); y = y1; n--; }
-    const w = len * cl, d = 27, c = Math.cos(yaw), sn = Math.sin(yaw);
+    let y = 0;
+    tops[k].forEach((h, t) => { const y1 = Math.round(h / fh); boxes.push([0, len - 2 * t, y, y1, 0, 2, 0]); y = y1; });
+    const w = len * cl, d = 3 * cw, c = Math.cos(yaw), sn = Math.sin(yaw);
     // wing centre r0 + w/2 out along th; origin = centre - xAxis*w/2 - zAxis*d/2 with xAxis = (cos, -sin), zAxis = (sin, cos)
     const mx = cx + Math.cos(th) * (r0 + w / 2), mz = cz + Math.sin(th) * (r0 + w / 2);
-    out.push(spec({ x0: mx - c * (w / 2) - sn * (d / 2), z0: mz + sn * (w / 2) - c * (d / 2), yaw, w, d, nx: len, nz: wd, ny: y, fh, style: 6, seed: 62 + k, plan: 'core', decor: 'burjwing', tough: BURJ_TOUGH, boxes, styles: [[6, 5, 0]] }));
+    out.push(spec({ x0: mx - c * (w / 2) - sn * (d / 2), z0: mz + sn * (w / 2) - c * (d / 2), yaw, w, d, nx: len, nz: 2, ny: y, fh, style: 6, seed: 62 + k, plan: 'core', decor: 'burjwing', tough: BURJ_TOUGH, boxes, styles: [[6, 5, 0]] }));
   }
   return out;
 }

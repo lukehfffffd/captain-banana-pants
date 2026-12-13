@@ -307,7 +307,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     // Burj wing tips: a rounded lobe past the tip of every floor, so the Y reads soft; it steps back with the tip
     const lobes = [];
     for (const b of city.buildings) if (b.decorKind === 'burjwing') for (const [, n, y0, y1] of b.boxes)
-      for (let y = y0; y < y1; y++) lobes.push({ b, st: 0, x: n * b.cw, y: y * b.ch, z: 0, dx: 9, dy: b.ch, dz: b.D, cell: (y * b.nz + (y & 1)) * b.nx + n - 1 });
+      for (let y = y0; y < y1; y++) lobes.push({ b, st: 0, x: n * b.cw, y: y * b.ch, z: 0, dx: b.D / 2, dy: b.ch, dz: b.D, cell: (y * b.nz + (y & 1)) * b.nx + n - 1 });
     facadePieces(new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1, false, 0, Math.PI).scale(2, 1, 1).translate(-0.5, 0, 0), lobes);
   }
   // stadium stands: each tier of each segment carries a sloped crowd panel (rows of seats, nearly all full),
@@ -505,24 +505,24 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
         }
       }
     } else if (b.decorKind === 'burjspire') {
-      // the top: a short tapering crown off the last cell, then one long thin steel needle with a red light
+      // the top: a slim tapering mast off the last cell (~670 to ~770 m), then the needle to 828 m, with a red light
       const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.85, roughness: 0.25 });
       const g = new THREE.Group();
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.6, 24, 8), steel); crown.position.y = 12; g.add(crown);
-      const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 3.2, 200, 8), steel); needle.position.y = 124; g.add(needle);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.4, 96, 8), steel); mast.position.y = 48; g.add(mast);
+      const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.2, 60, 6), steel); needle.position.y = 126; g.add(needle);
       const red = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2010, emissiveIntensity: 2.5 }));
-      red.position.y = 225; g.add(red);
+      red.position.y = 156.5; g.add(red);
       g.traverse(o => { o.castShadow = true; });
       g.position.copy(b.toWorld(b.W / 2, b.H, b.D / 2, new THREE.Vector3()));
       addDecor(g, b.W / 2, b.D / 2, b.ny - 1);
       // the podium: a low grey concrete slab in the tower's own Y shape, larger than the tower, with a pool
       // on the ground in each V. Decoration only, and it stays when the tower falls.
       const c = b.toWorld(b.W / 2, 0, b.D / 2, new THREE.Vector3());
-      const sh = new THREE.Shape(), arm = 13.5 + 14, reach = 12 + 54 + 18;
+      const sh = new THREE.Shape(), arm = 11.25 + 12, reach = 10.5 + 31.5 + 11.25 + 6;
       const pts = [];
       for (let k = 0; k < 3; k++) {
         const th = Math.PI / 2 + k * 2 * Math.PI / 3, ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
-        pts.push([ux * 20 - vx * arm, uz * 20 - vz * arm], [ux * reach - vx * arm, uz * reach - vz * arm], [ux * (reach + arm) , uz * (reach + arm)], [ux * reach + vx * arm, uz * reach + vz * arm], [ux * 20 + vx * arm, uz * 20 + vz * arm]);
+        pts.push([ux * 16 - vx * arm, uz * 16 - vz * arm], [ux * reach - vx * arm, uz * reach - vz * arm], [ux * (reach + arm) , uz * (reach + arm)], [ux * reach + vx * arm, uz * reach + vz * arm], [ux * 16 + vx * arm, uz * 16 + vz * arm]);
       }
       pts.forEach(([x, z], k) => k ? sh.lineTo(x, -z) : sh.moveTo(x, -z));
       const slabG = new THREE.ExtrudeGeometry(sh, { depth: 2.4, bevelEnabled: false }).rotateX(-Math.PI / 2);
@@ -531,8 +531,8 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       const poolM = new THREE.MeshStandardMaterial({ color: 0x1d4f6e, roughness: 0.08, metalness: 0.3 });
       for (let k = 0; k < 3; k++) {
         const th = Math.PI / 2 + Math.PI / 3 + k * 2 * Math.PI / 3; // the V's bisectors
-        const pool = new THREE.Mesh(new THREE.CircleGeometry(16, 20).rotateX(-Math.PI / 2), poolM);
-        const px = c.x + Math.cos(th) * 52, pz = c.z + Math.sin(th) * 52; pool.position.set(px, groundHeight(px, pz) + 0.08, pz); pool.receiveShadow = true; scene.add(pool);
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(13, 20).rotateX(-Math.PI / 2), poolM);
+        const px = c.x + Math.cos(th) * 44, pz = c.z + Math.sin(th) * 44; pool.position.set(px, groundHeight(px, pz) + 0.08, pz); pool.receiveShadow = true; scene.add(pool);
       }
     } else if (b.decorKind === 'star') {
       const y = Math.floor(b.ny * 0.72);
