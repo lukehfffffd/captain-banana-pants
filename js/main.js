@@ -111,6 +111,7 @@ frags.onImpact = (p, j, f) => {
 const trams = new Trams(scene);
 const hero = new Hero(scene);
 const audio = new Audio();
+let frameN = 0, shardsWithMe = 0, lastSmashMs = -1e9;
 soundLab(audio); // (` opens the sound tuning panel)
 
 // ground: a coarse grid over everything (15 m in the city, opening out to the horizon) plus a fine
@@ -716,7 +717,7 @@ function smashAt(p, r, dir, fxl = 2, ry = r) {
     city.shatter(p, r * 1.8, dir, 0.25);
     fx.debris.push(p, r * 3, 14);
     frags.blast(p, r * 3, 10);
-    audio.hit(Math.min(6, n * 0.5)); // (no glass sound: cut by request; audio.glass() is kept, unused) shake = Math.max(shake, Math.min(0.5, 0.1 + n * 0.02));
+    audio.hit(Math.min(6, n * 0.5)); lastSmashMs = performance.now(); // (no glass sound on smashes; this just marks when you last hit something, for the passing-glass tinkle) shake = Math.max(shake, Math.min(0.5, 0.1 + n * 0.02));
   }
   return n;
 }
@@ -1096,7 +1097,16 @@ function frame(now) {
   fx.light.copy(sky.dayLight).addScalar(0.12);
   bloom.strength = 0.22 + 0.5 * U.night.value;
   bloom.threshold = 0.9 - 0.25 * U.night.value;
-  audio.frame(sp, city.rumble, H.heat, city.flow);
+  // the glass cloud catching up and streaming past you (shards still flying, within ~20 m), once you have stopped
+  // smashing for a moment: counted every few frames
+  if ((frameN = (frameN + 1) % 4) === 0) {
+    shardsWithMe = 0;
+    if (performance.now() - lastSmashMs > 600) { const { P: SP, V: SV, on } = fx.shards;
+      for (let i = 0; i < fx.shards.max; i++) { if (!on[i]) continue;
+        const dx = SP[i * 3] - H.pos.x, dy = SP[i * 3 + 1] - H.pos.y, dz = SP[i * 3 + 2] - H.pos.z; if (dx * dx + dy * dy + dz * dz > 400) continue;
+        const vx = SV[i * 3], vy = SV[i * 3 + 1], vz = SV[i * 3 + 2]; if (vx * vx + vy * vy + vz * vz > 64) shardsWithMe++; } }
+  }
+  audio.frame(sp, city.rumble, H.heat, city.flow, shardsWithMe);
   if (city.blocks.length) { let near = 1e9; for (const c of city.blocks) near = Math.min(near, c.pos.distanceTo(H.pos)); const fall = Math.max(0, 1 - near / 450); shake = Math.max(shake, Math.min(0.7, city.rumble * 0.004) * fall * fall); } // collapse rumble fades out by 450 m
   lodT -= dt; if (lodT <= 0) { city.lod(camera.position); lodT = 0.5; }
   // adaptive resolution

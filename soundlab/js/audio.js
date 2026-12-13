@@ -26,6 +26,9 @@ export const SND = {
   // full flow: the eye of a hurricane. A huge roaring wind (deep body + a howl that rises and falls) swirling
   // round you left to right, in only while a pancake is in full flow, easing out after
   storm: { gain: [2.6, 0, 6, 0.01], low: [1.3, 0, 3, 0.01], lowF: [260, 60, 1500, 10], howl: [0.6, 0, 2, 0.01], howlF: [480, 100, 2000, 10], howlQ: [3, 0.3, 12, 0.1], gustRate: [0.9, 0, 4, 0.05], gustDepth: [0.6, 0, 1, 0.01], swirl: [0.25, 0, 2, 0.01], attack: [0.8, 0.05, 6, 0.05], release: [3, 0.2, 12, 0.1] },
+  // glass travelling with you: when shards are flying along beside you after you smash through, a faint, sparse
+  // tinkle of them knocking together; it follows how many are with you and fades as they drop away
+  tinkle: { gain: [0.12, 0, 1, 0.005], ref: [12, 1, 60, 1], bright: [7000, 1500, 14000, 100], fade: [0.4, 0.05, 3, 0.05] },
   // debris landing during a collapse: a dull, low thud, no treble
   debris: { gain: [0.5, 0, 2, 0.01], f: [260, 60, 1500, 10], dur: [0.35, 0.05, 2, 0.05], thump: [0.5, 0, 2, 0.01], thumpF: [70, 20, 200, 1], gap: [60, 0, 400, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
@@ -95,6 +98,16 @@ export class Audio {
     const rv = c.createConvolver(); rv.buffer = ir; this.bWet = c.createGain(); this.bOut.connect(this.bWet); this.bWet.connect(rv); rv.connect(this.master);
     this.boomT = 0;
     this.dryInit();
+    { // tinkle loop: sparse tiny glassy pings (a few ms of ring, random pitch and loudness) and soft ticks
+      const sr = c.sampleRate, L = Math.round(5 * sr), tb = c.createBuffer(1, L, sr), d = tb.getChannelData(0);
+      for (let e = 0; e < 5 * 30; e++) {
+        const at = (Math.random() * L) | 0, f = 2800 + Math.random() * 4200, dur = sr * (0.015 + Math.random() * 0.05), a = 0.15 + Math.random() ** 2 * 0.85, ph = Math.random() * 6;
+        for (let k = 0; k < dur; k++) d[(at + k) % L] += a * Math.exp(-6 * k / dur) * (Math.sin(ph + 2 * Math.PI * f * k / sr) * 0.7 + (k < 40 ? (Math.random() * 2 - 1) * 0.5 : 0));
+      }
+      let m = 0; for (let i = 0; i < L; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < L; i++) d[i] *= 0.9 / (m || 1);
+      const s = c.createBufferSource(); s.buffer = tb; s.loop = true; this.tkLP = c.createBiquadFilter(); this.tkLP.type = 'lowpass';
+      this.tkG = c.createGain(); this.tkG.gain.value = 0; s.connect(this.tkLP); this.tkLP.connect(this.tkG); this.tkG.connect(this.master); s.start(0, Math.random() * 5);
+    }
     this.glassInit(); // (built up front: ~30 ms of synthesis, better on the first click than mid-smash)
   }
   eqSet() {
@@ -103,9 +116,12 @@ export class Audio {
     this.eqTop.frequency.value = P('master', 'top');
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; if (this.sBus) this.sBus.gain.value = v; }
-  frame(speed, rumble, beam, flow = 0) {
+  frame(speed, rumble, beam, flow = 0, shards = 0) {
     if (!this.ctx) return;
     this.eqSet();
+    if (this.shardOv >= 0) shards = this.shardOv;
+    if (this.tkG) { const tt = this.ctx.currentTime; this.tkLP.frequency.value = P('tinkle', 'bright');
+      this.tkG.gain.setTargetAtTime(P('tinkle', 'gain') * Math.min(1, shards / P('tinkle', 'ref')), tt, P('tinkle', 'fade') / 3); }
     if (this.speedOv >= 0) speed = this.speedOv; if (this.rumbleOv >= 0) rumble = this.rumbleOv; if (this.flowOv >= 0) flow = this.flowOv; // (sound lab test overrides)
     const t = this.ctx.currentTime;
     const w = Math.min(1, speed / 140);
