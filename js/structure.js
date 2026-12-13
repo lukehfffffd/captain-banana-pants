@@ -334,6 +334,8 @@ function dropFurn(det, i, test, fx, b, dir) {
     if (a[s + 15] === 0) continue;
     if (!test(det.ftile[j], det.fpos[j * 3], det.fpos[j * 3 + 1], det.fpos[j * 3 + 2])) continue;
     const car = det.fcar[j];
+    // a wreck flying through only knocks some cars loose (fx.carKeep): the same decision for every box of one car
+    if (car >= 0 && fx && fx.carKeep) { const h = Math.sin((car + (b.id || 0) * 7919) * 12.9898 + fx.carSeed) * 43758.5453; if (h - Math.floor(h) < fx.carKeep) continue; }
     if (car >= 0) {
       // a parked car goes as one crumpled wreck, not a spray of chips
       let body = -1;

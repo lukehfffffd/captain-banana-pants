@@ -12,6 +12,7 @@ import { FX } from './fx.js';
 import { Hero } from './hero.js';
 import { Trams } from './trams.js';
 import { Wrecks } from './wrecks.js';
+import { Traffic } from './traffic.js';
 import { DayNight } from './sky.js';
 import { Audio } from './audio.js';
 
@@ -72,6 +73,8 @@ const fx = new FX(scene);
 const { specs } = genCity();
 const city = new City(scene, mats, fx, specs);
 const wrecks = new Wrecks(scene, city);
+const traffic = new Traffic(scene, wrecks.mat, wrecks);
+wrecks.onCarve = (p, r, v) => traffic.hit(p, r, v, 0.5); // a flying wreck knocks half the cars it meets
 fx.carWreck = (p, yaw, r, g, b, dir) => wrecks.spawn(p, yaw, r, g, b, dir);
 const frags = new Frags(scene, mats.shell, city);
 city.frags = frags;
@@ -315,7 +318,7 @@ city.onChunk = (c) => {
 const UPG = [
   { id: 'smash', name: 'Peel Force', key: 'Ram', desc: 'Wider hole when you ram through a building.', costs: [3e3, 12e3, 40e3, 120e3, 350e3] },
   { id: 'speed', name: 'Top Speed', key: 'Shift', desc: 'Faster boost flight. Faster means harder hits.', costs: [2e3, 8e3, 25e3, 80e3, 200e3] },
-  { id: 'grab', name: 'Grab & Throw', key: 'F', desc: 'Lift a tram overhead and hurl it. Thrown trams carve through buildings.', costs: [2.5e3] },
+  { id: 'grab', name: 'Grab & Throw', key: 'F', desc: 'Lift a tram or a car overhead and hurl it. Thrown, they carve through buildings.', costs: [2.5e3] },
   { id: 'pound', name: 'Ground Pound', key: 'E', desc: 'Drop straight down through every floor, then a shockwave.', costs: [6e3, 20e3, 60e3, 150e3] },
   { id: 'heat', name: 'Heat Vision', key: 'Right mouse', desc: 'Hold to cut concrete at the crosshair.', costs: [15e3, 40e3, 100e3, 250e3] },
   { id: 'charge', name: 'Charged Dash', key: 'Hold left mouse', desc: 'Hold to charge, release to launch. Ends in a blast.', costs: [30e3, 90e3, 220e3] },
@@ -400,8 +403,10 @@ function smashAt(p, r, dir, fxl = 2, ry = r) {
   city.heroActing = true; fx.dustScale = H.mode === 'dash' ? 0.25 : 0.5; // punches and the dash: much less dust than a collapse
   let n = city.smash(p, r, dir, fxl, 63, ry);
   wrecks.hit(p, r, dir);
+  const cars = traffic.hit(p, r, dir);
   city.heroActing = false; fx.dustScale = 1;
   const glass = city.lastGlass;
+  if (cars) { n += cars; addScore(2 * cars); }
   for (const tr of trams.list) {
     if ((tr.state === 'route' || tr.state === 'wreck') && trams.hits(tr, p, r + 0.5)) {
       trams.fling(tr, _w.copy(dir).multiplyScalar(0.8).add(_v.set(0, 12, 0)));
@@ -436,6 +441,7 @@ function shockwave(p, R, power) {
   city.heroActing = true; city.smash(p, R * 0.45, null, 1); city.heroActing = false;
   city.shatter(p, R * 1.3, null, 0.5);
   wrecks.hit(p, R * 1.4, null);
+  traffic.hit(p, R * 1.4, null);
   frags.blast(p, R * 1.6, 14 * power);
   for (const tr of trams.list) {
     if (tr.state === 'dead' || tr.state === 'held') continue;
@@ -478,14 +484,21 @@ function meteor() {
 function grab() {
   if (!lv('grab')) return toast('Grab & Throw is locked. Press Tab.');
   if (H.held) return throwHeld();
-  const tr = trams.nearest(H.pos, 22);
-  if (!tr) return toast('No tram in reach');
+  // the nearest of: a tram, a car on the road, a wreck (a tram counts as 8 m nearer, being bigger)
+  const tr = trams.nearest(H.pos, 22), td = tr ? Math.max(0, tr.pos.distanceTo(H.pos) - 8) : 1e9;
+  const car = traffic.nearest(H.pos, 12);
+  let wk = null;
+  if (!car || car.d > 4) { wk = wrecks.grabNearest(H.pos, Math.min(12, car ? car.d : 12, td)); }
+  if (wk) { wk.kind = 'car'; H.held = wk; audio.hit(1); return; }
+  if (car && car.d < td) { const w = traffic.take(car.car); w.kind = 'car'; H.held = w; audio.hit(1); return; }
+  if (!tr) return toast('Nothing in reach');
   tr.state = 'held'; H.held = tr; audio.bell();
 }
 function throwHeld() {
-  const tr = H.held; H.held = null;
-  tr.state = 'thrown';
-  trams.fling(tr, _v.copy(camF).multiplyScalar(95).add(H.vel));
+  const it = H.held; H.held = null;
+  _v.copy(camF).multiplyScalar(95).add(H.vel);
+  if (it.kind === 'car') wrecks.throw(it, _v);
+  else { it.state = 'thrown'; trams.fling(it, _v); }
   audio.whoosh();
 }
 
@@ -561,8 +574,8 @@ function stepHero(dt) {
   // held tram rides overhead
   if (H.held) {
     const tr = H.held;
-    tr.pos.copy(H.pos); tr.pos.y += 1.3;
-    tr.quat.setFromAxisAngle(_w.set(0, 1, 0), H.face + Math.PI / 2);
+    tr.pos.copy(H.pos); tr.pos.y += tr.kind === 'car' ? 2.4 : 1.3;
+    tr.quat.setFromAxisAngle(_w.set(0, 1, 0), H.face + (tr.kind === 'car' ? 0 : Math.PI / 2)); // a car end-on, so it hides less of the view
   }
 }
 
@@ -733,6 +746,8 @@ function frame(now) {
     city.update(dt);
     frags.update(dt);
     wrecks.update(dt);
+    traffic.update(dt);
+    for (const tr of trams.list) if (tr.state === 'fly') for (const c of tr.cars) if (c.vel.lengthSq() > 196) traffic.hit(c.pos, 2.5, c.vel); // a thrown tram ploughs the traffic
     trams.update(dt, city, fx, (p, n) => { audio.hit(n); shake = Math.max(shake, 0.3); });
     fx.update(dt, city);
   }
@@ -778,4 +793,4 @@ function frame(now) {
   composer.render();
 }
 requestAnimationFrame(frame);
-window.__game = { H, city, wrecks, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { H, city, wrecks, traffic, grab, save, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
