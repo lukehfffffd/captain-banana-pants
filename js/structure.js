@@ -104,9 +104,10 @@ function furnish(o, i, t, fn) {
   const R = () => { h = (h * 1664525 + 1013904223) >>> 0; return h / 4294967296; };
   const box = (cx, cz, w, hh, d, col, lift = 0) => {
     const k = Math.min(2, Math.max(0, Math.floor((cx - X0) / (cw / 3)))) + 3 * Math.min(2, Math.max(0, Math.floor((cz - Z0) / (cd / 3))));
-    fn(cx - w / 2, cx + w / 2, F + lift, F + lift + hh, cz - d / 2, cz + d / 2, col, k);
+    fn(cx - w / 2, cx + w / 2, F + lift, F + lift + hh, cz - d / 2, cz + d / 2, col, k, car);
   };
   const mx = X0 + cw / 2, mz = Z0 + cd / 2;
+  let car = -1; // parked cars: every box of one car carries the same id, so a hit takes the car away whole
   if (t === T.OFFICE && y > 0) {
     if (R() < 0.25) return;
     const desk = R() < 0.5 ? [0.92, 0.92, 0.9] : [0.62, 0.46, 0.3], chair = R() < 0.5 ? [0.15, 0.16, 0.18] : [0.2, 0.3, 0.55];
@@ -139,9 +140,11 @@ function furnish(o, i, t, fn) {
     for (let a = 0; a < 2; a++) {
       if (R() < 0.3) continue;
       const cx = X0 + cw * (0.27 + a * 0.46), col = CARS[(R() * CARS.length) | 0];
+      car = i * 2 + a;
       box(cx, mz, 1.8, 0.75, 4.3, col, 0.25); box(cx, mz - 0.2, 1.6, 0.55, 2.2, [0.12, 0.15, 0.18], 1.0);
       for (const wz of [-1.4, 1.4]) box(cx, mz + wz, 1.85, 0.5, 0.6, [0.05, 0.05, 0.05]);
     }
+    car = -1;
   }
 }
 
@@ -162,7 +165,7 @@ function facadeAttrs(g, list, o) {
 export function buildDetail(o, mats, opts) {
   const N = o.cells.length;
   const P = [0, 1, 2, 3, 4].map(() => ({ arr: [], col: [], sty: [], start: new Uint32Array(N), cnt: new Uint8Array(N) }));
-  const furn = !!(opts && opts.furniture) && o.b === o, ftile = [], fpos = [], fkey = [];
+  const furn = !!(opts && opts.furniture) && o.b === o, ftile = [], fpos = [], fkey = [], fcar = [];
   const orig = { s: o.slab.slice(), r: o.roof.slice(), c: o.cols.slice(), w: o.wall.slice(), f: o.fac.slice(), b: o.beam.slice() };
   for (let i = 0; i < N; i++) {
     const t = o.cells[i];
@@ -174,11 +177,11 @@ export function buildDetail(o, mats, opts) {
       if (part <= 1) p.col.push(...FLOOR[t]); else if (part === 3) p.col.push(...(bit >= 4 ? (t === T.HERIT ? [0.86, 0.79, 0.68] : (o.sty[i] * 7 + t) % 3 ? [0.88, 0.86, 0.82] : [0.7, 0.8, 0.86]) : WALLC[t])); else if (part === 4) p.sty.push(o.sty[i]); else p.col.push(0.7, 0.69, 0.66);
     });
     let fj = 0;
-    if (furn) furnish(o, i, t, (x0, x1, y0, y1, z0, z1, col, k) => {
+    if (furn) furnish(o, i, t, (x0, x1, y0, y1, z0, z1, col, k, car) => {
       const key = i * 32 + fj++;
       if (!((o.slab[i] >> k) & 1) || (o.fgone && o.fgone.has(key))) { if (o.fgone) o.fgone.add(key); return; }
       P[4].arr.push(x1 - x0, 0, 0, 0, 0, y1 - y0, 0, 0, 0, 0, z1 - z0, 0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 1);
-      P[4].col.push(...furnTint(col, key * 2654435761 + o.b.id * 40503)); ftile.push(k); fkey.push(key); fpos.push((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      P[4].col.push(...furnTint(col, key * 2654435761 + o.b.id * 40503)); ftile.push(k); fkey.push(key); fcar.push(car); fpos.push((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     });
     for (const p of P) p.cnt[i] = p.arr.length / 16 - p.start[i];
   }
@@ -197,7 +200,7 @@ export function buildDetail(o, mats, opts) {
     group.add(mesh);
     return { mesh, start: p.start, cnt: p.cnt };
   });
-  return { group, parts, orig, ftile, fpos, fkey };
+  return { group, parts, orig, ftile, fpos, fkey, fcar };
 }
 
 function disposeDetail(det) {
@@ -230,6 +233,23 @@ function dropFurn(det, i, test, fx, b, dir) {
     const s = j * 16, a = p.mesh.instanceMatrix.array;
     if (a[s + 15] === 0) continue;
     if (!test(det.ftile[j], det.fpos[j * 3], det.fpos[j * 3 + 1], det.fpos[j * 3 + 2])) continue;
+    const car = det.fcar[j];
+    if (car >= 0) {
+      // a parked car goes as one crumpled wreck, not a spray of chips
+      let body = -1;
+      for (let q = p.start[i]; q < p.start[i] + p.cnt[i]; q++) {
+        if (det.fcar[q] !== car || a[q * 16 + 15] === 0) continue;
+        if (body < 0) body = q;
+        a.fill(0, q * 16, q * 16 + 16); if (b.fgone) b.fgone.add(det.fkey[q]);
+      }
+      p.mesh.instanceMatrix.needsUpdate = true; n++;
+      if (body >= 0 && fx && fx.carWreck) {
+        b.toWorld(det.fpos[body * 3], det.fpos[body * 3 + 1], det.fpos[body * 3 + 2], _v);
+        const c = p.mesh.instanceColor.array;
+        fx.carWreck(_v, b.yaw, c[body * 3], c[body * 3 + 1], c[body * 3 + 2], dir);
+      }
+      continue;
+    }
     a.fill(0, s, s + 16); p.mesh.instanceMatrix.needsUpdate = true; n++;
     if (b.fgone) b.fgone.add(det.fkey[j]);
     if (fx && fx.budget > 0) {
@@ -242,6 +262,16 @@ function dropFurn(det, i, test, fx, b, dir) {
   return n;
 }
 const _c = new THREE.Color();
+// blast-edge noise: how far the radius may swing either way, and a cheap smooth 3D value noise
+const RAG = 0.32;
+function hash3(x, y, z) { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); }
+function vnoise(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+  const l = (a, b, t) => a + (b - a) * t;
+  const c = (dx, dy, dz) => hash3(ix + dx, iy + dy, iz + dz);
+  return l(l(l(c(0, 0, 0), c(1, 0, 0), ux), l(c(0, 1, 0), c(1, 1, 0), ux), uy), l(l(c(0, 0, 1), c(1, 0, 1), ux), l(c(0, 1, 1), c(1, 1, 1), ux), uy), uz);
+}
 function hideCell(det, i) {
   for (const p of det.parts) {
     if (!p.mesh || !p.cnt[i]) continue;
@@ -931,12 +961,21 @@ export class City {
   smash(p, r, dir, fxLevel = 2, parts = 63, ry = r) {
     let n = 0; this.lastGlass = false;
     const ir2 = 1 / (r * r), iry2 = 1 / (ry * ry), hits = [];
-    this.forCells(p, Math.max(r, ry), (b, i, lx, ly, lz) => {
+    // ragged edge: each element sees the blast a bit bigger or smaller (smooth noise over ~3.5 m plus a little
+    // per-element scatter), so the hole outline tears instead of stepping along the cell grid. Laser cuts stay clean.
+    const rag = fxLevel >= 0 ? RAG : 0, reach = 1 + rag;
+    this.forCells(p, Math.max(r, ry) * reach, (b, i, lx, ly, lz) => {
       if (this.heroActing && !b.seeThrough) this.reveal(b);
       elems(b, i, (part, bit, x0, x1, y0, y1, z0, z1) => {
         if (!((parts >> part) & 1)) return;
         const dx = Math.max(x0 - lx, 0, lx - x1), dy = Math.max(y0 - ly, 0, ly - y1), dz = Math.max(z0 - lz, 0, lz - z1);
-        if ((dx * dx + dz * dz) * ir2 + dy * dy * iry2 <= 1) hits.push(b, i, part, bit, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, y1 - y0, z1 - z0));
+        let lim = 1;
+        if (rag) {
+          const ex = (x0 + x1) * 0.5, ey = (y0 + y1) * 0.5, ez = (z0 + z1) * 0.5;
+          const f = 1 + rag * (2 * vnoise(ex * 0.29 + b.id * 7.1, ey * 0.29, ez * 0.29) - 1) * 0.8 + rag * (hash3(ex * 3.1 + bit, ey * 3.1 + part, ez * 3.1) - 0.5) * 0.4;
+          lim = f * f;
+        }
+        if ((dx * dx + dz * dz) * ir2 + dy * dy * iry2 <= lim) hits.push(b, i, part, bit, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, y1 - y0, z1 - z0));
       });
     });
     for (let k = 0; k < hits.length; k += 8) if (this.removeElem(hits[k], hits[k + 1], hits[k + 2], hits[k + 3], fxLevel, dir, hits[k + 4], hits[k + 5], hits[k + 6], hits[k + 7])) n++;

@@ -11,6 +11,7 @@ import { Frags } from './frag.js';
 import { FX } from './fx.js';
 import { Hero } from './hero.js';
 import { Trams } from './trams.js';
+import { Wrecks } from './wrecks.js';
 import { DayNight } from './sky.js';
 import { Audio } from './audio.js';
 
@@ -66,6 +67,8 @@ const mats = {
 const fx = new FX(scene);
 const { specs } = genCity();
 const city = new City(scene, mats, fx, specs);
+const wrecks = new Wrecks(scene, city);
+fx.carWreck = (p, yaw, r, g, b, dir) => wrecks.spawn(p, yaw, r, g, b, dir);
 const frags = new Frags(scene, mats.shell, city);
 city.frags = frags;
 city.furniture = !!settings.furniture;
@@ -393,6 +396,7 @@ function aimRay(maxD = 900) { return city.raycast(camera.position, camF, maxD, r
 function smashAt(p, r, dir, fxl = 2, ry = r) {
   city.heroActing = true; fx.dustScale = H.mode === 'dash' ? 0.25 : 0.5; // punches and the dash: much less dust than a collapse
   let n = city.smash(p, r, dir, fxl, 63, ry);
+  wrecks.hit(p, r, dir);
   city.heroActing = false; fx.dustScale = 1;
   const glass = city.lastGlass;
   for (const tr of trams.list) {
@@ -428,6 +432,7 @@ function shockwave(p, R, power) {
   if (onGround) groundImpact(p, R, power);
   city.heroActing = true; city.smash(p, R * 0.45, null, 1); city.heroActing = false;
   city.shatter(p, R * 1.3, null, 0.5);
+  wrecks.hit(p, R * 1.4, null);
   frags.blast(p, R * 1.6, 14 * power);
   for (const tr of trams.list) {
     if (tr.state === 'dead' || tr.state === 'held') continue;
@@ -718,6 +723,7 @@ function frame(now) {
   if (dt > 0) {
     city.update(dt);
     frags.update(dt);
+    wrecks.update(dt);
     trams.update(dt, city, fx, (p, n) => { audio.hit(n); shake = Math.max(shake, 0.3); });
     fx.update(dt, city);
   }
@@ -763,4 +769,4 @@ function frame(now) {
   composer.render();
 }
 requestAnimationFrame(frame);
-window.__game = { H, city, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { H, city, wrecks, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
