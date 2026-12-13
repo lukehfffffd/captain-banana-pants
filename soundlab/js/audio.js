@@ -27,7 +27,7 @@ export const SND = {
   // debris landing during a collapse: a dull, low thud, no treble
   debris: { gain: [0.5, 0, 2, 0.01], f: [260, 60, 1500, 10], dur: [0.35, 0.05, 2, 0.05], thump: [0.5, 0, 2, 0.01], thumpF: [70, 20, 200, 1], gap: [60, 0, 400, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
-  hit: { variant: [0, 0, 5, 1], legacy: [0, 0, 1, 1], gain: [1.6, 0, 2, 0.01], bodyF: [1380, 80, 3000, 10], bodyQ: [2.75, 0.1, 4, 0.05], bodyDur: [1.5, 0.05, 2, 0.05], airLo: [0.3, 0, 1, 0.01], airHi: [0.6, 0, 1, 0.01], airF: [4060, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.22, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
+  hit: { variant: [6, 0, 6, 1], whump: [1, 0, 3, 0.01], whumpF: [380, 100, 2000, 10], dust: [0.8, 0, 3, 0.01], paper: [0.7, 0, 3, 0.01], knock: [0.7, 0, 3, 0.01], legacy: [0, 0, 1, 1], gain: [1.6, 0, 2, 0.01], bodyF: [1380, 80, 3000, 10], bodyQ: [2.75, 0.1, 4, 0.05], bodyDur: [1.5, 0.05, 2, 0.05], airLo: [0.3, 0, 1, 0.01], airHi: [0.6, 0, 1, 0.01], airF: [4060, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.22, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
   // glass: works like the wind. Two long, looping textures of breaking glass (a dense crash and a sparse fall of
   // settling shards) run all the time at zero; every pane you smash feeds them energy, which drains away over seconds.
   // Each pane also fires a short impact, and everything goes through a little room reverb.
@@ -345,6 +345,12 @@ export class Audio {
       this.playBuf(pick(this.dry.dusty), G * 1.0, t, 3000, 120, r());
       this.burst(0.15, 600 * r(), G * 0.6, 'lowpass', 0.5, t, 0.003, this.brown);
       this.thump(85 * r(), 45, 0.15, G * 0.5, t, 0.003);
+    } else if (v === 6) { // 3 + 4 + 5: the heavy whump, the dusty crash and patter, the paper tearing over it
+      this.burst(0.22, P('hit', 'whumpF') * r(), G * 1.3 * P('hit', 'whump'), 'lowpass', 0.5, t, 0.004, this.brown);
+      this.playBuf(pick(this.dry.whump), G * 0.6 * P('hit', 'whump'), t + 0.005, 1800, 100, r());
+      this.playBuf(pick(this.dry.dusty), G * P('hit', 'dust'), t + 0.01, 3000, 120, r());
+      this.playBuf(pick(this.dry.paper), G * P('hit', 'paper'), t, 4500, 300, r());
+      this.thump(72 * r(), 38, 0.2, G * 0.8 * P('hit', 'knock'), t, 0.004);
     } else { // paper: the paper facing tearing (a fluttering rip) over the crunch
       this.playBuf(pick(this.dry.paper), G * 1.0, t, 4500, 300, r());
       this.playBuf(pick(this.dry.crumble), G * 0.5, t, 2500, 150, r());
