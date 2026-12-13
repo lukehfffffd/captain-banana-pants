@@ -136,4 +136,6 @@
 - Two kaiju attacks:
   - SMASH: local, like the hero (punch/stomp → city.smash at the contact point).
   - PUSH: spread the force over the building's whole facade, so it goes over as a unit and tips into its neighbour (dominos). To check: can structure.js take a lateral load spread across all facade cells / topple a building whole, or does it need a new mode? Port containers already domino via shove.
+  - Kaiju mode makes buildings a bit more solid: they hold together and fall over as a unit, instead of crumbling cell by cell. Fast attacks (high velocity) still SMASH through them. Slow, heavy contact PUSHES. Speed picks the mode: fast → smash, slow → push.
+  - Buildings as weapons: push one over into the next (dominos), or onto the enemy kaiju/robot.
 - Open: what the banana does while you play the kaiju (cutscene handover?). Camera vs towers in the city (pull up / see-through walls) by 6.3.
