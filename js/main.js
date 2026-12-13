@@ -219,7 +219,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     stone: [new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xcdb48c, roughness: 0.9 })],
     beacon: [new THREE.SphereGeometry(0.5, 8, 6), beaconMat],
     // quarter-round of dark glass that fills a cut corner (unit radius, unit height; +x/+z quadrant), with floor lines
-    qcyl: [new THREE.CylinderGeometry(1, 1, 1, 7, 1, false, 0, Math.PI / 2), roundGlassMat],
+    qcyl: [new THREE.CylinderGeometry(1, 1, 1, 6, 1, false, 0, Math.PI / 2), roundGlassMat],
   };
   const pieces = Object.fromEntries(Object.keys(KINDS).map((k) => [k, []]));
   const put = (kind, b, cell, lx, ly, lz, sx, sy, sz, rot = 0) => pieces[kind].push({ b, cell, lx, ly, lz, sx, sy, sz, rot });
@@ -262,12 +262,12 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
         if (w > 10) put('stone', b, cellAt(cx, z0 + 0.3), cx, top + 1.8, z0 + 0.3, Math.min(8, w * 0.35), 2.2, 0.6);
       }
     });
-    // cut corners: a quarter-round of glass in each notch, in bands of six floors, each tied to the cell beside it
+    // cut corners: a quarter-round of glass in each notch, one per floor, each tied to the cell beside it
     for (const [x0, x1, y0, y1, z0, z1] of b.roundBoxes || []) {
       const r = b.cw, rz = b.cd;
       for (const [ix, iz, rot, nx2, nz2] of [[x1 - 1, z1 - 1, 0, x1 - 2, z1 - 1], [x0 + 1, z0 + 1, Math.PI, x0 + 1, z0], [x1 - 1, z0 + 1, Math.PI / 2, x1 - 2, z0], [x0 + 1, z1 - 1, -Math.PI / 2, x0 + 1, z1 - 1]]) {
-        for (let y = y0; y < y1; y += 6) {
-          const n = Math.min(6, y1 - y), cy = y + (n >> 1);
+        for (let y = y0; y < y1; y++) {
+          const n = 1, cy = y;
           const sw = Math.abs(Math.sin(rot)) > 0.5; // turned a quarter: its local x lies along the building's z
           put('qcyl', b, (cy * b.nz + nz2) * b.nx + nx2, ix * b.cw, (y + n / 2) * b.ch, iz * b.cd, sw ? rz : r, n * b.ch, sw ? r : rz, rot);
         }
