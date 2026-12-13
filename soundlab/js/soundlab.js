@@ -40,7 +40,12 @@ export function soundLab(audio, standalone = false) {
   const TESTS = {
     hit: () => [btn('Play', () => audio.hit(hitN)), btn('Rapid smashing', () => { clearTimeout(seq); let n = 0; const go = () => { audio.hit(hitN); if (++n < 20) seq = setTimeout(go, 60 + Math.random() * 120); }; go(); }), ctl('test strength', 0, 8, 1, hitN, (v) => { hitN = v; })],
     beat: () => [btn('One beat', () => audio.floorBeat(dist)), btn('Pancake run', run), ctl('test distance (m)', 0, 1200, 10, dist, (v) => { dist = v; })],
-    rumble: () => [btn('One bass bang', () => audio.boomHit(1)), btn('Building collapse (8 s)', () => { audio.collapse(); let k = 0; const iv = setInterval(() => { audio.rumbleOv = k < 50 ? 40 + 30 * Math.random() : -1; audio.flowOv = k < 50 ? Math.max(0, (k - 20) * 1.5) : -1; if (++k > 50) clearInterval(iv); if (k % 4 === 0 && k < 50) audio.floorBeat(dist); }, 100); }), ctl('test rumble (-1 = off)', -1, 80, 1, audio.rumbleOv ?? -1, (v) => { audio.rumbleOv = v; }), ctl('test flow (-1 = off)', -1, 40, 1, audio.flowOv ?? -1, (v) => { audio.flowOv = v; })],
+    rumble: () => [btn('One bass bang', () => audio.boomHit(1)), btn('Building collapse (10 s)', () => {
+      // like a real pancake: bangs that speed up (bang... bang.. bang. bang-bang) while the roar builds, then no
+      // pauses at all (full flow) and the hurricane takes over, then it all rolls away
+      clearTimeout(seq); audio.collapse(); let n = 0, tt = 0; const t0 = performance.now();
+      const beat = () => { const h = 0.1 * Math.exp(-n / 7) * 4.5; if (h < 0.09 || n > 30) return; audio.floorBeat(dist); n++; seq = setTimeout(beat, h * 1000); }; beat();
+      const iv = setInterval(() => { tt = (performance.now() - t0) / 1000; audio.rumbleOv = tt < 9 ? 45 + 20 * Math.random() : -1; audio.flowOv = tt < 9 ? Math.min(30, Math.max(0, n - 2) * 3 + (tt > 4 ? (tt - 4) * 10 : 0)) : -1; if (tt > 9) clearInterval(iv); }, 100); }), ctl('test rumble (-1 = off)', -1, 80, 1, audio.rumbleOv ?? -1, (v) => { audio.rumbleOv = v; }), ctl('test flow (-1 = off)', -1, 40, 1, audio.flowOv ?? -1, (v) => { audio.flowOv = v; })],
     collapse: () => [btn('Play', () => audio.collapse())],
     crack: () => [btn('Small break', () => audio.crack(0.3, dist)), btn('Big break', () => audio.crack(1, dist)), btn('Huge break', () => audio.crack(1.5, dist)), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],
     clap: () => [btn('Small piece', () => audio.clap(0.3, dist)), btn('Big piece', () => audio.clap(1, dist)), btn('Huge (Burj section)', () => audio.clap(1.5, dist)), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],

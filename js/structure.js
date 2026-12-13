@@ -637,7 +637,7 @@ export class Block {
         if (this.hold > 0.03 && city.onFloorBeat) city.onFloorBeat(this);
       }
       city.rumble += crushed;
-      if (this.mode === 'drop' && this.beats > 8 && this.hold <= 0) city.flow += crushed; // (in full flow: no pause between floors any more)
+      if (this.mode === 'drop' && this.beats > 2) city.flow += crushed * Math.min(1, (this.beats - 2) / 7) * (this.hold <= 0 ? 1 : 0.5); // (builds as the bangs speed up; full once there is no pause between floors)
       city.checkEmpty(this.b);
     }
     // the big cloud starts about a second before the last floors hit the street

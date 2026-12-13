@@ -6,7 +6,7 @@ export const SND = {
   beat: { legacy: [0, 0, 1, 1], boom: [1.8, 0, 6, 0.01], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
   // collapse rumble as thunder: a deep sub layer and a rolling low-mid layer whose loudness swells and rolls at
   // random, both following how much is collapsing, with a long release so it rolls on after the crashing stops
-  rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [0, 0, 5, 0.05], preFlow: [0.3, 0, 1, 0.01], flowK: [0.08, 0, 1, 0.005], booms: [2.2, 0, 6, 0.01], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.9, 0, 3, 0.01], bang: [2, 0, 6, 0.05], space: [0.4, 0, 1, 0.01] },
+  rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [0, 0, 5, 0.05], preFlow: [0.6, 0, 1, 0.01], flowK: [0.08, 0, 1, 0.005], booms: [2.2, 0, 6, 0.01], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.9, 0, 3, 0.01], bang: [2, 0, 6, 0.05], space: [0.4, 0, 1, 0.01] },
   // break-off crack: concrete splitting. A rapid ragged run of sharp snaps (like the first crack of thunder) over
   // ~0.1 s, a short gritty body, a little bass under it
   crack: { gain: [1.3, 0, 5, 0.01], snaps: [6, 1, 20, 1], spread: [0.12, 0.01, 0.6, 0.01], f: [1600, 200, 6000, 20], q: [0.9, 0.1, 6, 0.05], snapDur: [0.025, 0.003, 0.2, 0.001], body: [0.6, 0, 3, 0.01], bodyF: [500, 80, 3000, 10], bodyDur: [0.5, 0.05, 3, 0.05], boom: [0.5, 0, 4, 0.01], gap: [80, 0, 1000, 10] },
@@ -15,7 +15,7 @@ export const SND = {
   clap: { gain: [1.5, 0, 5, 0.01], crack: [0.25, 0, 3, 0.01], crackF: [1400, 200, 6000, 20], crackDur: [0.08, 0.01, 0.5, 0.01], boom: [2.8, 0, 6, 0.01], roll: [1.2, 0, 4, 0.01], rollDur: [2.5, 0.2, 8, 0.1], min: [0.25, 0, 1, 0.01], gap: [120, 0, 1000, 10] },
   // full flow: the eye of a hurricane. A huge roaring wind (deep body + a howl that rises and falls) swirling
   // round you left to right, in only while a pancake is in full flow, easing out after
-  storm: { gain: [1.2, 0, 4, 0.01], low: [1, 0, 3, 0.01], lowF: [260, 60, 1500, 10], howl: [0.45, 0, 2, 0.01], howlF: [480, 100, 2000, 10], howlQ: [3, 0.3, 12, 0.1], gustRate: [0.9, 0, 4, 0.05], gustDepth: [0.6, 0, 1, 0.01], swirl: [0.25, 0, 2, 0.01], attack: [1.2, 0.05, 6, 0.05], release: [3, 0.2, 12, 0.1] },
+  storm: { gain: [2.6, 0, 6, 0.01], low: [1.3, 0, 3, 0.01], lowF: [260, 60, 1500, 10], howl: [0.6, 0, 2, 0.01], howlF: [480, 100, 2000, 10], howlQ: [3, 0.3, 12, 0.1], gustRate: [0.9, 0, 4, 0.05], gustDepth: [0.6, 0, 1, 0.01], swirl: [0.25, 0, 2, 0.01], attack: [0.8, 0.05, 6, 0.05], release: [3, 0.2, 12, 0.1] },
   // debris landing during a collapse: a dull, low thud, no treble
   debris: { gain: [0.5, 0, 2, 0.01], f: [260, 60, 1500, 10], dur: [0.35, 0.05, 2, 0.05], thump: [0.5, 0, 2, 0.01], thumpF: [70, 20, 200, 1], gap: [60, 0, 400, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
@@ -64,7 +64,9 @@ export class Audio {
     this.flow = bl('lowpass'); this.rush = loop(900, 0.8);
     const sl = (type) => { const s = c.createBufferSource(); s.buffer = bb; s.loop = true; s.playbackRate.value = 0.8 + Math.random() * 0.4;
       const f = c.createBiquadFilter(); f.type = type; const g = c.createGain(); g.gain.value = 0; const p = c.createStereoPanner ? c.createStereoPanner() : null;
-      s.connect(f); f.connect(g); if (p) { g.connect(p); p.connect(this.master); } else g.connect(this.master); s.start(Math.random()); return { f, g, p }; };
+      s.connect(f); f.connect(g); if (p) { g.connect(p); p.connect(this.sBus); } else g.connect(this.sBus); s.start(Math.random()); return { f, g, p }; };
+    // (the hurricane has its own limiter into the output, so its roar never squashes the thunder and bangs)
+    this.sBus = c.createGain(); this.sBus.gain.value = this.vol; const sc = c.createDynamicsCompressor(); sc.threshold.value = -10; sc.ratio.value = 4; this.sBus.connect(sc); sc.connect(c.destination);
     this.sLow = sl('lowpass'); this.sHowl = sl('bandpass'); this.sLvl = 0; this.sG = 0; this.sGV = 0;
     this.tSub = bl('lowpass'); this.tRoll = bl('bandpass'); this.tLvl = 0; this.tRollW = 0; this.tRollV = 0;
     this.rumbleN = loop(90, 0.7, 'lowpass');
@@ -83,7 +85,7 @@ export class Audio {
     this.boomT = 0;
     this.glassInit(); // (built up front: ~30 ms of synthesis, better on the first click than mid-smash)
   }
-  setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
+  setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; if (this.sBus) this.sBus.gain.value = v; }
   frame(speed, rumble, beam, flow = 0) {
     if (!this.ctx) return;
     if (this.speedOv >= 0) speed = this.speedOv; if (this.rumbleOv >= 0) rumble = this.rumbleOv; if (this.flowOv >= 0) flow = this.flowOv; // (sound lab test overrides)

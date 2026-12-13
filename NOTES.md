@@ -104,3 +104,4 @@
 - v5.63: Bass bangs louder (bang master 2, per-floor 1.8, roar bangs 2.2, punch 0.9). Full thunder roar only in flow state (city.flow: crushes by drop blocks past 8 beats with no hold); 30% before; no swell at collapse start.
 - v5.64: Full-flow hurricane layer (storm group): deep roaring wind + rising/falling howl, gusting, swirling left-right, follows city.flow with 1.2 s build and 3 s ease-out.
 - v5.65: Break-off crack (section spawn, chain joint snap) and impact thunder thump (city.onClap: velocity change vs 0.15 s-lagged reference x cells; drop >7 m/s, body >3 m/s, J>400).
+- v5.66: Hurricane builds as the bangs speed up (flow weighted by beats 2-9) and is louder (2.6), on its own limiter so it never squashes the thunder; pre-flow thunder 0.6. Lab collapse test mimics a real pancake.
