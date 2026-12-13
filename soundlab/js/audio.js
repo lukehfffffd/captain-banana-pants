@@ -3,7 +3,7 @@
 // and keeps them in localStorage; pasting them back here makes them the defaults.
 export const SND = {
   // the whole mix: a gentle dip where ears are most sensitive (and where harshness hurts), and a soft top cut
-  master: { dip: [-4, -12, 0, 0.5], dipF: [3500, 1500, 8000, 50], dipQ: [0.9, 0.3, 3, 0.05], top: [11000, 3000, 20000, 100] },
+  master: { dip: [-4, -12, 0, 0.5], dipF: [3500, 1500, 8000, 50], dipQ: [0.9, 0.3, 3, 0.05], top: [11000, 3000, 20000, 100], trim: [-6, -18, 0, 0.5], limit: [-1, -12, 0, 0.5] },
   wind: { legacy: [0, 0, 1, 1], gain0: [0.03, 0, 0.3, 0.005], gain: [0.5, 0, 1.5, 0.01], curve: [1.2, 0.5, 3, 0.1], smooth: [1.2, 0, 4, 0.05], f0: [110, 40, 600, 5], f1: [650, 100, 3000, 10], q: [0.6, 0.1, 4, 0.05], rush: [0.12, 0, 1, 0.01], rushF: [900, 200, 4000, 10], gustRate: [0.5, 0, 3, 0.05], gustDepth: [0.35, 0, 1, 0.01] },
   beat: { legacy: [0, 0, 1, 1], boom: [2.94, 0, 6, 0.01], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.1, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 2, 0.05], far: [1, 0, 2, 0.05] },
   // collapse rumble as thunder: a deep sub layer and a rolling low-mid layer whose loudness swells and rolls at
@@ -57,7 +57,13 @@ export class Audio {
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
     this.eqDip = c.createBiquadFilter(); this.eqDip.type = 'peaking';
     this.eqTop = c.createBiquadFilter(); this.eqTop.type = 'lowpass'; this.eqTop.Q.value = 0.5;
-    this.master.connect(this.eqDip); this.eqDip.connect(this.eqTop); this.eqTop.connect(comp); comp.connect(c.destination); this.eqSet();
+    this.master.connect(this.eqDip); this.eqDip.connect(this.eqTop); this.eqTop.connect(comp); // final sum: main mix + hurricane bus meet here, then a hard limiter just under full scale (no clipping)
+    this.sum = c.createGain(); this.lim = c.createDynamicsCompressor(); this.lim.knee.value = 0; this.lim.ratio.value = 20; this.lim.attack.value = 0.002; this.lim.release.value = 0.15;
+    comp.connect(this.sum); this.sum.connect(this.lim);
+    // safety: linear to 0.8, then a soft knee that never passes 0.98 (catches the few ms the limiter lets through)
+    const sc0 = c.createWaveShaper(), sn = 2049, scv = new Float32Array(sn);
+    for (let i = 0; i < sn; i++) { const x = (i / (sn - 1)) * 4 - 2, ax = Math.abs(x); scv[i] = Math.sign(x) * (ax <= 0.8 ? ax : 0.8 + 0.18 * Math.tanh((ax - 0.8) / 0.18)); }
+    sc0.curve = scv; sc0.oversample = '2x'; this.lim.connect(sc0); sc0.connect(c.destination); this.eqSet();
     const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
@@ -80,7 +86,7 @@ export class Audio {
       const f = c.createBiquadFilter(); f.type = type; const g = c.createGain(); g.gain.value = 0; const p = c.createStereoPanner ? c.createStereoPanner() : null;
       s.connect(f); f.connect(g); if (p) { g.connect(p); p.connect(this.sBus); } else g.connect(this.sBus); s.start(Math.random()); return { f, g, p }; };
     // (the hurricane has its own limiter into the output, so its roar never squashes the thunder and bangs)
-    this.sBus = c.createGain(); this.sBus.gain.value = this.vol; const sc = c.createDynamicsCompressor(); sc.threshold.value = -10; sc.ratio.value = 4; this.sBus.connect(sc); sc.connect(c.destination);
+    this.sBus = c.createGain(); this.sBus.gain.value = this.vol; const sc = c.createDynamicsCompressor(); sc.threshold.value = -10; sc.ratio.value = 4; this.sBus.connect(sc); sc.connect(this.sum); this.eqSet();
     this.sLow = sl('lowpass'); this.sHowl = sl('bandpass'); this.sLvl = 0; this.sG = 0; this.sGV = 0;
     this.tSub = bl('lowpass'); this.tRoll = bl('bandpass'); this.tLvl = 0; this.tRollW = 0; this.tRollV = 0;
     this.rumbleN = loop(90, 0.7, 'lowpass');
@@ -119,8 +125,10 @@ export class Audio {
     if (!this.eqDip) return;
     this.eqDip.frequency.value = P('master', 'dipF'); this.eqDip.gain.value = P('master', 'dip'); this.eqDip.Q.value = P('master', 'dipQ');
     this.eqTop.frequency.value = P('master', 'top');
+    const g = this.vol * Math.pow(10, P('master', 'trim') / 20); this.master.gain.value = g; if (this.sBus) this.sBus.gain.value = g;
+    this.lim.threshold.value = P('master', 'limit');
   }
-  setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; if (this.sBus) this.sBus.gain.value = v; }
+  setVolume(v) { this.vol = v; this.eqSet(); }
   frame(speed, rumble, beam, flow = 0, shards = 0) {
     if (!this.ctx) return;
     this.eqSet();

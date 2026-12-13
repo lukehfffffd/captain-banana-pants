@@ -118,3 +118,4 @@
 - v5.77: Cut-corner quarter-rounds on all towers now ride with falling sections (ride decor), instead of vanishing when the collapse starts.
 - v5.78: Passing-glass tinkle: sparse glassy pings loop, level = shards in flight (>8 m/s) within 20 m, only after 0.6 s without smashing (main.js counts every 4 frames).
 - v5.79: Passing glass is now mostly shhh (fluttering bright noise, 2.8-7 kHz) with only a hint of pings (0.15).
+- v5.80: final limiter + soft safety clip on the summed output (main + hurricane), overall trim -6 dB (lab: master trim/limit).
