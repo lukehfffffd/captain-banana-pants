@@ -179,13 +179,13 @@ function willis(x0, z0) {
   const boxes = [];
   for (let ix = 0; ix < 3; ix++) for (let iz = 0; iz < 3; iz++) if (!(ix < 2 && iz === 1)) boxes.push([ix * 3, ix * 3 + 3, 0, H[ix][iz], iz * 3, iz * 3 + 3, 0]);
   boxes.push([0, 6, 0, 108, 3, 6, 0]); // west + centre tubes: the top, as one box
-  return spec({ x0, z0, w: 68.6, d: 68.6, nx: 9, nz: 9, ny: 108, fh: 4.09, style: 0, seed: 51, plan: 'core', decor: 'twinmast', tough: 1.7, boxes, styles: [[0, 4, 2]] });
+  return spec({ x0, z0, w: 68.6, d: 68.6, nx: 9, nz: 9, ny: 108, fh: 4.09, style: 0, seed: 51, plan: 'core', decor: 'twinmast', tough: 1.35, boxes, styles: [[0, 4, 2]] });
 }
 // Eureka Tower (Southbank): dark blue glass with pale lines, gold glass on the top floors, a red stripe
 // down the east face; the top few floors step back.
 function eureka(x0, z0) {
   const boxes = [[0, 5, 0, 81, 0, 5, 0], [0, 5, 81, 87, 0, 5, 1], [0, 5, 87, 91, 0, 3, 1]];
-  return spec({ x0, z0, w: 42, d: 38, nx: 5, nz: 5, ny: 91, fh: 3.26, style: 0, seed: 41, plan: 'core', decor: 'redstripe', tough: 1.7, boxes, styles: [[0, 4, 0], [4, 2, 3]] });
+  return spec({ x0, z0, w: 42, d: 38, nx: 5, nz: 5, ny: 91, fh: 3.26, style: 0, seed: 41, plan: 'core', decor: 'redstripe', tough: 1.35, boxes, styles: [[0, 4, 0], [4, 2, 3]] });
 }
 // 270 Park Avenue (NYC, JPMorgan Chase HQ): a tall open lobby with fan columns on the long faces, then a
 // shaft that breaks into staggered tiers, each stepping in on alternate sides, up to a narrow bronze crown.
@@ -197,7 +197,7 @@ function parkAve(x0, z0) {
     [0, 8, 4, 36, 0, 9, 0], // shaft
     [1, 7, 36, 52, 0, 9, 0], [2, 6, 52, 64, 0, 9, 0], [3, 5, 64, 74, 0, 9, 1], // tiers, then the top
   ];
-  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 74, fh: 5.5, style: 6, seed: 52, plan: 'core', decor: 'fans', tough: 1.7, boxes, styles: [[6, 3, 2], [6, 4, 2]] });
+  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 74, fh: 5.5, style: 6, seed: 52, plan: 'core', decor: 'fans', tough: 1.35, boxes, styles: [[6, 3, 2], [6, 4, 2]] });
 }
 
 export function genCity(seed = 1835) {
@@ -215,10 +215,10 @@ export function genCity(seed = 1835) {
     return h;
   };
 
-  const make = (x0, x1, z0, z1, zone) => {
+  const make = (x0, x1, z0, z1, zone, hSet) => {
     const w = x1 - x0, d = z1 - z0;
     if (w < 5 || d < 5) return;
-    const h = height((x0 + x1) / 2, (z0 + z1) / 2, zone);
+    const h = hSet ?? height((x0 + x1) / 2, (z0 + z1) / 2, zone);
     let style;
     if (h < 28) style = R() < 0.5 ? 3 : [1, 2, 7, 2][(R() * 4) | 0];
     else if (h < 90) style = [0, 1, 2, 6, 3, 7, 0, 2][(R() * 8) | 0];
@@ -266,8 +266,12 @@ export function genCity(seed = 1835) {
   for (let i = 0; i < 8; i++) {
     const x0 = NS_X[i] + 15, x1 = NS_X[i + 1] - 15;
     if (i !== 1 && i !== 3 && i !== 4) { fill(x0, x1, -628, -525, 'cbd'); fill(x0, x1, -515, -415, 'cbd'); }
+    // the low rows north of Franklin St are grass now; still generated (and dropped) so the random sequence,
+    // and so every building after them, stays as it was
+    const keep = specs.length, keepP = plazas.length;
     fill(x0, x1, -890, -776, 'low');
     fill(x0, x1, -766, -652, 'low');
+    specs.length = keep; plazas.length = keepP;
   }
   // Docklands
   fill(-1250, -830, 215, 385, 'dock');
@@ -309,8 +313,18 @@ export function genCity(seed = 1835) {
   specs.push(spec({ x0: 290, z0: 452, w: 44, d: 14, h: 13, style: 0, glass: 4, frame: 2, seed: 76, yaw: 0.06 })); // riverside glass hall
 
   // Landmarks north of Fitzroy Gardens: Willis Tower and 270 Park Avenue (approximate massing)
-  specs.push(willis(985, -420));
-  specs.push(parkAve(1085, -435));
+  specs.push(willis(860, -440));
+  specs.push(parkAve(1176, -450));
+  // between them: two rows of mid-size buildings, two of them ordinary towers
+  for (const [z0, z1, row] of [[-456, -412, 0], [-406, -362, 1]]) {
+    let x = 945, k = 0;
+    while (x < 1150) {
+      const xe = Math.min(1160, x + 22 + R() * 16);
+      const big = row === 0 && (k === 1 || k === 4);
+      make(x + 0.4, xe - 0.4, z0, z1, 'cbd', big ? 140 + R() * 50 : 30 + R() * 50);
+      x = xe + 4; k++;
+    }
+  }
 
   // Southbank: wasteland, plus a few giants
   specs.push(eureka(20, 630));

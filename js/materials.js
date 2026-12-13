@@ -385,6 +385,7 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
   float n = fbm(p*.004), n2 = vnoise(p*.07), n3 = vnoise(p*.9);
   col = mix(vec3(.30,.38,.18), vec3(.58,.52,.32), smoothstep(.35,.72,n)) * (.86 + .28*n2);
   col *= .86 + .28*hash12(floor(p/170.));
+  vec3 plain = col;
   float rz = riverZ(p.x);
   float rr = length(p);
   if (p.y > rz && rr < 2700.) { // southern wasteland
@@ -447,6 +448,8 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
   // parks
   bool park = inR(p, vec4(-585.,-415.,-628.,-415.)) || inR(p, vec4(910.,1190.,-260.,190.)) || inR(p, vec4(830.,900.,40.,190.))
     || (inR(p, vec4(400.,900.,484.,700.)) && p.y < rz - 52.);
+  // north of Franklin St: open grass either side of the streets
+  if (!road && inR(p, vec4(-815.,815.,-920.,-652.))) col = plain; // the same grass as the plains beyond, so no seam
   if (park) {
     col = mix(vec3(.20,.34,.12), vec3(.32,.44,.18), fbm(p*.05)) * (.88 + .2*n3);
     float path = abs(sin(p.x*.02)*40. + mod(p.y, 60.) - 30.);

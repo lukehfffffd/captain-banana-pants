@@ -67,3 +67,4 @@
 - v5.26: while a landmark-size building (2000+ cells) collapses, the world steps a fixed 1/30 s per frame and drawing holds 30 fps (no slow-mo; heavy frames slow the fall instead of jumping)
 - v5.27: 270 Park reworked after a render: staggered tiers stepping in on alternate sides, bronze fin facade, X braces on every tier face, narrow crown
 - v5.28: 270 Park: long faces straight, only the short ends step in, bronze diamonds on the stepped ends. Landmarks get tough 1.7 (support must fall further before a level fails; shoves count less); collapse physics unchanged
+- v5.29: landmark toughness 1.7 -> 1.35; Willis and 270 Park moved apart (x 860 / 1176) with two rows of mid-size buildings and two ordinary towers between; low rows north of Franklin St removed (still generated then dropped, to keep the random sequence) and grassed like the plains
