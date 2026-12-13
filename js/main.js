@@ -383,7 +383,7 @@ const H = {
   pos: new THREE.Vector3(200, 70, 470), vel: new THREE.Vector3(), face: Math.PI,
   mode: 'fly', modeT: 0, dashPower: 0, punchT: 0, cool: { punch: 0, pound: 0, meteor: 0 }, held: null, sonic: false, target: new THREE.Vector3(),
 };
-let shake = 0, hitStop = 0, slowMo = 0;
+let shake = 0, shakeT = 0, hitStop = 0, slowMo = 0;
 const SLOW = 3;
 const CRUISE = 30, SMASH_V = 20;
 const camF = new THREE.Vector3(), camR = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -626,9 +626,15 @@ function updateCamera(dt) {
   camera.position.y += 0.5;
   const gy = groundHeight(camera.position.x, camera.position.z) + 0.8;
   if (camera.position.y < gy) camera.position.y = gy;
-  if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; camera.position.z += (Math.random() - 0.5) * shake; }
+  // shake: a smooth wobble (a few overlapping sines at 5-13 Hz), mostly in the camera's angle, so the hero stays
+  // put on screen instead of buzzing with a fresh random offset every frame
+  shakeT += dt;
+  const sk = Math.min(shake, 1.4), q = shakeT;
+  const n1 = Math.sin(q * 31.0) * 0.6 + Math.sin(q * 53.0 + 1.3) * 0.4, n2 = Math.sin(q * 37.0 + 2.1) * 0.6 + Math.sin(q * 61.0 + 0.4) * 0.4, n3 = Math.sin(q * 43.0 + 4.2) * 0.7 + Math.sin(q * 71.0 + 3.3) * 0.3;
+  if (sk > 0) camera.position.y += n3 * sk * 0.12;
   shake = Math.max(0, shake - dt * 1.6);
   camera.lookAt(_w.copy(camera.position).add(cF));
+  if (sk > 0) { camera.rotateX(n1 * sk * 0.04); camera.rotateY(n2 * sk * 0.04); camera.rotateZ(n3 * sk * 0.018); }
   const fov = 66 + Math.min(1, Math.max(0, (speed - 25) / 140)) * 24;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
 }
@@ -761,7 +767,7 @@ function frame(now) {
   bloom.strength = 0.22 + 0.5 * U.night.value;
   bloom.threshold = 0.9 - 0.25 * U.night.value;
   audio.frame(sp, city.rumble, H.heat);
-  if (city.blocks.length) { let near = 1e9; for (const c of city.blocks) near = Math.min(near, c.pos.distanceTo(H.pos)); shake = Math.max(shake, Math.min(0.7, city.rumble * 0.004) * Math.max(0.15, 1 - near / 600)); }
+  if (city.blocks.length) { let near = 1e9; for (const c of city.blocks) near = Math.min(near, c.pos.distanceTo(H.pos)); const fall = Math.max(0, 1 - near / 450); shake = Math.max(shake, Math.min(0.7, city.rumble * 0.004) * fall * fall); } // collapse rumble fades out by 450 m
   lodT -= dt; if (lodT <= 0) { city.lod(camera.position); lodT = 0.5; }
   // adaptive resolution
   if (++frames % 60 === 0) {
