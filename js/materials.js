@@ -314,6 +314,7 @@ float mdH(vec2 p, out float cover){
     vec2 q = vec2(c*v.x - s*v.y, s*v.x + c*v.y), hb = uMa[k].zw;
     // organic (w = 1, the Burj): rounder ends and a wavy, warped outline instead of a neat rounded rectangle
     float org = uMb[k].w, m = min(hb.x, hb.y), cr = .55 + .4*org, r = m*cr + 2.;
+    if (length(q) > length(hb) + r + org*m*.35) continue; // far from this heap: skip the noise
     q += org * m * .7 * (vec2(vnoise(p*.03 + float(k)*3.1), vnoise(p*.03 + 11.7 + float(k)*5.3)) - .5);
     float dd = length(max(abs(q) - max(hb - m*cr, 0.), 0.));
     if (dd > r) continue;
@@ -367,6 +368,7 @@ float mdH(vec2 p, out float cover){
     vec2 q = vec2(c*v.x - s*v.y, s*v.x + c*v.y), hb = uMa[k].zw;
     // organic (w = 1, the Burj): rounder ends and a wavy, warped outline instead of a neat rounded rectangle
     float org = uMb[k].w, m = min(hb.x, hb.y), cr = .55 + .4*org, r = m*cr + 2.;
+    if (length(q) > length(hb) + r + org*m*.35) continue; // far from this heap: skip the noise
     q += org * m * .7 * (vec2(vnoise(p*.03 + float(k)*3.1), vnoise(p*.03 + 11.7 + float(k)*5.3)) - .5);
     float dd = length(max(abs(q) - max(hb - m*cr, 0.), 0.));
     if (dd > r) continue;

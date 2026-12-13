@@ -440,8 +440,9 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       }
       const ball = { x: 0, z: 0, tx: 0, tz: 0, v: 0, hold: 0 };
       let acc = 0, gone = 0;
-      match = { panic: false, update(dt) {
+      match = { panic: false, update(dt, cam) {
         if (gone > 4) { plane.visible = false; return; }
+        if (cam && Math.hypot(cam.x - STADIUM.x, cam.z - STADIUM.z) > 700) return; // too far to see the players: hold the last frame
         acc += dt; if (acc < 1 / 12) return; dt = acc; acc = 0;
         if (this.panic) gone += dt;
         // the ball: held a moment, then kicked or handballed somewhere new
@@ -1030,6 +1031,7 @@ function bigCollapse() {
   for (const c of city.blocks) if (!c.dead && c.b && c.b.N >= BIG_CELLS && c.count > 150) return true;
   return false;
 }
+let realMs = 16, prevReal = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   if (started && bigCollapse()) lockT = 1.5; // and a moment after, so it doesn't flicker on and off
@@ -1037,6 +1039,9 @@ function frame(now) {
   if (lock && now - last < 1000 * LOCK_DT - 4) return; // skip this vsync: hold 30 fps
   let dt = lock ? LOCK_DT : Math.min(0.05, (now - last) / 1000); last = now;
   if (lock) lockT -= Math.min(0.1, dt);
+  // real frame time (the lock fixes dt): the Burj's heavy dust thins when the device can't keep up
+  if (prevReal) realMs = realMs * 0.9 + Math.min(100, now - prevReal) * 0.1; prevReal = now;
+  fx.slow = realMs > (lock ? 37 : 25);
   frameMs = frameMs * 0.95 + (dt * 1000) * 0.05;
   if (menuOpen) dt = 0;
   if (hitStop > 0) { hitStop -= dt; dt *= 0.25; }
@@ -1052,7 +1057,7 @@ function frame(now) {
     frags.update(dt);
     wrecks.update(dt);
     traffic.update(dt);
-    if (match) match.update(dt);
+    if (match) match.update(dt, camera.position);
     for (const tr of trams.list) if (tr.state === 'fly') for (const c of tr.cars) if (c.vel.lengthSq() > 196) traffic.hit(c.pos, 2.5, c.vel); // a thrown tram ploughs the traffic
     trams.update(dt, city, fx, (p, n) => { audio.hit(n); shake = Math.max(shake, 0.3); });
     fx.update(dt, city);

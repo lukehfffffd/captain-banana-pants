@@ -486,6 +486,19 @@ class SpatialIndex {
 
 // A large falling section: rigid until it hits something, then sheds floors as plates where it crushes.
 const _ZM = new THREE.Matrix4().makeScale(0, 0, 0);
+// decoration on one cell, from a per-cell index (built lazily, rebuilt if the list has grown): a crushed cell
+// no longer scans every piece on a big building (a Burj wing carries ~240)
+const NONE = [];
+function decorAt(o, i, key = 'decor') {
+  const list = o[key]; if (!list || !list.length) return NONE;
+  let ix = o['_ix_' + key];
+  if (!ix || ix.n !== list.length) {
+    ix = new Map(); ix.n = list.length;
+    for (const d of list) { let a = ix.get(d.cell); if (!a) ix.set(d.cell, a = []); a.push(d); }
+    o['_ix_' + key] = ix;
+  }
+  return ix.get(i) || NONE;
+}
 export class Block {
   constructor(city, src, list, mode, pivot, axis) {
     const b = src.b;
@@ -532,7 +545,7 @@ export class Block {
     if (city.onCellsMoved) city.onCellsMoved(src, moved, this);
   }
   // decoration riding on this block (city.onCellsMoved): it goes when the cell it hangs on goes
-  dropRider(i) { if (this.riders) for (const r of this.riders) if (r.alive && r.cell === i) { r.alive = false; r.mesh.setMatrixAt(r.inst, _ZM); r.mesh.instanceMatrix.needsUpdate = true; } }
+  dropRider(i) { if (this.riders) for (const r of decorAt(this, i, 'riders')) if (r.alive) { r.alive = false; r.mesh.setMatrixAt(r.inst, _ZM); r.mesh.instanceMatrix.needsUpdate = true; } }
   localToWorld(L, out) { return out.copy(L).sub(this.com).applyQuaternion(this.quat).add(this.pos); }
   worldQuat(out) { return out.copy(this.quat); }
   update(dt, city) {
@@ -1163,7 +1176,7 @@ export class City {
     else this.fx.chunk(_v, dir, size, fxLevel, part === 3 && t === T.HERIT);
     if (cellEmpty(b, i)) { b.cells[i] = 0; b.alive--; this.cells++; }
     if (part === 2 || part === 3 || part === 0) this.markDirty(b);
-    for (const d of b.decor) if (d.cell === i && d.alive && !b.roof[i] && this.onDecor) this.onDecor(d, b);
+    for (const d of decorAt(b, i)) if (d.alive && !b.roof[i] && this.onDecor) this.onDecor(d, b);
     this.checkEmpty(b);
     return true;
   }
@@ -1208,7 +1221,7 @@ export class City {
     b.cells[i] = 0; b.alive--; this.cells++;
     this.tonnes += b.cw * b.cd * 0.9;
     this.markDirty(b);
-    for (const d of b.decor) if (d.cell === i && d.alive && this.onDecor) this.onDecor(d, b);
+    for (const d of decorAt(b, i)) if (d.alive && this.onDecor) this.onDecor(d, b);
     this.checkEmpty(b);
   }
   // group crushed cells per object and level; flushed each frame into falling floor plates

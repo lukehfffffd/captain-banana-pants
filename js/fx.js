@@ -164,8 +164,11 @@ class Billboards {
     if (this.grey) { const m = (r + g + b) / 3; r += (m - r) * this.grey; g += (m - g) * this.grey; b += (m - b) * this.grey; } // concrete dust reads grey, with a trace of warmth
     this.col[i * 3] = r; this.col[i * 3 + 1] = g; this.col[i * 3 + 2] = b;
     this.life[i] = life; this.life0[i] = life; this.grow[i] = grow; this.a0[i] = alpha; this.gr[i] = gravity;
+    this.idle = Math.max(this.idle || 0, life); // the pool runs until its longest-lived puff is gone
   }
   update(dt) {
+    if (!(this.idle > 0)) return; // nothing alive: skip the whole pool
+    this.idle -= dt;
     const { pos, data, V } = this;
     const drag = Math.exp(-dt * 0.9);
     for (let i = 0; i < this.max; i++) {
@@ -216,7 +219,7 @@ export class FX {
     this.budget = 0; this.dustBudget = 0; this.tick = 0;
     this.light = new THREE.Color(1, 1, 1);
   }
-  frameStart() { this.budget = 170; this.dustBudget = 26; this.bandBudget = 14; this.bandBig = 2; this.chunkDust = this.noDust > 0 ? 0 : 4; }
+  frameStart() { this.budget = 170; this.dustBudget = 26; this.bandBudget = 14; this.bandBig = this.slow ? 1 : 2; this.chunkDust = this.noDust > 0 ? 0 : 4; }
   concrete(v) { return _c.setRGB(0.55 + v, 0.54 + v, 0.51 + v); }
 
   cellBurst(p, b, facade, level, dir) {
@@ -279,7 +282,7 @@ export class FX {
   // the end of a pancake: a big, slow, billowing cloud rolling out from the base
   endCloud(x, y, z, R, big = false) {
     // (big: the Burj, a denser, wider cloud that lasts ~18-24 s and hides its heap as it rises)
-    const n = big ? 50 : Math.min(40, 14 + Math.round(R * 0.8)), sb = big ? 1.6 : 1;
+    const n = big ? (this.slow ? 30 : 50) : Math.min(40, 14 + Math.round(R * 0.8)), sb = big ? 1.6 : 1; // (thinner when the device is struggling)
     for (let k = 0; k < n; k++) {
       const a = Math.random() * Math.PI * 2, r = R * (0.15 + Math.random() * 0.45), sp = 1.5 + Math.random() * 3; // kept tight round the footprint
       // puffs swell to about 3.3x their start size over a 14 s life; start them small so the whole cloud stays ~3 building widths across
