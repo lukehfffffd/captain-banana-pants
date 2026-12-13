@@ -103,3 +103,4 @@
 - v5.62: Bass bangs (driven brown-noise boom + punch, outdoor echo): one per pancake floor, in sync; occasional random ones in the roar and one at collapse start. Beat crackle restored to 0.18.
 - v5.63: Bass bangs louder (bang master 2, per-floor 1.8, roar bangs 2.2, punch 0.9). Full thunder roar only in flow state (city.flow: crushes by drop blocks past 8 beats with no hold); 30% before; no swell at collapse start.
 - v5.64: Full-flow hurricane layer (storm group): deep roaring wind + rising/falling howl, gusting, swirling left-right, follows city.flow with 1.2 s build and 3 s ease-out.
+- v5.65: Break-off crack (section spawn, chain joint snap) and impact thunder thump (city.onClap: velocity change vs 0.15 s-lagged reference x cells; drop >7 m/s, body >3 m/s, J>400).

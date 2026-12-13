@@ -601,9 +601,12 @@ city.onDecor = (d) => {
   if (d.onKill) d.onKill();
   for (let k = 0; k < 4; k++) fx.debris.spawn(d.p.x, d.p.y, d.p.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0.8 + Math.random() * 1.5, fx.concrete(0), 10);
 };
+city.onCrack = (p, n) => { const d = p.distanceTo(H.pos); if (n > 60 && d < 1500) audio.crack(n / 400, d); }; // (a falling chain snapping apart: a crack)
+city.onClap = (p, J) => { const d = p.distanceTo(H.pos); if (d < 1500) audio.clap(Math.min(1.5, J / 1500), d); if (d < 500) shake = Math.max(shake, Math.min(0.6, J / 8000) * (1 - d / 500)); };
 city.onFloorBeat = (c) => { const d = c.pos.distanceTo(H.pos); if (d < 1200) audio.floorBeat(d); if (d < 700) { shake = Math.max(shake, 0.25); } };
 city.onChunk = (c) => {
   audio.collapse();
+  { const d = c.pos.distanceTo(H.pos); if (d < 1500 && c.count > 40) audio.crack(c.count / 400, d); } // (a section breaking away: a crack)
   shake = Math.max(shake, 0.6);
   fx.burstDust(c.pos.clone().setY(c.oy * c.ch), 8, 5, 16);
   toast(c.count > 300 ? 'Collapse!' : 'Section down');

@@ -7,6 +7,12 @@ export const SND = {
   // collapse rumble as thunder: a deep sub layer and a rolling low-mid layer whose loudness swells and rolls at
   // random, both following how much is collapsing, with a long release so it rolls on after the crashing stops
   rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [0, 0, 5, 0.05], preFlow: [0.3, 0, 1, 0.01], flowK: [0.08, 0, 1, 0.005], booms: [2.2, 0, 6, 0.01], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.9, 0, 3, 0.01], bang: [2, 0, 6, 0.05], space: [0.4, 0, 1, 0.01] },
+  // break-off crack: concrete splitting. A rapid ragged run of sharp snaps (like the first crack of thunder) over
+  // ~0.1 s, a short gritty body, a little bass under it
+  crack: { gain: [1.3, 0, 5, 0.01], snaps: [6, 1, 20, 1], spread: [0.12, 0.01, 0.6, 0.01], f: [1600, 200, 6000, 20], q: [0.9, 0.1, 6, 0.05], snapDur: [0.025, 0.003, 0.2, 0.001], body: [0.6, 0, 3, 0.01], bodyF: [500, 80, 3000, 10], bodyDur: [0.5, 0.05, 3, 0.05], boom: [0.5, 0, 4, 0.01], gap: [80, 0, 1000, 10] },
+  // thunderclap: a big piece slamming into the ground or another building. A hard, mid crack then a huge bass bang
+  // with a long rolling echo; far away it arrives late and duller
+  clap: { gain: [1.5, 0, 5, 0.01], crack: [0.25, 0, 3, 0.01], crackF: [1400, 200, 6000, 20], crackDur: [0.08, 0.01, 0.5, 0.01], boom: [2.8, 0, 6, 0.01], roll: [1.2, 0, 4, 0.01], rollDur: [2.5, 0.2, 8, 0.1], min: [0.25, 0, 1, 0.01], gap: [120, 0, 1000, 10] },
   // full flow: the eye of a hurricane. A huge roaring wind (deep body + a howl that rises and falls) swirling
   // round you left to right, in only while a pancake is in full flow, easing out after
   storm: { gain: [1.2, 0, 4, 0.01], low: [1, 0, 3, 0.01], lowF: [260, 60, 1500, 10], howl: [0.45, 0, 2, 0.01], howlF: [480, 100, 2000, 10], howlQ: [3, 0.3, 12, 0.1], gustRate: [0.9, 0, 4, 0.05], gustDepth: [0.6, 0, 1, 0.01], swirl: [0.25, 0, 2, 0.01], attack: [1.2, 0.05, 6, 0.05], release: [3, 0.2, 12, 0.1] },
@@ -228,6 +234,26 @@ export class Audio {
     const o = c.createOscillator(); const f0 = 55 * r(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.5, t + 0.35);
     const og = c.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(G * P('rumble', 'punch'), t + 0.006); og.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
     o.connect(og); og.connect(this.bIn); o.start(t); o.stop(t + 0.5);
+  }
+  crack(k = 1, dist = 100) {
+    if (!this.ctx) return;
+    const now = performance.now(); if (now - (this.lastCrack || 0) < P('crack', 'gap')) return; this.lastCrack = now;
+    const c = this.ctx, t = c.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 400), dull = 0.35 + 0.65 * far;
+    const G = P('crack', 'gain') * Math.min(1.5, Math.max(0.3, k)) * (0.35 + 0.65 * far), n = P('crack', 'snaps'), sp = P('crack', 'spread');
+    for (let i = 0; i < n; i++) { const ti = t + sp * Math.pow(i / Math.max(1, n - 1), 1.5) + Math.random() * 0.01;
+      this.burst(P('crack', 'snapDur') * (0.5 + Math.random()), P('crack', 'f') * dull * (0.6 + Math.random() * 0.8), G * (1 - 0.5 * i / n) * (0.6 + Math.random() * 0.4), 'bandpass', P('crack', 'q'), ti, 0.001); }
+    this.burst(P('crack', 'bodyDur'), P('crack', 'bodyF') * dull, P('crack', 'body') * G, 'lowpass', 0.7, t + 0.01, 0.005, this.brown);
+    if (P('crack', 'boom') > 0) this.boomHit(P('crack', 'boom') * G * 0.4, t);
+  }
+  clap(k = 1, dist = 100) {
+    if (!this.ctx) return;
+    const now = performance.now(); if (now - (this.lastClap || 0) < P('clap', 'gap')) return; this.lastClap = now;
+    const c = this.ctx, t = c.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 400), dull = 0.35 + 0.65 * far;
+    const G = P('clap', 'gain') * Math.max(P('clap', 'min'), k) * (0.35 + 0.65 * far);
+    this.burst(P('clap', 'crackDur'), P('clap', 'crackF') * dull, P('clap', 'crack') * G, 'lowpass', 0.7, t, 0.002, this.brown);
+    this.boomHit(P('clap', 'boom') * G * 0.5, t);
+    this.burst(P('clap', 'rollDur') * (0.8 + Math.random() * 0.4), 140 * dull, P('clap', 'roll') * G, 'lowpass', 0.5, t + 0.05, 0.15, this.brown);
+    this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.3 * G); // (and the thunder swells)
   }
   debris(dist = 100) {
     if (!this.ctx) return;

@@ -4,7 +4,7 @@
 import { SND, SND_DEF } from './audio.js';
 
 const TITLES = {
-  hit: 'Smash (punching through walls, wrecks, trams)', beat: 'Pancake floor beat', rumble: 'Collapse rumble / thunder (continuous)', storm: 'Full-flow hurricane (eye of the storm)', debris: 'Debris landing (during collapses)',
+  hit: 'Smash (punching through walls, wrecks, trams)', beat: 'Pancake floor beat', rumble: 'Collapse rumble / thunder (continuous)', storm: 'Full-flow hurricane (eye of the storm)', clap: 'Thunder thump (piece hits ground / another section)', crack: 'Break-off crack (a section splitting away)', debris: 'Debris landing (during collapses)',
   collapse: 'Collapse start', boom: 'Ground pound / meteor boom', glass: 'Glass shattering', sonic: 'Sonic boom (over ~100 km/h)',
   bell: 'Tram bell', beam: 'Heat vision (continuous)', wind: 'Flying wind (continuous)',
 };
@@ -16,12 +16,12 @@ const NAMES = {
   airLo: 'treble edge min', airHi: 'treble edge max', airF: 'treble edge cutoff (Hz)', airDur: 'treble edge length (s)',
   crackle: 'debris crackle', crackleF: 'crackle pitch (Hz)', crackleDur: 'crackle length (s)',
   crack: 'crack level', crackF: 'crack pitch (Hz)', crackDur: 'crack length (s)',
-  vary: 'randomness', attack: 'attack softness (s)', delay: 'distance delay', far: 'distance dulling', max: 'max level', f: 'pitch / cutoff (Hz)', 'rumble.f': 'base layer cutoff (Hz)', sub: 'sub (deep) level', subF: 'sub cutoff (Hz)', roll: 'rolling level', rollF: 'rolling pitch (Hz)', rollRate: 'roll speed', rollDepth: 'roll depth', release: 'rolls on for (s)', kick: 'swell at collapse start', preFlow: 'roar before full flow (0-1)', flowK: 'how fast flow opens the roar', bang: 'bang master volume', booms: 'bass bang level', boomRate: 'extra random bangs per second', 'beat.boom': 'bass bang per floor', boomF: 'bang depth (Hz)', boomDur: 'bang length (s)', drive: 'grit / drive', punch: 'punch underneath', space: 'outdoor echo', thumpF: 'thump pitch (Hz)', 'rumble.gain': 'level per collapsing floor', low: 'roar level', lowF: 'roar depth (Hz)', howl: 'howl level', howlF: 'howl pitch (Hz)', howlQ: 'howl sharpness', swirl: 'swirl speed', 'storm.attack': 'builds over (s)', 'storm.release': 'eases out over (s)', 'storm.gain': 'level',
+  vary: 'randomness', attack: 'attack softness (s)', delay: 'distance delay', far: 'distance dulling', max: 'max level', f: 'pitch / cutoff (Hz)', 'rumble.f': 'base layer cutoff (Hz)', sub: 'sub (deep) level', subF: 'sub cutoff (Hz)', roll: 'rolling level', rollF: 'rolling pitch (Hz)', rollRate: 'roll speed', rollDepth: 'roll depth', release: 'rolls on for (s)', kick: 'swell at collapse start', preFlow: 'roar before full flow (0-1)', flowK: 'how fast flow opens the roar', bang: 'bang master volume', booms: 'bass bang level', boomRate: 'extra random bangs per second', 'beat.boom': 'bass bang per floor', boomF: 'bang depth (Hz)', boomDur: 'bang length (s)', drive: 'grit / drive', punch: 'punch underneath', space: 'outdoor echo', thumpF: 'thump pitch (Hz)', 'rumble.gain': 'level per collapsing floor', low: 'roar level', lowF: 'roar depth (Hz)', howl: 'howl level', howlF: 'howl pitch (Hz)', howlQ: 'howl sharpness', swirl: 'swirl speed', 'storm.attack': 'builds over (s)', 'storm.release': 'eases out over (s)', 'storm.gain': 'level', 'clap.boom': 'bass bang', snaps: 'snaps in the crack', spread: 'crack length (s)', 'crack.f': 'snap pitch (Hz)', 'crack.q': 'snap ring', snapDur: 'snap length (s)', 'crack.boom': 'bass under it', 'clap.roll': 'rolling echo', rollDur: 'echo length (s)', min: 'minimum size', 'clap.crack': 'crack level', 'clap.crackF': 'crack cutoff (Hz)', 'clap.crackDur': 'crack length (s)',
   gap: 'min gap between (ms)', impact: 'per-pane impact', impactLen: 'impact length (s)', push: 'energy per pane', dense: 'crash level', fade: 'crash fade (s)', sparse: 'falling shards level', tail: 'shards fade (s)',
   bright: 'brightness (Hz)', brightE: 'extra brightness when intense', low: 'low cut (Hz)', wet: 'room reverb', speedK: 'speed effect', dur: 'length (s)', 'bell.f1': 'note 1 (Hz)', 'bell.f2': 'note 2 (Hz)', 'wind.gain': 'level at speed',
   gapS: 'gap between notes (s)', jitter: 'wobble (Hz)', cutoff: 'cutoff (Hz)',
 };
-const ORDER = ['hit', 'beat', 'rumble', 'storm', 'debris', 'collapse', 'boom', 'glass', 'sonic', 'bell', 'beam', 'wind'];
+const ORDER = ['hit', 'beat', 'crack', 'clap', 'rumble', 'storm', 'debris', 'collapse', 'boom', 'glass', 'sonic', 'bell', 'beam', 'wind'];
 
 export function soundLab(audio, standalone = false) {
   let el = null, seq = null, dist = 150, hitN = 3, glassV = 120;
@@ -42,6 +42,8 @@ export function soundLab(audio, standalone = false) {
     beat: () => [btn('One beat', () => audio.floorBeat(dist)), btn('Pancake run', run), ctl('test distance (m)', 0, 1200, 10, dist, (v) => { dist = v; })],
     rumble: () => [btn('One bass bang', () => audio.boomHit(1)), btn('Building collapse (8 s)', () => { audio.collapse(); let k = 0; const iv = setInterval(() => { audio.rumbleOv = k < 50 ? 40 + 30 * Math.random() : -1; audio.flowOv = k < 50 ? Math.max(0, (k - 20) * 1.5) : -1; if (++k > 50) clearInterval(iv); if (k % 4 === 0 && k < 50) audio.floorBeat(dist); }, 100); }), ctl('test rumble (-1 = off)', -1, 80, 1, audio.rumbleOv ?? -1, (v) => { audio.rumbleOv = v; }), ctl('test flow (-1 = off)', -1, 40, 1, audio.flowOv ?? -1, (v) => { audio.flowOv = v; })],
     collapse: () => [btn('Play', () => audio.collapse())],
+    crack: () => [btn('Small break', () => audio.crack(0.3, dist)), btn('Big break', () => audio.crack(1, dist)), btn('Huge break', () => audio.crack(1.5, dist)), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],
+    clap: () => [btn('Small piece', () => audio.clap(0.3, dist)), btn('Big piece', () => audio.clap(1, dist)), btn('Huge (Burj section)', () => audio.clap(1.5, dist)), ctl('test distance (m)', 0, 1500, 10, dist, (v) => { dist = v; })],
     storm: () => [btn('Hurricane test (10 s of full flow)', () => { let k = 0; const iv = setInterval(() => { audio.rumbleOv = k < 100 ? 50 : -1; audio.flowOv = k < 100 ? 30 : -1; if (++k > 100) clearInterval(iv); }, 100); })],
     debris: () => [btn('Play', () => audio.debris(dist)), btn('Debris shower', () => { clearTimeout(seq); let i = 0; const go = () => { audio.debris(dist * (0.5 + Math.random())); if (++i < 25) seq = setTimeout(go, 40 + Math.random() * 150); }; go(); })],
     boom: () => [btn('Small', () => audio.boom(0.7)), btn('Big', () => audio.boom(1.6))],

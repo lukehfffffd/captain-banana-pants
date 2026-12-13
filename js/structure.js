@@ -1505,7 +1505,7 @@ export class City {
           const d = _t1.length(), ex = d - j.slack;
           if (ex <= 0) continue; // floors between them have pancaked: free play until they close up again
           _t1.multiplyScalar(ex / d);
-          if (ex > ((A.lying || B.lying) ? a.brk * 0.4 : a.brk)) { a.ok = false; this.rumble += 8; if (this.onCrack) this.onCrack(_a1); continue; }
+          if (ex > ((A.lying || B.lying) ? a.brk * 0.4 : a.brk)) { a.ok = false; this.rumble += 8; if (this.onCrack) this.onCrack(_a1, Math.min(A.count, B.count)); continue; }
           const rA = _t3.subVectors(_a1, A.pos), rB = _t4.subVectors(_a2, B.pos);
           _t5.crossVectors(B.angVel, rB).add(B.vel).sub(_t6.crossVectors(A.angVel, rA).add(A.vel));
           _t5.multiplyScalar(Cd).addScaledVector(_t1, K).multiplyScalar(h);
@@ -1691,6 +1691,18 @@ export class City {
     this.stepHinges(dt);
     this.stepBodies(dt);
     for (let j = 0; j < this.blocks.length; j++) this.blocks[j].update(dt, this);
+    // thunderclaps: a big piece whose velocity changes sharply in one step (hitting the ground, another building
+    // or another piece). Impulse = speed change x cells; pancake crushing is left to the floor beats.
+    if (this.onClap) for (const c of this.blocks) {
+      if (c.dead || c.hinged) { c.lv = null; continue; }
+      if (c.lv) {
+        const dv = Math.hypot(c.vel.x - c.lv.x, c.vel.y - c.lv.y, c.vel.z - c.lv.z), J = dv * c.count;
+        if (dv > (c.mode === 'drop' ? 7 : 3) && J > 400 && this.time - (c.clapT || -9) > 0.6 && this.time - (this.clapT || -9) > 0.12) {
+          c.clapT = this.clapT = this.time; this.onClap(c.pos, J);
+        }
+      } else c.lv = new THREE.Vector3();
+      c.lv.lerp(c.vel, Math.min(1, dt / 0.15)); // (a reference that lags ~0.15 s: a hit spread over a few steps still counts)
+    }
     if (this.blocks.some((c) => c.dead)) this.blocks = this.blocks.filter((c) => !c.dead);
     this.flushPlates();
   }
