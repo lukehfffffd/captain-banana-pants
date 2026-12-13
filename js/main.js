@@ -227,7 +227,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       const x0 = bx[0] * b.cw, z0 = bx[4] * b.cd, cx = x0 + w / 2, cz = z0 + d / 2;
       // plant on lower roofs and on the main roof unless an ornament takes it
       const kind = k === hi ? b.decorKind : null;
-      if (b.styles[0].style !== 3 && kind !== 'helipad' && kind !== 'pyramid' && b.decorKind !== 'swfc' && b.decorKind !== 'stand') { // (no plant on the SWFC's stair-stepped curves)
+      if (b.styles[0].style !== 3 && kind !== 'helipad' && kind !== 'pyramid' && b.decorKind !== 'swfc' && b.decorKind !== 'stand' && b.decorKind !== 'burjwing' && b.decorKind !== 'burjspire') { // (no plant on the SWFC's stair-stepped curves)
         const n = 1 + ((b.id + k) % 3);
         for (let j = 0; j < n; j++) {
           const lx = x0 + w * (0.2 + 0.6 * (((b.id * 13 + j * 7 + k) % 10) / 10)), lz = z0 + d * (0.2 + 0.6 * (((b.id * 3 + j * 5 + k) % 10) / 10));
@@ -273,37 +273,42 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     }
     im.castShadow = k !== 'halo' && k !== 'beacon'; im.receiveShadow = k !== 'beacon'; scene.add(im);
   }
-  // cut corners: a quarter-round in each notch, one per floor, drawn with the building's own facade (the shell
-  // material, fed the same per-piece style data as the walls) so windows and floor lines run round the curve.
-  // One instanced mesh per quadrant, so each geometry already faces the right way in building space.
+  // curved facade pieces, one per floor, drawn with the building's own facade (the shell material, fed the same
+  // per-piece style data as the walls) so windows and floor lines run round the curve. Each piece fills a box in
+  // building space ({ b, st, x, y, z: low corner; dx, dy, dz: size; cell: the cell it hangs on }); its geometry
+  // already faces the right way inside a unit cube, so one instanced mesh per geometry.
+  const facadePieces = (geo, L) => {
+    if (!L.length) return;
+    const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), vv = new THREE.Vector3(), ss = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0);
+    const g = geo.clone(), n = L.length, sa = new Float32Array(n * 4), sb = new Float32Array(n * 4), dm = new Float32Array(n * 3), of = new Float32Array(n * 4);
+    const im = new THREE.InstancedMesh(g, mats.shell, n);
+    L.forEach((r, i) => {
+      const b = r.b, S = b.styles[r.st] || b.styles[0];
+      sa.set([b.ch, S.bw, S.ww, S.wh], i * 4); sb.set([S.seed, S.style, S.glass, S.frame], i * 4);
+      dm.set([r.dx, r.dy, r.dz], i * 3); of.set([r.x, r.y, r.z, b.H], i * 4);
+      b.toWorld(r.x + r.dx / 2, r.y + r.dy / 2, r.z + r.dz / 2, vv);
+      im.setMatrixAt(i, mm.compose(vv, qq.setFromAxisAngle(UPY, b.yaw), ss.set(r.dx, r.dy, r.dz)));
+      b.decor.push({ cell: r.cell, alive: true, inst: i, mesh: im, p: vv.clone() });
+    });
+    g.setAttribute('aSA', new THREE.InstancedBufferAttribute(sa, 4)); g.setAttribute('aSB', new THREE.InstancedBufferAttribute(sb, 4));
+    g.setAttribute('aDim', new THREE.InstancedBufferAttribute(dm, 3)); g.setAttribute('aOff', new THREE.InstancedBufferAttribute(of, 4));
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+    scene.add(im);
+  };
   {
+    // cut corners on black-glass towers: a quarter-round in each notch, hung on the cell beside it
     const quads = [[0, -0.5, -0.5], [Math.PI, 0.5, 0.5], [Math.PI / 2, -0.5, 0.5], [-Math.PI / 2, 0.5, -0.5]];
     const lists = quads.map(() => []);
     for (const b of city.buildings) for (const [x0, x1, y0, y1, z0, z1, st] of b.roundBoxes || []) {
-      // notch cell, neighbour cell (what it hangs on) for each quadrant, matching quads[]
       const cells = [[x1 - 1, z1 - 1, x1 - 2, z1 - 1], [x0, z0, x0 + 1, z0], [x1 - 1, z0, x1 - 2, z0], [x0, z1 - 1, x0 + 1, z1 - 1]];
-      cells.forEach(([ix, iz, nx2, nz2], q) => { for (let y = y0; y < y1; y++) lists[q].push({ b, ix, iz, y, st, cell: (y * b.nz + nz2) * b.nx + nx2 }); });
+      cells.forEach(([ix, iz, nx2, nz2], q) => { for (let y = y0; y < y1; y++) lists[q].push({ b, st, x: ix * b.cw, y: y * b.ch, z: iz * b.cd, dx: b.cw, dy: b.ch, dz: b.cd, cell: (y * b.nz + nz2) * b.nx + nx2 }); });
     }
-    const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), vv = new THREE.Vector3(), ss = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0);
-    quads.forEach(([rot, tx, tz], q) => {
-      const L = lists[q];
-      if (!L.length) return;
-      const g = new THREE.CylinderGeometry(1, 1, 1, 6, 1, false, 0, Math.PI / 2).rotateY(rot).translate(tx, 0, tz);
-      const n = L.length, sa = new Float32Array(n * 4), sb = new Float32Array(n * 4), dm = new Float32Array(n * 3), of = new Float32Array(n * 4);
-      const im = new THREE.InstancedMesh(g, mats.shell, n);
-      L.forEach((r, i) => {
-        const b = r.b, S = b.styles[r.st] || b.styles[0];
-        sa.set([b.ch, S.bw, S.ww, S.wh], i * 4); sb.set([S.seed, S.style, S.glass, S.frame], i * 4);
-        dm.set([b.cw, b.ch, b.cd], i * 3); of.set([r.ix * b.cw, r.y * b.ch, r.iz * b.cd, b.H], i * 4);
-        b.toWorld((r.ix + 0.5) * b.cw, (r.y + 0.5) * b.ch, (r.iz + 0.5) * b.cd, vv);
-        im.setMatrixAt(i, mm.compose(vv, qq.setFromAxisAngle(UPY, b.yaw), ss.set(b.cw, b.ch, b.cd)));
-        b.decor.push({ cell: r.cell, alive: true, inst: i, mesh: im, p: vv.clone() });
-      });
-      g.setAttribute('aSA', new THREE.InstancedBufferAttribute(sa, 4)); g.setAttribute('aSB', new THREE.InstancedBufferAttribute(sb, 4));
-      g.setAttribute('aDim', new THREE.InstancedBufferAttribute(dm, 3)); g.setAttribute('aOff', new THREE.InstancedBufferAttribute(of, 4));
-      im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
-      scene.add(im);
-    });
+    quads.forEach(([rot, tx, tz], q) => facadePieces(new THREE.CylinderGeometry(1, 1, 1, 6, 1, false, 0, Math.PI / 2).rotateY(rot).translate(tx, 0, tz), lists[q]));
+    // Burj wing tips: a rounded lobe past the tip of every floor, so the Y reads soft; it steps back with the tip
+    const lobes = [];
+    for (const b of city.buildings) if (b.decorKind === 'burjwing') for (const [, n, y0, y1] of b.boxes)
+      for (let y = y0; y < y1; y++) lobes.push({ b, st: 0, x: n * b.cw, y: y * b.ch, z: 0, dx: 9, dy: b.ch, dz: b.D, cell: (y * b.nz + (y & 1)) * b.nx + n - 1 });
+    facadePieces(new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1, false, 0, Math.PI).scale(2, 1, 1).translate(-0.5, 0, 0), lobes);
   }
   // stadium stands: each tier of each segment carries a sloped crowd panel (rows of seats, nearly all full),
   // laid on the line from the step behind to this step, so the stepped boxes read as a smooth rake. One panel per
@@ -500,12 +505,35 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
         }
       }
     } else if (b.decorKind === 'burjspire') {
-      // the spire: a slim tapering steel needle in three stages
+      // the top: a short tapering crown off the last cell, then one long thin steel needle with a red light
       const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.85, roughness: 0.25 });
       const g = new THREE.Group();
-      for (const [r0, r1, h, y] of [[6, 4.5, 60, 30], [4.5, 2.6, 90, 105], [2.6, 0.4, 90, 195]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 8), steel); m.position.y = y; m.castShadow = true; g.add(m); }
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.6, 24, 8), steel); crown.position.y = 12; g.add(crown);
+      const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 3.2, 200, 8), steel); needle.position.y = 124; g.add(needle);
+      const red = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2010, emissiveIntensity: 2.5 }));
+      red.position.y = 225; g.add(red);
+      g.traverse(o => { o.castShadow = true; });
       g.position.copy(b.toWorld(b.W / 2, b.H, b.D / 2, new THREE.Vector3()));
       addDecor(g, b.W / 2, b.D / 2, b.ny - 1);
+      // the podium: a low grey concrete slab in the tower's own Y shape, larger than the tower, with a pool
+      // on the ground in each V. Decoration only, and it stays when the tower falls.
+      const c = b.toWorld(b.W / 2, 0, b.D / 2, new THREE.Vector3());
+      const sh = new THREE.Shape(), arm = 13.5 + 14, reach = 12 + 54 + 18;
+      const pts = [];
+      for (let k = 0; k < 3; k++) {
+        const th = Math.PI / 2 + k * 2 * Math.PI / 3, ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
+        pts.push([ux * 20 - vx * arm, uz * 20 - vz * arm], [ux * reach - vx * arm, uz * reach - vz * arm], [ux * (reach + arm) , uz * (reach + arm)], [ux * reach + vx * arm, uz * reach + vz * arm], [ux * 20 + vx * arm, uz * 20 + vz * arm]);
+      }
+      pts.forEach(([x, z], k) => k ? sh.lineTo(x, -z) : sh.moveTo(x, -z));
+      const slabG = new THREE.ExtrudeGeometry(sh, { depth: 2.4, bevelEnabled: false }).rotateX(-Math.PI / 2);
+      const slab = new THREE.Mesh(slabG, new THREE.MeshStandardMaterial({ color: 0x9a9893, roughness: 0.9 }));
+      slab.position.set(c.x, groundHeight(c.x, c.z) - 0.4, c.z); slab.receiveShadow = true; scene.add(slab);
+      const poolM = new THREE.MeshStandardMaterial({ color: 0x1d4f6e, roughness: 0.08, metalness: 0.3 });
+      for (let k = 0; k < 3; k++) {
+        const th = Math.PI / 2 + Math.PI / 3 + k * 2 * Math.PI / 3; // the V's bisectors
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(16, 20).rotateX(-Math.PI / 2), poolM);
+        const px = c.x + Math.cos(th) * 52, pz = c.z + Math.sin(th) * 52; pool.position.set(px, groundHeight(px, pz) + 0.08, pz); pool.receiveShadow = true; scene.add(pool);
+      }
     } else if (b.decorKind === 'star') {
       const y = Math.floor(b.ny * 0.72);
       const star = new THREE.Group();

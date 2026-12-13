@@ -52,7 +52,7 @@ uniform float uNight; uniform float uDay;
 const FACADE_FN = /* glsl */ `
 vec3 glassCol(int i){
   if(i==0) return vec3(.20,.38,.58); if(i==1) return vec3(.18,.46,.42); if(i==2) return vec3(.52,.38,.24);
-  if(i==3) return vec3(.58,.66,.74); return vec3(.09,.12,.18);
+  if(i==3) return vec3(.58,.66,.74); if(i==5) return vec3(.70,.80,.92); return vec3(.09,.12,.18);
 }
 vec3 frameCol(int st, int i){
   if(st==7){ if(i==0) return vec3(.80,.79,.76); if(i==1) return vec3(.36,.37,.40); if(i==2) return vec3(.62,.55,.46); return vec3(.90,.90,.88); }
@@ -112,7 +112,7 @@ void facade(inout vec3 col, out vec3 E, out float R, out float M, out float A){
   float by = floor(u/bw), fu = fract(u/bw);
   float h1 = hash13(vec3(by, fl, seed + faceId*17.));
   vec3 frame = frameCol(st, fi), glass = glassCol(gi);
-  float mirror = (gi==3 || gi==4) ? 1. : 0.;
+  float mirror = (gi==3 || gi==4 || gi==5) ? 1. : 0.;
   float topFl = floor(bh/fh + .5) - 1.;
   bool win = false; float shop = 0.;
   if (st==0 || st==4) win = abs(fu-.5) < ww*.5 && fv > 1.-wh;
