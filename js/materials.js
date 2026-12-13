@@ -318,7 +318,7 @@ float mdH(vec2 p, out float cover){
     q += org * m * .7 * (vec2(vnoise(p*.03 + float(k)*3.1), vnoise(p*.03 + 11.7 + float(k)*5.3)) - .5);
     float dd = length(max(abs(q) - max(hb - m*cr, 0.), 0.));
     if (dd > r) continue;
-    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2., uTime);
+    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2. + 14.*org, uTime); // (the Burj's heap builds over ~16 s)
     float lump = .72 + .22*vnoise(p*.11 + float(k)*7.3) + .12*vnoise(p*.47);
     h += uMb[k].x * grow * prof * lump;
     cover = max(cover, grow * smoothstep(1., .8, dd / r));
@@ -372,7 +372,7 @@ float mdH(vec2 p, out float cover){
     q += org * m * .7 * (vec2(vnoise(p*.03 + float(k)*3.1), vnoise(p*.03 + 11.7 + float(k)*5.3)) - .5);
     float dd = length(max(abs(q) - max(hb - m*cr, 0.), 0.));
     if (dd > r) continue;
-    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2., uTime);
+    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2. + 14.*org, uTime); // (the Burj's heap builds over ~16 s)
     float lump = .72 + .22*vnoise(p*.11 + float(k)*7.3) + .12*vnoise(p*.47);
     h += uMb[k].x * grow * prof * lump;
     cover = max(cover, grow * smoothstep(1., .8, dd / r));

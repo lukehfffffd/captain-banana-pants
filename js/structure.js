@@ -563,7 +563,18 @@ export class Block {
     if (this.mode === 'body') { this.bodyContacts(dt, city); return; }
     this.vel.y = Math.max(-16 - 16 * (1 - Math.exp(-this.beats / 10)), this.vel.y - G * dt);
     this.pos.addScaledVector(this.vel, dt);
-    const pk = this.b.pancake;
+    const pk = this.noPk ? 0 : this.b.pancake;
+    if (pk && this.beats > 0 && !this.flowRolled && (this.flowT = (this.flowT || 0) + dt) > 5) {
+      // a pancake well under way (5 s of flow) may give up and go over: 60% of the time, toward the
+      // same side as any other Burj section doing the same
+      this.flowRolled = true;
+      if (this.count > 120 && Math.random() < 0.6) {
+        const G = this.b.group || {};
+        if (!G.tipAx || city.time - G.tipT > 20) { const a = Math.random() * Math.PI * 2; G.tipAx = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); G.tipT = city.time; }
+        this.noPk = true; this.wcap /= 1 - 0.6 * this.b.pancake; this.tipping = true;
+        this.angVel.copy(G.tipAx).multiplyScalar(0.22);
+      }
+    }
     if (pk) {
       // a pancake-prone section (the Burj) sinks into itself: its spin bleeds away and it rights itself a little
       this.angVel.multiplyScalar(Math.exp(-dt * 4 * pk));
@@ -584,7 +595,7 @@ export class Block {
       const lx = (x + ox + 0.5) * cw - com.x, ly = (y + oy + 0.5) * ch - com.y, lz = (z + oz + 0.5) * cd - com.z;
       const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12], wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13], wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
       let hit = wy < groundHeight(wx, wz) + ch * 0.45;
-      if (hit) { /* resting on the ground */ }
+      if (hit) { if (this.b.dust > 1 && !this.b.mounded) this.mound(city); } // (the Burj: its heap starts as soon as the first floors reach the street)
       else if (city.cellAt(wx, wy, wz) && city.hitB !== this.b) { if (Math.random() < 0.89) city.crushStatic(city.hitB, city.hitI, this.vel); hit = true; }
       else if (city.hitB === this.b && city.cellAt(wx, wy, wz)) { city.crushStatic(city.hitB, city.hitI, this.vel); hit = true; }
       if (hit) {
@@ -605,14 +616,14 @@ export class Block {
       this.vel.multiplyScalar(f); this.angVel.multiplyScalar(this.mode === 'drop' ? 0.85 + 0.15 * f : 0.92 + 0.08 * f); this.w *= 0.5 + 0.5 * f;
       // whatever it lands on pushes up where it touches: an off-centre landing tips the section,
       // and once it leans it stops pancaking and becomes a rigid body (a chain if it is tall)
-      const k = 0.105 * (1 - 0.95 * (this.b.pancake || 0)) * (crushed / Math.max(30, this.count + crushed)) / crushed;
+      const pkc = this.noPk ? 0 : this.b.pancake || 0, k = 0.105 * (1 - 0.95 * pkc) * (crushed / Math.max(30, this.count + crushed)) / crushed;
       this.angVel.x += -rzs * k; this.angVel.z += rxs * k;
       if (this.angVel.length() > this.wcap) this.angVel.setLength(this.wcap);
       const upY = _v.set(0, 1, 0).applyQuaternion(this.quat).y;
-      if (this.b.pancake) {
+      if (pkc) {
         // a pancake-prone section (the Burj) fights its lean: each crush bleeds off spin, and only a section
         // that is already well over (past ~60 degrees) gives up pancaking and goes rigid
-        if (upY < 0.97) this.angVel.multiplyScalar(1 - 0.85 * this.b.pancake);
+        if (upY < 0.97) this.angVel.multiplyScalar(1 - 0.85 * pkc);
         if (upY < 0.5) { this.toBody(city); return; }
       } else if (upY < 0.87) { this.toBody(city); return; }
       this.floorAcc = (this.floorAcc || 0) + crushed;
@@ -670,6 +681,7 @@ export class Block {
     this.uBk.value.x = this.bk * (0.7 + 0.4 * Math.sin(this.age * 2.4));
     if (!going || !city.fx.band) return;
     const { nx, nz, ox, oz, cw, ch, cd } = this;
+    if (this.b.group && this.vel.y < -4) this.tearSeam(city);
     const fy = this.uBk.value.y - ch * 0.35;
     const n = Math.min(6, 2 + Math.ceil(nx * nz / 12));
     if ((this.b.dust || 1) > 1 && city.fx.groundRoll) { const B = this.b; B.toWorld(B.W / 2, 0, B.D / 2, _t4); city.fx.groundRoll(_t4.x, groundHeight(_t4.x, _t4.z), _t4.z, 70); } // (the Burj: extra dust at the bottom only)
@@ -681,12 +693,26 @@ export class Block {
       city.fx.band(_t4, this.pos, this.vel.y, Math.max(cw, cd));
     }
   }
+  // the Burj: a section sliding down rips the face of the part beside it, so the seam between the four
+  // parts tears ragged instead of shearing clean, and the torn part is weakened (it may follow)
+  tearSeam(city) {
+    const { nx, ny, nz, ox, oy, oz, cw, ch, cd, cells } = this;
+    for (let k = 0; k < 4; k++) {
+      const i = (Math.random() * cells.length) | 0;
+      if (!cells[i]) continue;
+      const x = i % nx, r = (i / nx) | 0, z = r % nz, y = (r / nz) | 0;
+      const d = Math.random() * 4 | 0, sx = d === 0 ? 1.1 : d === 1 ? -1.1 : 0, sz = d === 2 ? 1.1 : d === 3 ? -1.1 : 0;
+      _t3.set((x + ox + 0.5 + sx) * cw, (y + oy + 0.5) * ch, (z + oz + 0.5 + sz) * cd); this.localToWorld(_t3, _t4);
+      if (city.cellAt(_t4.x, _t4.y, _t4.z) && city.hitB !== this.b && this.b.group.includes(city.hitB) && Math.random() < 0.5) city.crushStatic(city.hitB, city.hitI, this.vel);
+    }
+  }
   // ---- articulated rigid body -------------------------------------------------------------
   toBody(city) {
     if (this.ny >= 10 && this.count > 120) {
       const list = [];
       for (let i = 0; i < this.cells.length; i++) if (this.cells[i]) list.push(i);
-      city.spawnChain(this, list, null, 0);
+      const segs = city.spawnChain(this, list, null, 0);
+      if (this.noPk && segs) for (const g of segs) { g.noPk = true; g.wcap /= 1 - 0.6 * this.b.pancake; } // (gone over: it turns at full speed)
       this.dispose();
     } else this.mode = 'body';
   }
@@ -694,7 +720,7 @@ export class Block {
     const m = Math.max(1, this.count), X = this.nx * this.cw, Y = this.ny * this.ch, Z = this.nz * this.cd;
     this.m = m;
     this.wcap = Math.min(1.5, 2.2 * Math.sqrt(9.8 / Math.max(4, X, Y, Z)));
-    if (this.b.pancake) this.wcap *= 1 - 0.6 * this.b.pancake; // Burj pieces turn slowly: they sink, not swing
+    if (this.b.pancake && !this.noPk) this.wcap *= 1 - 0.6 * this.b.pancake; // Burj pieces turn slowly: they sink, not swing
     if (this.y0 === undefined) this.y0 = this.pos.y;
     this.iI = [12 / (m * (Y * Y + Z * Z) + 1), 12 / (m * (X * X + Z * Z) + 1), 12 / (m * (X * X + Y * Y) + 1)];
   }
@@ -1370,6 +1396,16 @@ export class City {
   // the failed height and goes over as a chain of segments turning about the same pivot, and the parts are tied
   // to each other where they meet (core to each wing, two heights x two points per overlapping pair). The ties
   // are a bit stronger than a chain's own; past their stretch they snap and the pieces part company.
+  // is part P badly cut within a few floors of height h? (support under 60% of what it was)
+  weakAt(P, h) {
+    const ys = Math.round(h / P.ch), L = P.nx * P.nz;
+    for (let y = Math.max(0, ys - 3); y <= Math.min(P.ny - 2, ys + 3); y++) {
+      if (!P.S0[y]) continue;
+      let S = 0; for (let i = y * L; i < (y + 1) * L; i++) if (P.cells[i]) S += supportOf(P, i);
+      if (S < 0.6 * P.S0[y]) return true;
+    }
+    return false;
+  }
   toppleGroup(b0, s, axis, pivot) {
     const h = (s + 1) * b0.ch, all = [];
     // the side it falls toward gives first: the top two stub floors on that half crush out, so the whole top
@@ -1585,6 +1621,14 @@ export class City {
       return;
     }
     b.creaks = 0;
+    // the Burj: when every part is giving way at about the same height, the tower goes over as one
+    if (b.group && fail >= 0 && type === 'crush' && this.time - (b.group.whole || -99) > 15) {
+      const h = (fail + 1) * b.ch; let n = 0;
+      for (const P of b.group) if (P !== b && this.weakAt(P, h)) n++;
+      b.group.whole = this.time; b.group.pan = this.time; // (a lone section pancaking: the rest don't topple as one meanwhile)
+      // (the first part to go decides for all four, so the tower either goes over whole or pancakes whole)
+      if (fail < ny - 12 && n >= b.group.length - 1 && Math.random() < 0.7) { b.group.pan = -99; type = 'tip'; if (Math.random() < 0.5) fcx = Math.random() < 0.5 ? -1e3 : 1e3; else fcz = Math.random() < 0.5 ? -1e3 : 1e3; }
+    }
     this.applyCuts(b);
     const list = [];
     for (let i = (fail + 1) * L; i < N; i++) if (cells[i]) list.push(i);
@@ -1592,7 +1636,9 @@ export class City {
       // a ragged break (the Burj): each column of cells parts 0-3 floors above the failed level, so the section
       // leaves with a jagged underside and a jagged stub; the stubs it leaves have nothing under them and are
       // crushed by the falling weight. (Never drops below the failed level, so nothing new is undermined.)
-      const up = new Uint8Array(L); for (let c = 0; c < L; c++) up[c] = (Math.random() * 4) | 0;
+      // (0-6 floors, in chunks: neighbouring columns tend to part at the same height, so it tears in steps)
+      const up = new Uint8Array(L), z0 = Math.random() * 9;
+      for (let c = 0; c < L; c++) { const x = c % nx, z = (c / nx) | 0, v = Math.sin(x * 1.3 + z0) + Math.sin(z * 1.7 - x * 0.6 + z0 * 2.1) + (Math.random() - 0.5) * 1.2; up[c] = Math.max(0, Math.min(6, Math.round(3 + v * 1.8))); }
       const rag = list.filter(i => ((i / L) | 0) - fail - 1 >= up[i % L]);
       if (rag.length > list.length * 0.5) { list.length = 0; list.push(...rag); }
     }
@@ -1625,7 +1671,7 @@ export class City {
       }
       // every collapse starts as a pancake: the section drops onto the floor below, leaning toward
       // the side that gave. If the lean grows while it crushes down (past ~30°) it becomes a tumbling chain.
-      if (b.group) { this.toppleGroup(b, s, axis, b.toWorld(pivX, (s + 1) * b.ch, pivZ, new THREE.Vector3())); return; }
+      if (b.group && !(this.time - (b.group.pan || -99) < 15)) { this.toppleGroup(b, s, axis, b.toWorld(pivX, (s + 1) * b.ch, pivZ, new THREE.Vector3())); return; }
       const blk = this.spawnFalling(b, list, 'drop');
       if (blk) { blk.angVel.copy(axis).multiplyScalar(0.14 * (1 - 0.6 * b.pancake)); blk.tipping = true; } // starts gently; crushing on the weak side grows the lean
     }
