@@ -186,17 +186,18 @@ function eureka(x0, z0) {
   const boxes = [[0, 5, 0, 81, 0, 5, 0], [0, 5, 81, 87, 0, 5, 1], [0, 5, 87, 91, 0, 3, 1]];
   return spec({ x0, z0, w: 42, d: 38, nx: 5, nz: 5, ny: 91, fh: 3.26, style: 0, seed: 41, plan: 'core', decor: 'redstripe', boxes, styles: [[0, 4, 0], [4, 2, 3]] });
 }
-// 270 Park Avenue (NYC, JPMorgan Chase HQ): a tall open lobby with fan columns on the long faces, a tower
-// that steps in on its short ends as it rises, and a bronze crown. Massing approximate.
+// 270 Park Avenue (NYC, JPMorgan Chase HQ): a tall open lobby with fan columns on the long faces, then a
+// shaft that breaks into staggered tiers, each stepping in on alternate sides, up to a narrow bronze crown.
+// Bronze fins all over; big diagonal braces cross the faces of the tiers (decor 'fans' draws both).
 function parkAve(x0, z0) {
   const boxes = [
     [0, 8, 0, 4, 1, 8, 0], // lobby, set in under the fans
-    [0, 8, 4, 40, 0, 9, 0], [1, 7, 40, 56, 0, 9, 0], [2, 6, 56, 68, 0, 9, 0],
-    [2, 6, 68, 73, 1, 8, 1], // crown
+    [0, 8, 4, 36, 0, 9, 0], // shaft
+    [0, 7, 36, 46, 0, 8, 0], [1, 7, 46, 55, 0, 7, 0], [1, 6, 55, 62, 1, 7, 0], [2, 6, 62, 68, 1, 6, 0], // tiers
+    [3, 5, 68, 74, 2, 5, 1], // crown
   ];
-  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 73, fh: 5.5, style: 0, seed: 52, plan: 'core', decor: 'fans', boxes, styles: [[0, 3, 0], [6, 2, 2]] });
+  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 74, fh: 5.5, style: 6, seed: 52, plan: 'core', decor: 'fans', boxes, styles: [[6, 3, 2], [6, 2, 2]] });
 }
-
 export function genCity(seed = 1835) {
   const R = mulberry(seed);
   const specs = [], plazas = [];

@@ -65,3 +65,4 @@
 - v5.24: chain reactions halved (a flying wreck frees half the parked cars it meets); 80 street cars on all grid streets, smashable (respawn after 30 s); cars and wrecks grabbable with F; thrown cars fly intact and crumple on first hard hit
 - v5.25: landmarks: Willis Tower and 270 Park Ave (JPMorgan, with fan columns) north of Fitzroy Gardens; the Southbank Eureka-ish tower rebuilt as Eureka (gold top, red stripe). spec() takes hand-made boxes (o.boxes/o.styles/nx/ny/nz)
 - v5.26: while a landmark-size building (2000+ cells) collapses, the world steps a fixed 1/30 s per frame and drawing holds 30 fps (no slow-mo; heavy frames slow the fall instead of jumping)
+- v5.27: 270 Park reworked after a render: staggered tiers stepping in on alternate sides, bronze fin facade, X braces on every tier face, narrow crown
