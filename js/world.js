@@ -429,7 +429,7 @@ export function genCity(seed = 1835) {
   rowT(832, 1000, -800, -742); rowT(1078, 1248, -800, -742);
   rowT(832, 1248, -734, -692); rowT(832, 1248, -686, -646);
 
-  specs.push(spec({ x0: 1051, z0: 281, w: 44, d: 44, h: 180, style: 0, glass: 4, frame: 1, seed: 90, round: true })); // TEST: a cut-corner black tower on the Burj site
+  specs.push(...burj(1075, 305)); // Burj Khalifa: SE corner of the CBD, north of the river
 
   // Southbank: wasteland, plus a few giants
   specs.push(eureka(20, 630));
