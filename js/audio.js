@@ -5,6 +5,15 @@ export const SND = {
   wind: { legacy: [0, 0, 1, 1], gain0: [0.03, 0, 0.3, 0.005], gain: [0.5, 0, 1.5, 0.01], curve: [1.4, 0.5, 3, 0.1], f0: [110, 40, 600, 5], f1: [650, 100, 3000, 10], q: [0.6, 0.1, 4, 0.05], rush: [0.12, 0, 1, 0.01], rushF: [900, 200, 4000, 10], gustRate: [0.5, 0, 3, 0.05], gustDepth: [0.35, 0, 1, 0.01] },
   beat: { legacy: [0, 0, 1, 1], gain: [0.9, 0, 2, 0.01], thumpF0: [52, 20, 200, 1], thumpF1: [24, 10, 100, 1], thumpDur: [0.9, 0.1, 3, 0.05], bodyF: [220, 40, 1500, 5], bodyQ: [0.4, 0.1, 4, 0.05], bodyDur: [1.4, 0.1, 4, 0.05], body: [0.8, 0, 2, 0.01], crackle: [0.18, 0, 1, 0.01], crackleF: [1200, 200, 6000, 20], crackleDur: [0.6, 0.05, 2, 0.05], vary: [0.3, 0, 1, 0.01], attack: [0.03, 0, 0.3, 0.005], delay: [1, 0, 1, 0.05], far: [1, 0, 2, 0.05] },
   rumble: { gain: [0.025, 0, 0.1, 0.001], max: [1.4, 0, 3, 0.05], f: [90, 30, 300, 5] },
+  // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
+  hit: { legacy: [0, 0, 1, 1], gain: [0.8, 0, 2, 0.01], bodyF: [520, 80, 3000, 10], bodyQ: [0.6, 0.1, 4, 0.05], bodyDur: [0.45, 0.05, 2, 0.05], air: [0.08, 0, 1, 0.01], airF: [1400, 300, 8000, 20], airDur: [0.12, 0.02, 1, 0.01], thump: [0.7, 0, 2, 0.01], thumpF0: [85, 20, 300, 1], thumpF1: [35, 10, 150, 1], thumpDur: [0.3, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
+  glass: { gain: [0.25, 0, 1, 0.01], noiseF: [5000, 500, 12000, 50], noiseDur: [0.25, 0.02, 2, 0.01], chimes: [3, 0, 8, 1], chime: [0.08, 0, 0.5, 0.005], chimeLo: [2500, 300, 8000, 50], chimeHi: [6500, 500, 12000, 50], chimeDur: [0.2, 0.02, 2, 0.01], gap: [70, 0, 300, 5] },
+  boom: { thump: [1, 0, 2, 0.01], thumpF0: [120, 20, 400, 1], thumpF1: [28, 10, 150, 1], thumpDur: [1.2, 0.1, 4, 0.05], body: [0.9, 0, 2, 0.01], bodyF: [400, 50, 3000, 10], bodyDur: [1.4, 0.1, 5, 0.05] },
+  collapse: { body: [1, 0, 2, 0.01], bodyF: [160, 30, 1500, 5], bodyDur: [3, 0.2, 8, 0.1], thump: [0.8, 0, 2, 0.01], thumpF0: [60, 15, 300, 1], thumpF1: [25, 10, 150, 1], thumpDur: [2.5, 0.1, 8, 0.1] },
+  sonic: { thump: [0.8, 0, 2, 0.01], thumpF0: [200, 30, 600, 5], thumpF1: [40, 10, 200, 1], thumpDur: [0.5, 0.05, 3, 0.05], crack: [0.5, 0, 2, 0.01], crackF: [2000, 200, 8000, 20], crackDur: [0.4, 0.02, 2, 0.01] },
+  whoosh: { gain: [0.5, 0, 2, 0.01], f: [900, 100, 5000, 10], q: [1.5, 0.1, 8, 0.05], dur: [0.5, 0.05, 3, 0.05] },
+  bell: { gain: [0.18, 0, 1, 0.01], f1: [1180, 200, 4000, 10], f2: [1480, 200, 4000, 10], gapS: [0.18, 0, 1, 0.01], dur: [0.6, 0.05, 3, 0.05] },
+  beam: { gain: [0.12, 0, 1, 0.01], f: [100, 30, 600, 1], jitter: [40, 0, 300, 1], cutoff: [900, 100, 6000, 10] },
 };
 export const SND_DEF = JSON.parse(JSON.stringify(SND));
 try { const o = JSON.parse(localStorage.getItem('cc-snd') || 'null'); if (o) for (const g in o) for (const k in o[g]) if (SND[g]?.[k]) SND[g][k][0] = o[g][k]; } catch {}
@@ -42,7 +51,7 @@ export class Audio {
     const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 110;
     const lf = c.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 900;
     this.beamG = c.createGain(); this.beamG.gain.value = 0;
-    o.connect(lf); lf.connect(this.beamG); this.beamG.connect(this.master); o.start();
+    this.beamLF = lf; o.connect(lf); lf.connect(this.beamG); this.beamG.connect(this.master); o.start();
     this.beamO = o;
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
@@ -71,8 +80,9 @@ export class Audio {
     }
     this.rumbleN.f.frequency.value = P('rumble', 'f');
     this.rumbleN.g.gain.setTargetAtTime(Math.min(P('rumble', 'max'), rumble * P('rumble', 'gain')), t, 0.15);
-    this.beamG.gain.setTargetAtTime(beam ? 0.12 : 0, t, 0.05);
-    if (beam) this.beamO.frequency.setTargetAtTime(100 + Math.random() * 40, t, 0.02);
+    if (this.beamOv) beam = true;
+    this.beamG.gain.setTargetAtTime(beam ? P('beam', 'gain') : 0, t, 0.05); this.beamLF.frequency.value = P('beam', 'cutoff');
+    if (beam) this.beamO.frequency.setTargetAtTime(P('beam', 'f') + Math.random() * P('beam', 'jitter'), t, 0.02);
   }
   burst(dur, freq, gain, type = 'lowpass', q = 0.8, t = this.ctx.currentTime, atk = 0, buf = this.noise) {
     const c = this.ctx;
@@ -94,11 +104,14 @@ export class Audio {
   hit(n) {
     if (!this.ctx) return;
     const now = performance.now();
-    if (now - this.lastHit < 45) return;
+    if (now - this.lastHit < P('hit', 'gap')) return;
     this.lastHit = now;
     const k = Math.min(1, 0.35 + n * 0.12);
-    this.burst(0.35, 700 + Math.random() * 900, 0.7 * k);
-    this.thump(90, 40, 0.25, 0.6 * k);
+    if (P('hit', 'legacy')) { this.burst(0.35, 700 + Math.random() * 900, 0.7 * k); this.thump(90, 40, 0.25, 0.6 * k); return; }
+    const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k;
+    this.burst(P('hit', 'bodyDur') * r(), P('hit', 'bodyF') * r(), G, 'lowpass', P('hit', 'bodyQ'), undefined, 0, this.brown);
+    if (P('hit', 'air') > 0) this.burst(P('hit', 'airDur') * r(), P('hit', 'airF') * r(), G * P('hit', 'air'), 'lowpass', 0.7);
+    this.thump(P('hit', 'thumpF0') * r(), P('hit', 'thumpF1'), P('hit', 'thumpDur'), P('hit', 'thump') * k);
   }
   // one floor of a pancake giving way, heard from dist metres: a deep, soft-edged crunch of concrete rather than
   // a bang. Far away it arrives late (sound travels 343 m/s), duller and quieter.
@@ -115,32 +128,32 @@ export class Audio {
   glass() {
     if (!this.ctx) return;
     const now = performance.now();
-    if (now - this.lastGlass < 70) return;
+    if (now - this.lastGlass < P('glass', 'gap')) return;
     this.lastGlass = now;
-    this.burst(0.25, 5000, 0.25, 'highpass');
-    const c = this.ctx, t = c.currentTime;
-    for (let k = 0; k < 3; k++) {
-      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = 2500 + Math.random() * 4000;
+    this.burst(P('glass', 'noiseDur'), P('glass', 'noiseF'), P('glass', 'gain'), 'highpass');
+    const c = this.ctx, t = c.currentTime, lo = P('glass', 'chimeLo'), hi = Math.max(lo, P('glass', 'chimeHi')), cd = P('glass', 'chimeDur');
+    for (let k = 0; k < P('glass', 'chimes'); k++) {
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = lo + Math.random() * (hi - lo);
       const g = c.createGain(); const t0 = t + k * 0.03 + Math.random() * 0.05;
-      g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(0.08, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
-      o.connect(g); g.connect(this.master); o.start(t); o.stop(t0 + 0.25);
+      g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(Math.max(0.0001, P('glass', 'chime')), t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + cd);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t0 + cd + 0.05);
     }
   }
   boom(size = 1) {
     if (!this.ctx) return;
-    this.thump(120 * size, 28, 1.2 * size, 1.0);
-    this.burst(1.4 * size, 400, 0.9);
+    this.thump(P('boom', 'thumpF0') * size, P('boom', 'thumpF1'), P('boom', 'thumpDur') * size, P('boom', 'thump'));
+    this.burst(P('boom', 'bodyDur') * size, P('boom', 'bodyF'), P('boom', 'body'));
   }
-  collapse() { if (!this.ctx) return; this.burst(3, 160, 1.0); this.thump(60, 25, 2.5, 0.8); }
-  sonic() { if (!this.ctx) return; this.thump(200, 40, 0.5, 0.8); this.burst(0.4, 2000, 0.5, 'bandpass'); }
+  collapse() { if (!this.ctx) return; this.burst(P('collapse', 'bodyDur'), P('collapse', 'bodyF'), P('collapse', 'body')); this.thump(P('collapse', 'thumpF0'), P('collapse', 'thumpF1'), P('collapse', 'thumpDur'), P('collapse', 'thump')); }
+  sonic() { if (!this.ctx) return; this.thump(P('sonic', 'thumpF0'), P('sonic', 'thumpF1'), P('sonic', 'thumpDur'), P('sonic', 'thump')); this.burst(P('sonic', 'crackDur'), P('sonic', 'crackF'), P('sonic', 'crack'), 'bandpass'); }
   bell() {
     if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime;
-    for (const [f, d] of [[1180, 0], [1480, 0.18]]) {
+    const c = this.ctx, t = c.currentTime, d1 = P('bell', 'dur');
+    for (const [f, d] of [[P('bell', 'f1'), 0], [P('bell', 'f2'), P('bell', 'gapS')]]) {
       const o = c.createOscillator(); o.frequency.value = f;
-      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(0.18, t + d); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.6);
-      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + d + 0.7);
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(Math.max(0.0001, P('bell', 'gain')), t + d); g.gain.exponentialRampToValueAtTime(0.0001, t + d + d1);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + d + d1 + 0.1);
     }
   }
-  whoosh() { if (!this.ctx) return; this.burst(0.5, 900, 0.5, 'bandpass', 1.5); }
+  whoosh() { if (!this.ctx) return; this.burst(P('whoosh', 'dur'), P('whoosh', 'f'), P('whoosh', 'gain'), 'bandpass', P('whoosh', 'q')); }
 }

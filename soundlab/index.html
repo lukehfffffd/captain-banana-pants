@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Captain Cavendish sound lab</title>
+<style>body{margin:0;background:#16181c;color:#eee}input[type=range]{accent-color:#ffd84a}</style></head>
+<body><script type="module">
+import { Audio } from './js/audio.js';
+import { soundLab } from './js/soundlab.js';
+const audio = new Audio();
+addEventListener('pointerdown', () => audio.start(), { once: true });
+soundLab(audio, true);
+</script></body></html>
