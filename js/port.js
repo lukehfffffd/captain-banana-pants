@@ -1,0 +1,278 @@
+// port.js: the container port on the harbour by the stadium. Quay walls, a container yard, ship-to-shore gantry
+// cranes and moored container ships that roll. Knock a ship hard enough (or let something big come up out of the
+// water under it: surge()) and containers slide off the low side, splash, float a while, then sink.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HARBOUR, WATER_Y, groundHeight, isWater } from './world.js';
+
+const CL = 12.2, CH = 2.6, CW = 2.44; // a 40 ft box
+const COLS = [0xa8382c, 0x2f5d8a, 0x2f7a4a, 0xc9792c, 0x8a8f94, 0xd8cfbd, 0x7a3e2b, 0x1f6f78, 0xc9a227, 0x5a3f7a];
+const QN = HARBOUR[2], QW = HARBOUR[0], QE = HARBOUR[1]; // north quay line, west and east quay lines
+const OVER = 10; // the wharf deck stands out over the water on piles this far
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+const ONE = new THREE.Vector3(1, 1, 1), ZERO = new THREE.Vector3(0, 0, 0);
+
+function ribTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  for (let x = 0; x < 256; x++) { const v = 205 + 38 * Math.sin((x / 256) * Math.PI * 2 * 30); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, 64); }
+  g.fillStyle = 'rgb(130,130,130)'; g.fillRect(0, 0, 256, 4); g.fillRect(0, 60, 256, 4); g.fillRect(0, 0, 5, 64); g.fillRect(251, 0, 5, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+function bar(A, B, w) { const g = new THREE.BoxGeometry(w, w, A.distanceTo(B)); _m.lookAt(A, B, new THREE.Vector3(0, 1, 0)); _m.setPosition(_v.copy(A).add(B).multiplyScalar(0.5)); return g.applyMatrix4(_m); }
+
+export class Port {
+  constructor(scene, fx) {
+    this.scene = scene; this.fx = fx; this.onSplash = null;
+    const tex = ribTexture();
+    this.cMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.25 });
+    this.cGeo = new THREE.BoxGeometry(CL, CH, CW);
+    this.quays();
+    this.yard();
+    this.cranes();
+    this.ships = [
+      this.ship(-1722, QN + OVER + 2 + 16, 0, 190, 0x1d2a3a, 0xd8d4cc, 1),
+      this.ship(-1478, QN + OVER + 2 + 16, Math.PI, 175, 0x7a2a22, 0xe6e2da, 2),
+      this.ship(QE - OVER - 2 - 16, 430, Math.PI / 2, 165, 0x22303a, 0xd8d4cc, 3),
+      this.ship(-1625, 520, 0.35, 205, 0x2b2b2b, 0xe6e2da, 4, true), // at anchor in the middle of the basin
+    ];
+    this.loose(); this.t = 0;
+  }
+  // wharf decks on piles along the three quays: a concrete slab, a dark fender line, bollards
+  quays() {
+    const parts = [], dark = [];
+    const deck = (x0, x1, z0, z1) => { parts.push(box(x1 - x0, 9.5, z1 - z0, (x0 + x1) / 2, -4.7, (z0 + z1) / 2)); };
+    const wEnd = 760, eEnd = 668;
+    deck(QW - 4, QE + 4, QN - 4, QN + OVER); dark.push(box(QE - QW - OVER * 2, 1.2, 0.8, (QW + QE) / 2, -0.9, QN + OVER + 0.2));
+    deck(QW - 4, QW + OVER, QN, wEnd); dark.push(box(0.8, 1.2, wEnd - QN - OVER, QW + OVER + 0.2, -0.9, (QN + OVER + wEnd) / 2));
+    deck(QE - OVER, QE + 4, QN, eEnd); dark.push(box(0.8, 1.2, eEnd - QN - OVER, QE - OVER - 0.2, -0.9, (QN + OVER + eEnd) / 2));
+    for (let x = QW + 20; x < QE - 10; x += 24) dark.push(new THREE.CylinderGeometry(0.45, 0.55, 0.9, 6).translate(x, 0.45, QN + OVER - 1));
+    const m1 = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ color: 0x8d8a82, roughness: 0.9 }));
+    const m2 = new THREE.Mesh(mergeGeometries(dark), new THREE.MeshStandardMaterial({ color: 0x23272b, roughness: 0.6 }));
+    m1.receiveShadow = true; m2.castShadow = true; this.scene.add(m1, m2);
+  }
+  inQuay(x, z) {
+    return (z > QN - 4 && z < QN + OVER && x > QW - 4 && x < QE + 4) || (x > QW - 4 && x < QW + OVER && z > QN && z < 760) || (x > QE - OVER && x < QE + 4 && z > QN && z < 668);
+  }
+  // the stacking yard behind the north quay: blocks of 5 x 6 stacks, 0-5 high, lanes between for the straddle carriers
+  yard() {
+    const R = (() => { let s = 4242; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    const slots = []; let n = 0;
+    for (let bx = QW + 30; bx + 5 * 12.8 < -1395; bx += 5 * 12.8 + 12) for (let bz = -200; bz + 6 * 2.75 < 64; bz += 6 * 2.75 + 7) {
+      if (R() < 0.08) continue; const fill = 0.35 + R() * 0.65, base = 1 + R() * 4;
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) {
+        const h = R() < fill ? Math.max(1, Math.min(5, Math.round(base + (R() - 0.5) * 2.5))) : 0;
+        slots.push({ x: bx + i * 12.8 + CL / 2, z: bz + j * 2.75 + CW / 2, h, ids: [] }); n += h;
+      }
+    }
+    const im = new THREE.InstancedMesh(this.cGeo, this.cMat, n); let k = 0;
+    for (const s of slots) for (let t = 0; t < s.h; t++) {
+      _m.compose(_v.set(s.x, groundHeight(s.x, s.z) + CH / 2 + t * CH, s.z), _q.identity(), ONE); im.setMatrixAt(k, _m);
+      im.setColorAt(k, _c.setHex(COLS[(R() * COLS.length) | 0]).multiplyScalar(0.85 + R() * 0.3)); s.ids.push(k++);
+    }
+    im.castShadow = im.receiveShadow = true; this.scene.add(im);
+    this.yardMesh = im; this.slots = slots;
+    this.grid = new Map(); for (const s of slots) { const key = Math.floor(s.x / 20) + ',' + Math.floor(s.z / 20); if (!this.grid.has(key)) this.grid.set(key, []); this.grid.get(key).push(s); }
+  }
+  slotsNear(x, z, r) {
+    const out = [];
+    for (let i = Math.floor((x - r) / 20); i <= Math.floor((x + r) / 20); i++) for (let j = Math.floor((z - r) / 20); j <= Math.floor((z + r) / 20); j++) {
+      const l = this.grid.get(i + ',' + j); if (l) for (const s of l) if (Math.abs(s.x - x) < r + CL / 2 && Math.abs(s.z - z) < r + CW / 2) out.push(s);
+    }
+    return out;
+  }
+  // ship-to-shore gantry cranes on the north quay: legs on rails, a boom reaching out over the ships
+  cranes() {
+    const A = (x, y, z) => new THREE.Vector3(x, y, z), steel = [], white = [];
+    for (const sx of [-9, 9]) {
+      steel.push(box(2, 46, 2, sx, 23, 0), box(2, 46, 2, sx, 23, -30), box(1.6, 2, 32, sx, 1.5, -15), box(1.2, 1.2, 30, sx, 22, -15), bar(A(sx, 2, 0), A(sx, 44, -30), 0.8));
+      steel.push(box(1.4, 3, 128, sx * 0.75, 48.5, 8), box(1.5, 30, 1.5, sx * 0.75, 64, -12));
+      steel.push(bar(A(sx * 0.6, 79, -12), A(sx * 0.7, 50, 70), 0.5), bar(A(sx * 0.6, 79, -12), A(sx * 0.7, 50, -54), 0.5));
+    }
+    steel.push(box(20, 2.5, 2, 0, 46, 0), box(20, 2.5, 2, 0, 46, -30), box(15, 1.5, 1.5, 0, 79, -12), box(14, 1.2, 1.2, 0, 50, 70));
+    white.push(box(12, 7, 12, 0, 53.5, -42), box(8, 3, 6, 0, 45.5, 34), box(3, 3, 3, 3, 43, 30));
+    const sg = mergeGeometries(steel), wg = mergeGeometries(white), xs = [-1800, -1735, -1670, -1545, -1480, -1415];
+    const ms = new THREE.InstancedMesh(sg, new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.4 }), xs.length);
+    const mw = new THREE.InstancedMesh(wg, new THREE.MeshStandardMaterial({ color: 0xe8e6e0, roughness: 0.6 }), xs.length);
+    xs.forEach((x, i) => { _m.makeTranslation(x, 0, QN - 6); ms.setMatrixAt(i, _m); mw.setMatrixAt(i, _m); ms.setColorAt(i, _c.setHex(i < 3 ? 0xb8342a : 0x2d5f9c)); });
+    ms.castShadow = mw.castShadow = true; this.scene.add(ms, mw);
+  }
+  // a container ship: a boxy hull with a sharp bow, the bridge house aft, its deck stacked in bays
+  ship(x, z, yaw, L, hullCol, houseCol, seed, anchored = false) {
+    let s = seed * 7919; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const B = 32, D = 18, draft = 10, deckY = D - draft;
+    const sh = new THREE.Shape(), hb = B / 2;
+    sh.moveTo(-L / 2, -hb + 3); sh.quadraticCurveTo(-L / 2, -hb, -L / 2 + 3, -hb); sh.lineTo(L / 2 - 40, -hb);
+    sh.bezierCurveTo(L / 2 - 14, -hb, L / 2, -5, L / 2, 0); sh.bezierCurveTo(L / 2, 5, L / 2 - 14, hb, L / 2 - 40, hb);
+    sh.lineTo(-L / 2 + 3, hb); sh.quadraticCurveTo(-L / 2, hb, -L / 2, hb - 3); sh.closePath();
+    const hg = new THREE.ExtrudeGeometry(sh, { depth: D, bevelEnabled: false, curveSegments: 6 }).rotateX(-Math.PI / 2).translate(0, -draft, 0);
+    const g = new THREE.Group();
+    const hull = new THREE.Mesh(hg, [new THREE.MeshStandardMaterial({ color: 0x5d665e, roughness: 0.85 }), new THREE.MeshStandardMaterial({ color: hullCol, roughness: 0.55, metalness: 0.2 })]);
+    const band = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.2, bevelEnabled: false, curveSegments: 6 }).rotateX(-Math.PI / 2).translate(0, 0.25, 0), new THREE.MeshStandardMaterial({ color: 0x8e2a22, roughness: 0.6 }));
+    band.scale.set(1.004, 1, 1.01);
+    const hx = -L / 2 + 14, houseM = new THREE.MeshStandardMaterial({ color: houseCol, roughness: 0.6 }), dark = new THREE.MeshStandardMaterial({ color: 0x1a2026, roughness: 0.25, metalness: 0.5 });
+    const house = new THREE.Mesh(mergeGeometries([box(14, 26, 24, hx, deckY + 13, 0), box(9, 3, B + 2, hx + 2, deckY + 24.5, 0), box(6, 12, 6, hx - 9, deckY + 6, 0)]), houseM);
+    const win = new THREE.Mesh(mergeGeometries([box(14.3, 1.6, 24.3, hx, deckY + 21.5, 0), box(9.2, 1.3, B + 2.2, hx + 2, deckY + 24.5, 0), box(14.3, 0.9, 24.3, hx, deckY + 16, 0), box(14.3, 0.9, 24.3, hx, deckY + 11, 0)]), dark);
+    const funnel = new THREE.Mesh(box(7, 9, 6, hx - 6, deckY + 30.5, 0), new THREE.MeshStandardMaterial({ color: [0xc9a227, 0x2f5d8a, 0xa8382c, 0xd8cfbd][seed % 4], roughness: 0.5 }));
+    // cargo: bays of 40 ft boxes across 12 rows, stacked 2-7 high, lower at the bow and at the outer rows
+    const x0 = hx + 12, nb = Math.floor((L / 2 - 30 - x0) / 13.2), rows = 12, H = [];
+    for (let b = 0; b < nb; b++) { const top = 3 + R() * 4 - (b === nb - 1 ? 2 : 0);
+      for (let r = 0; r < rows; r++) H.push(R() < 0.06 ? 0 : Math.max(1, Math.min(7, Math.round(top - (r === 0 || r === rows - 1 ? R() * 2 : 0) + (R() - 0.5))))); }
+    const n = H.reduce((a, b) => a + b, 0), im = new THREE.InstancedMesh(this.cGeo, this.cMat, n), stacks = []; let k = 0;
+    for (let b = 0; b < nb; b++) for (let r = 0; r < rows; r++) {
+      const ids = [], lx = x0 + 6.6 + b * 13.2, lz = (r - (rows - 1) / 2) * 2.55;
+      for (let t = 0; t < H[b * rows + r]; t++) { _m.makeTranslation(lx, deckY + CH / 2 + t * CH, lz); im.setMatrixAt(k, _m); im.setColorAt(k, _c.setHex(COLS[(R() * COLS.length) | 0]).multiplyScalar(0.85 + R() * 0.3)); ids.push(k++); }
+      stacks.push({ lx, lz, ids });
+    }
+    for (const o of [hull, house, win, funnel, im]) { o.castShadow = true; o.receiveShadow = true; }
+    g.add(hull, band, house, win, funnel, im); g.position.set(x, WATER_Y, z); g.rotation.y = yaw; this.scene.add(g);
+    return { g, im, stacks, L, B, deckY, x0, x: x, z: z, yaw, anchored, roll: 0, rollV: 0, pitch: 0, pitchV: 0, heave: 0, heaveV: 0, drift: new THREE.Vector3(), ph: R() * 6 };
+  }
+  loose() {
+    const N = 300, im = new THREE.InstancedMesh(this.cGeo, this.cMat, N);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = true;
+    for (let i = 0; i < N; i++) { im.setMatrixAt(i, _m.compose(ZERO, _q.identity(), ZERO)); im.setColorAt(i, _c.setHex(0xffffff)); }
+    this.scene.add(im); this.lm = im;
+    this.L = Array.from({ length: N }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), st: 0, t: 0, life: 0, sinkV: 0, born: 0 }));
+  }
+  // a container leaves its stack: hidden there, a loose copy carries on with this velocity
+  free(mesh, id, world, vel, spin = 1) {
+    let o = this.L.find((c) => !c.on); if (!o) o = this.L.reduce((a, c) => (c.born < a.born ? c : a)); // (pool full: the oldest goes)
+    const i = this.L.indexOf(o);
+    world.decompose(o.p, o.q, _s); o.v.copy(vel); o.w.set((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 2).multiplyScalar(spin);
+    o.on = true; o.st = 0; o.t = 0; o.life = 15 + Math.random() * 35; o.sinkV = 0.05; o.born = this.t; o.tilt = (Math.random() - 0.5) * 0.25; o.end = Math.random() < 0.5 ? 1 : -1;
+    mesh.getColorAt(id, _c); this.lm.setColorAt(i, _c); this.lm.instanceColor.needsUpdate = true;
+    mesh.setMatrixAt(id, _m.compose(ZERO, _q.identity(), ZERO)); mesh.instanceMatrix.needsUpdate = true;
+  }
+  // the top of whatever you could stand on here: wharf decks, ship decks and their stacks, yard stacks
+  floorAt(x, z) {
+    let f = this.inQuay(x, z) ? 0.05 : -999;
+    for (const S of this.ships) {
+      _v.set(x, 0, z).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
+      if (Math.abs(_v.x) > S.L / 2 || Math.abs(_v.z) > S.B / 2) continue;
+      let top = S.deckY; const st = this.stackAt(S, _v.x, _v.z); if (st) top += st.ids.filter((id) => id >= 0).length * CH;
+      f = Math.max(f, S.g.position.y + top - _v.z * Math.sin(S.roll) + _v.x * Math.sin(S.pitch));
+    }
+    if (x < -1390 && z < 70) for (const s of this.slotsNear(x, z, 0)) { const h = s.ids.filter((id) => id >= 0).length; if (h) f = Math.max(f, groundHeight(s.x, s.z) + h * CH); }
+    return f;
+  }
+  stackAt(S, lx, lz) {
+    const b = Math.floor((lx - S.x0) / 13.2), r = Math.round(lz / 2.55 + 5.5); if (b < 0 || r < 0 || r > 11) return null;
+    const st = S.stacks[b * 12 + r]; return st && Math.abs(st.lx - lx) < CL / 2 ? st : null;
+  }
+  // knock a ship: an impulse (m/s, scaled by how heavy a ship is) at a world point rolls, pitches and heaves it
+  push(S, P, J) {
+    _v.copy(P).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y); const lx = _v.x, ly = _v.y, lz = _v.z;
+    _s.copy(J).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
+    S.rollV += (_s.z * Math.max(2, ly) * 0.0003 - _s.y * lz * 0.0003) / (S.L / 180);
+    S.pitchV += (_s.y * lx * 0.00003 - _s.x * ly * 0.00003) / (S.L / 180) ** 2;
+    S.heaveV += _s.y * 0.05;
+    if (S.anchored) S.drift.addScaledVector(J.setY(0), 0.03);
+  }
+  // a container off the top of a stack at the low side, sliding away over the edge
+  shed(S, side) {
+    const cand = S.stacks.filter((st) => st.ids.some((id) => id >= 0) && st.lz * side > 2); if (!cand.length) return;
+    cand.sort((a, b) => b.lz * side - a.lz * side); const st = cand[Math.floor(Math.random() * Math.min(cand.length, 8))];
+    const t = st.ids.findLastIndex((id) => id >= 0), id = st.ids[t]; st.ids[t] = -1;
+    S.im.getMatrixAt(id, _m); _m.premultiply(S.g.matrixWorld);
+    const dir = new THREE.Vector3(0, 0, side).applyQuaternion(S.g.quaternion);
+    this.free(S.im, id, _m, dir.multiplyScalar(4 + Math.random() * 5).setY(1 + Math.random() * 2), 0.6);
+  }
+  // knock loose every box in stacks near a point (and all above it), flung with this velocity
+  burst(stacks, test, worldOf, vel, spread) {
+    let n = 0;
+    for (const st of stacks) {
+      const t0 = st.ids.findIndex((id, t) => id >= 0 && test(st, t)); if (t0 < 0) continue;
+      for (let t = t0; t < st.ids.length; t++) { const id = st.ids[t]; if (id < 0) continue; st.ids[t] = -1;
+        const { mesh, m } = worldOf(st, id); _v.set((Math.random() - 0.5) * spread, Math.random() * spread * 0.6, (Math.random() - 0.5) * spread).add(vel).multiplyScalar(t === t0 ? 1 : 0.6);
+        this.free(mesh, id, m, _v.clone(), 1.5); n++; }
+    }
+    return n;
+  }
+  // the hero ploughing through: boxes in the way fly, a ship rocks
+  heroHit(p, vel) {
+    const sp = vel.length(); if (sp < 22) return 0; let n = 0;
+    for (const S of this.ships) {
+      _v.copy(p).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
+      if (Math.abs(_v.x) > S.L / 2 + 3 || Math.abs(_v.z) > S.B / 2 + 3 || _v.y > S.deckY + 7 * CH + 2) continue;
+      const lx = _v.x, ly = _v.y, lz = _v.z;
+      if ((S.hitT || 0) < this.t) { this.push(S, p, vel.clone().multiplyScalar(0.5)); S.hitT = this.t + 0.3; }
+      S.g.updateMatrixWorld();
+      n += this.burst(S.stacks.filter((st) => Math.abs(st.lx - lx) < CL / 2 + 3 && Math.abs(st.lz - lz) < 4), (st, t) => Math.abs(S.deckY + CH / 2 + t * CH - ly) < 4,
+        (st, id) => { S.im.getMatrixAt(id, _m); return { mesh: S.im, m: _m.premultiply(S.g.matrixWorld) }; }, _s.copy(vel).multiplyScalar(0.6), 6);
+    }
+    if (p.x < -1380 && p.z < 75 && p.y < 16) n += this.burst(this.slotsNear(p.x, p.z, 3), (s, t) => Math.abs(groundHeight(s.x, s.z) + CH / 2 + t * CH - p.y) < 4,
+      (s, id) => { this.yardMesh.getMatrixAt(id, _m); return { mesh: this.yardMesh, m: _m }; }, _s.copy(vel).multiplyScalar(0.6), 6);
+    return n;
+  }
+  // a ground pound or a meteor: ships near it heave and roll, boxes near it fly
+  blast(p, R, power) {
+    for (const S of this.ships) {
+      const d = _v.copy(S.g.position).sub(p).setY(0).length(); if (d > R * 3 + S.L / 2) continue;
+      const k = Math.max(0, 1 - Math.max(0, d - S.L / 2) / (R * 3)) * power;
+      this.push(S, p, _s.copy(S.g.position).sub(p).setY(0).normalize().multiplyScalar(30 * k).setY(-20 * k));
+      S.g.updateMatrixWorld();
+      _v.copy(p).sub(S.g.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y); const lx = _v.x, lz = _v.z;
+      this.burst(S.stacks.filter((st) => Math.hypot(st.lx - lx, st.lz - lz) < R * 0.5), () => true, (st, id) => { S.im.getMatrixAt(id, _m); return { mesh: S.im, m: _m.premultiply(S.g.matrixWorld) }; }, _s.set(0, 12 * power, 0), 14 * power);
+    }
+    if (p.x < -1350 && p.z < 100) this.burst(this.slotsNear(p.x, p.z, R * 0.5), () => true, (s, id) => { this.yardMesh.getMatrixAt(id, _m); return { mesh: this.yardMesh, m: _m }; }, _s.set(0, 12 * power, 0), 14 * power);
+  }
+  // something huge rising out of the water at (x, z): a swell rolls outward and hits every ship side-on
+  surge(x, z, strength = 1) {
+    const P = new THREE.Vector3(x, WATER_Y, z);
+    for (const S of this.ships) {
+      const d = Math.hypot(S.g.position.x - x, S.g.position.z - z), k = strength * Math.max(0.1, 1 - d / 700);
+      // the swell lifts the near side first: a hard roll away from the rise, a heave, a shove
+      _v.set(S.g.position.x - x, 0, S.g.position.z - z).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -S.g.rotation.y);
+      S.rollV += 0.55 * k * Math.sign(_v.z || 1) * (0.4 + 0.6 * Math.abs(_v.z)); S.pitchV += 0.12 * k * _v.x; S.heaveV += 2.5 * k;
+      if (S.anchored) S.drift.add(_v.set(S.g.position.x - x, 0, S.g.position.z - z).normalize().multiplyScalar(4 * k));
+    }
+    this.fx.ring(P, 120 * strength, 1.6, 0xd8e8f0);
+  }
+  splash(p, big) {
+    const f = this.fx.dust;
+    for (let k = 0; k < (big ? 14 : 8); k++) { const a = Math.random() * 6.28, sp = 3 + Math.random() * 6;
+      f.spawn(p.x + Math.cos(a) * 3, WATER_Y + 0.5, p.z + Math.sin(a) * 3, Math.cos(a) * sp, 8 + Math.random() * 10, Math.sin(a) * sp, 3 + Math.random() * 3, 4, 0.75, 1.4 + Math.random(), 0.86, 0.9, 0.92, 9.8); }
+    this.onSplash?.(p, big);
+  }
+  update(dt) {
+    this.t += dt; const t = this.t;
+    for (const S of this.ships) {
+      // a slow swell keeps every ship breathing; knocks ring on and die away (roll ~9 s, pitch ~6 s, heave ~4 s)
+      S.rollV += (-0.5 * S.roll - 0.2 * S.rollV) * dt; S.roll += S.rollV * dt; S.roll = Math.max(-0.75, Math.min(0.75, S.roll));
+      S.pitchV += (-1.1 * S.pitch - 0.3 * S.pitchV) * dt; S.pitch += S.pitchV * dt; S.pitch = Math.max(-0.25, Math.min(0.25, S.pitch));
+      S.heaveV += (-2.4 * S.heave - 0.8 * S.heaveV) * dt; S.heave += S.heaveV * dt;
+      if (S.anchored) { S.g.position.addScaledVector(S.drift, dt); S.drift.multiplyScalar(Math.exp(-0.15 * dt)); }
+      const sw = Math.sin(t * 0.55 + S.ph) * 0.012, sp = Math.sin(t * 0.8 + S.ph * 2) * 0.004;
+      S.g.position.y = WATER_Y + S.heave + Math.sin(t * 1.1 + S.ph) * 0.15;
+      _e.set(sw + S.roll, S.yaw, sp + S.pitch, 'YXZ'); S.g.quaternion.setFromEuler(_e); S.g.updateMatrixWorld();
+      // listing past ~8 degrees, boxes on the low side start to go, faster the further it lists
+      const a = Math.abs(S.roll) - 0.14;
+      if (a > 0 && Math.random() < a * 14 * dt) this.shed(S, Math.sign(S.roll));
+    }
+    // loose boxes: through the air, a splash, floating low (a corner or a roof just showing), then down
+    let moved = false;
+    for (let i = 0; i < this.L.length; i++) {
+      const o = this.L[i]; if (!o.on) continue; moved = true; o.t += dt;
+      if (o.st === 0) {
+        o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt);
+        _q.setFromEuler(_e.set(o.w.x * dt, o.w.y * dt, o.w.z * dt)); o.q.multiply(_q);
+        const wet = isWater(o.p.x, o.p.z) && !this.inQuay(o.p.x, o.p.z), fl = wet ? WATER_Y : Math.max(groundHeight(o.p.x, o.p.z), this.inQuay(o.p.x, o.p.z) ? 0.05 : -99);
+        if (o.p.y - CH / 2 < fl) {
+          if (wet) { this.splash(o.p, o.v.y < -12); o.st = 1; o.t = 0; o.v.multiplyScalar(0.3).setY(0); o.tq = new THREE.Quaternion().setFromEuler(_e.set(o.tilt, new THREE.Euler().setFromQuaternion(o.q, 'YXZ').y, o.tilt * 0.5, 'YXZ')); }
+          else { o.p.y = fl + CH / 2; o.st = 3; o.v.set(0, 0, 0); o.q.setFromEuler(_e.set(0, new THREE.Euler().setFromQuaternion(o.q, 'YXZ').y, 0, 'YXZ')); this.onSplash?.(o.p, false, true); }
+        }
+      } else if (o.st === 1) { // floating: mostly under, bobbing, drifting to a stop, settling to its list
+        o.p.y += (WATER_Y - 0.85 + Math.sin(o.t * 1.3 + i) * 0.12 - o.p.y) * Math.min(1, dt * 2.5);
+        o.v.multiplyScalar(Math.exp(-0.4 * dt)); o.p.addScaledVector(o.v, dt); o.q.slerp(o.tq, Math.min(1, dt * 1.5));
+        if (o.t > o.life) { o.st = 2; o.t = 0; }
+      } else if (o.st === 2) { // sinking: water gets in, one end goes first
+        o.sinkV = Math.min(1.4, o.sinkV + dt * 0.08); o.p.y -= o.sinkV * dt;
+        o.q.multiply(_q.setFromAxisAngle(_v.set(0, 0, 1), o.end * dt * 0.12 * Math.min(1, o.t / 3)));
+        if (o.p.y < WATER_Y - 14) { o.on = false; this.lm.setMatrixAt(i, _m.compose(ZERO, _q.identity(), ZERO)); continue; }
+      } else if (o.t > 90) { o.on = false; this.lm.setMatrixAt(i, _m.compose(ZERO, _q.identity(), ZERO)); continue; } // (landed on the quay: cleared after a while)
+      this.lm.setMatrixAt(i, _m.compose(o.p, o.q, ONE));
+    }
+    if (moved) this.lm.instanceMatrix.needsUpdate = true;
+  }
+}

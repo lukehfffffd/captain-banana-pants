@@ -38,7 +38,7 @@ export function groundHeight(x, z) {
   if (d < RIVER_HW + 14) h = -7 * sm(RIVER_HW + 14, RIVER_HW - 6, d);
   if (x > HARBOUR[0] - 14 && x < HARBOUR[1] + 14 && z > HARBOUR[2] - 14 && z < HARBOUR[3]) {
     const din = Math.min(x - HARBOUR[0], HARBOUR[1] - x, z - HARBOUR[2]);
-    h = Math.min(h, -7 * sm(-14, 6, din));
+    h = Math.min(h, -7 * sm(-0.5, 5, din)); // (a straight quay wall: the wharf deck hides the drop)
   }
   const r = Math.hypot(x, z);
   if (r > 2300) {

@@ -120,3 +120,4 @@
 - v5.79: Passing glass is now mostly shhh (fluttering bright noise, 2.8-7 kHz) with only a hint of pings (0.15).
 - v5.80: final limiter + soft safety clip on the summed output (main + hurricane), overall trim -6 dB (lab: master trim/limit).
 - v5.81: filter economy (glass reverb + legacy wind loop removed, tinkle HP+LP -> one band-pass, drywall extra high-pass dropped, crack snaps share one filter) + stereo panning of event sounds from the camera (bass centred or half-way; rolling thunder drifts).
+- v5.82: container port on the harbour by the stadium (js/port.js): wharf decks, stacking yard (~4k instanced boxes), 6 STS cranes, 4 container ships that roll/pitch/heave; boxes shed past ~8° list, splash, float 15-50 s, sink. Hero ploughs through stacks, pounds rock ships; port.surge(x,z,k) is the kaiju-rise hook.

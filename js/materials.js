@@ -490,6 +490,14 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
              + (ewV ? exp(-(pow(dz-16.,2.) + pow(mod(p.x,30.)-15.,2.))/38.) : 0.);
     E += vec3(1.,.72,.42) * lx * .55 * uNight;
   }
+  // container terminal behind the north quay: worn asphalt, yellow stacking-lane lines, a concrete apron with crane rails
+  if (!road && inR(p, vec4(-1910.,-1262.,-215.,140.)) && !(p.x > -1400. && p.y < 22.)) {
+    col = vec3(.25,.25,.26) * (.8 + .3*n2 + .12*n3); rough = .9;
+    float ly = mod(p.y + 200., 23.5);
+    col = mix(col, vec3(.78,.64,.2), line(ly - 20.3, .22) * step(p.y, 64.));
+    col = mix(col, vec3(.7), line(mod(p.x + 1870., 12.8) - 12.5, .12) * step(ly, 17.) * step(p.y, 64.));
+    if (p.y > 95.) { col = vec3(.56,.55,.51) * (.88 + .16*n2 + .08*n3); col = mix(col, vec3(.22), line(p.y - 134., .5) + line(p.y - 104., .5)); col = mix(col, vec3(.85,.72,.2), line(p.y - 138.6, .3)); }
+  }
   // parks
   bool park = ${PARKS.map((r) => `inR(p, vec4(${r.map((v) => v.toFixed(1)).join(',')}))`).join(' || ')}
     || (inR(p, vec4(400.,900.,484.,700.)) && p.y < rz - 52.);

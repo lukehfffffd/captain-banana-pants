@@ -17,6 +17,7 @@ import { Traffic } from './traffic.js';
 import { DayNight } from './sky.js';
 import { Audio } from './audio.js';
 import { soundLab } from './soundlab.js';
+import { Port } from './port.js';
 
 const $ = (id) => document.getElementById(id);
 const setStatus = (t) => { const s = $('status'); if (s) s.textContent = t; };
@@ -109,6 +110,7 @@ frags.onImpact = (p, j, f) => {
   if (j > 8 && Math.random() < 0.3) { const d = p.distanceTo(H.pos); if (d < 400) audio.debris(d, panOf(p.x, p.z)); }
 };
 const trams = new Trams(scene);
+const port = new Port(scene, fx); // (the container port by the stadium)
 const hero = new Hero(scene);
 const audio = new Audio();
 let frameN = 0, shardsWithMe = 0, lastSmashMs = -1e9;
@@ -606,6 +608,7 @@ city.onDecor = (d) => {
 // right-hand side, scaled so nothing goes hard into one ear
 const _pr = new THREE.Vector3();
 function panOf(x, z) { _pr.setFromMatrixColumn(camera.matrixWorld, 0); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1; return 0.75 * (dx * _pr.x + dz * _pr.z) / l; }
+port.onSplash = (p, big) => { const d = p.distanceTo(H.pos); if (d < 600) audio.debris(d, panOf(p.x, p.z)); if (big && d < 900) audio.crack(0.25, d, panOf(p.x, p.z)); };
 city.onCreak = (b) => { const d = Math.hypot(b.x0 + b.W / 2 - H.pos.x, b.z0 + b.D / 2 - H.pos.z); if (d < 700) { const pn = panOf(b.x0 + b.W / 2, b.z0 + b.D / 2); if (Math.random() < 0.35) audio.strain(0.5, d, 1.2, pn); else audio.creak(d, pn); } };
 city.onCrack = (p, n) => { const d = p.distanceTo(H.pos); if (n > 60 && d < 1500) { const pn = panOf(p.x, p.z); audio.crack(n / 400, d, pn); if (Math.random() < 0.3 && d < 900) audio.strain(n / 400, d, 0.8, pn); } }; // (a falling chain snapping apart: a crack)
 city.onClap = (p, J) => { const d = p.distanceTo(H.pos); if (d < 1500) audio.clap(Math.min(1.5, J / 1500), d, panOf(p.x, p.z)); if (d < 500) shake = Math.max(shake, Math.min(0.6, J / 8000) * (1 - d / 500)); };
@@ -745,6 +748,7 @@ function shockwave(p, R, power) {
   city.heroActing = true; city.smash(p, R * 0.45, null, 1); city.heroActing = false;
   city.shatter(p, R * 1.3, null, 0.5);
   wrecks.hit(p, R * 1.4, null);
+  port.blast(p, R, power);
   traffic.hit(p, R * 1.4, null);
   frags.blast(p, R * 1.6, 14 * power);
   for (const tr of trams.list) {
@@ -853,7 +857,7 @@ function stepHero(dt) {
       H.pos.add(_p);
       const l = _p.length(); if (l > 1e-5) { _p.divideScalar(l); const vn = H.vel.dot(_p); if (vn < 0) H.vel.addScaledVector(_p, -vn); }
     }
-    const g = Math.max(groundHeight(H.pos.x, H.pos.z), isWater(H.pos.x, H.pos.z) ? WATER_Y : -999) + 1.07;
+    const g = Math.max(groundHeight(H.pos.x, H.pos.z), isWater(H.pos.x, H.pos.z) ? WATER_Y : -999, port.floorAt(H.pos.x, H.pos.z)) + 1.07;
     if (H.pos.y < g) {
       if (H.mode === 'pound') { H.pos.y = g; shockwave(H.pos, 20 + lv('pound') * 8, 1.2 + lv('pound') * 0.4); H.mode = 'fly'; H.vel.set(0, 0, 0); }
       else if (H.mode === 'meteor') { H.pos.y = g; shockwave(H.pos, 22 + lv('meteor') * 9 + Math.min(H.meteorAlt, 320) * 0.08, 2 + lv('meteor') * 0.5); H.mode = 'fly'; H.vel.set(0, 0, 0); }
@@ -1065,6 +1069,7 @@ function frame(now) {
     city.update(dt);
     frags.update(dt);
     wrecks.update(dt);
+    port.update(dt); if (port.heroHit(H.pos, H.vel)) { shake = Math.max(shake, 0.3); audio.hit(3); }
     traffic.update(dt);
     if (match) match.update(dt, camera.position);
     for (const tr of trams.list) if (tr.state === 'fly') for (const c of tr.cars) if (c.vel.lengthSq() > 196) traffic.hit(c.pos, 2.5, c.vel); // a thrown tram ploughs the traffic
@@ -1122,4 +1127,4 @@ function frame(now) {
   composer.render();
 }
 requestAnimationFrame(frame);
-window.__game = { audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { port, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
