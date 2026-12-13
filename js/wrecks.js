@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { groundHeight } from './world.js';
 
-const MAX = 96, R = 1.1, RB = 0.62, G = 9.8, LIFE = 90, SINK = 2.5; // wrecks clear away after about a minute and a half
+const MAX = 96, CARVE = 14, CARVE_R = 1.8, R = 1.1, RB = 0.62, G = 9.8, LIFE = 90, SINK = 2.5; // wrecks clear away after about a minute and a half
 
 // one crumpled car, a handful of boxes with their corners pushed about (fixed seed, so all wrecks share it;
 // each instance gets its own squash and stretch). Vertex colour: white takes the paint, dark stays dark.
@@ -19,7 +19,8 @@ function wreckGeometry() {
   ];
   const geos = [];
   for (const [w, hh, d, x, y, z, shade, jit] of parts) {
-    const g = new THREE.BoxGeometry(w, hh, d, 2, 1, 3).toNonIndexed();
+    // few faces: the body gets one split along its length so it can kink; everything else is a plain box
+    const g = new THREE.BoxGeometry(w, hh, d, 1, 1, shade === 1 ? 2 : 1).toNonIndexed();
     const P = g.attributes.position;
     for (let k = 0; k < P.count; k++) {
       let px = P.getX(k), py = P.getY(k), pz = P.getZ(k);
@@ -70,8 +71,9 @@ export class Wrecks {
     w.quat.setFromAxisAngle(UPV, yaw);
     w.scale.set(0.92 + Math.random() * 0.14, 0.75 + Math.random() * 0.25, 0.86 + Math.random() * 0.16);
     w.vel.set((Math.random() - 0.5) * 4, 3 + Math.random() * 5, (Math.random() - 0.5) * 4);
-    if (dir) w.vel.addScaledVector(dir, 0.3);
-    if (w.vel.length() > 40) w.vel.setLength(40);
+    w.vel.y += 2;
+    if (dir) w.vel.addScaledVector(dir, 0.5);
+    if (w.vel.length() > 55) w.vel.setLength(55);
     w.ang.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
     w.awake = true; w.still = 0; w.check = 0; w.age = 0; w.dead = false;
     this.mesh.setColorAt(w.i, _c.setRGB(r, g, b));
@@ -85,9 +87,9 @@ export class Wrecks {
       const d = w.pos.distanceTo(p);
       if (d > rad + R) continue;
       _p.copy(w.pos).sub(p).normalize();
-      w.vel.addScaledVector(_p, 10 + 8 * (1 - d / (rad + R))).y += 5;
-      if (dir) w.vel.addScaledVector(dir, 0.25);
-      if (w.vel.length() > 40) w.vel.setLength(40);
+      w.vel.addScaledVector(_p, 16 + 12 * (1 - d / (rad + R))).y += 7;
+      if (dir) w.vel.addScaledVector(dir, 0.45);
+      if (w.vel.length() > 55) w.vel.setLength(55);
       w.ang.x += (Math.random() - 0.5) * 6; w.ang.z += (Math.random() - 0.5) * 6;
       w.awake = true; w.still = 0;
     }
@@ -126,6 +128,11 @@ export class Wrecks {
       for (let s = 0; s < steps; s++) {
         w.vel.y -= G * h;
         w.pos.addScaledVector(w.vel, h);
+        // a fast wreck carves through what it hits, like a thrown tram, and loses speed doing it
+        if (w.vel.lengthSq() > CARVE * CARVE) {
+          const n = city.smash(w.pos, CARVE_R, w.vel, 1);
+          if (n) w.vel.multiplyScalar(Math.pow(0.93, n));
+        }
         // ground
         const gh = groundHeight(w.pos.x, w.pos.z);
         if (w.pos.y < gh + 0.6) { w.pos.y = gh + 0.6; if (w.vel.y < 0) w.vel.y *= w.vel.y < -4 ? -0.22 : 0; touch = true; }
