@@ -27,7 +27,7 @@ export const SND = {
   // debris landing during a collapse: a dull, low thud, no treble
   debris: { gain: [0.5, 0, 2, 0.01], f: [260, 60, 1500, 10], dur: [0.35, 0.05, 2, 0.05], thump: [0.5, 0, 2, 0.01], thumpF: [70, 20, 200, 1], gap: [60, 0, 400, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
-  hit: { legacy: [0, 0, 1, 1], gain: [1.6, 0, 2, 0.01], bodyF: [1380, 80, 3000, 10], bodyQ: [2.75, 0.1, 4, 0.05], bodyDur: [1.5, 0.05, 2, 0.05], airLo: [0.3, 0, 1, 0.01], airHi: [0.6, 0, 1, 0.01], airF: [4060, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.22, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
+  hit: { variant: [0, 0, 5, 1], legacy: [0, 0, 1, 1], gain: [1.6, 0, 2, 0.01], bodyF: [1380, 80, 3000, 10], bodyQ: [2.75, 0.1, 4, 0.05], bodyDur: [1.5, 0.05, 2, 0.05], airLo: [0.3, 0, 1, 0.01], airHi: [0.6, 0, 1, 0.01], airF: [4060, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.22, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
   // glass: works like the wind. Two long, looping textures of breaking glass (a dense crash and a sparse fall of
   // settling shards) run all the time at zero; every pane you smash feeds them energy, which drains away over seconds.
   // Each pane also fires a short impact, and everything goes through a little room reverb.
@@ -91,6 +91,7 @@ export class Audio {
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let y = 0; for (let i = 0; i < L; i++) { const t = i / c.sampleRate; y += (0.25 * Math.exp(-t * 2) + 0.02) * (Math.random() * 2 - 1 - y); d[i] = y * Math.exp(-t * 1.4); } }
     const rv = c.createConvolver(); rv.buffer = ir; this.bWet = c.createGain(); this.bOut.connect(this.bWet); this.bWet.connect(rv); rv.connect(this.master);
     this.boomT = 0;
+    this.dryInit();
     this.glassInit(); // (built up front: ~30 ms of synthesis, better on the first click than mid-smash)
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; if (this.sBus) this.sBus.gain.value = v; }
@@ -175,6 +176,7 @@ export class Audio {
     if (now - this.lastHit < P('hit', 'gap')) return;
     this.lastHit = now;
     const k = Math.min(1, 0.35 + n * 0.12);
+    if (P('hit', 'variant') > 0) { this.drywall(P('hit', 'variant'), k); return; }
     if (P('hit', 'legacy')) { this.burst(0.35, 700 + Math.random() * 900, 0.7 * k); this.thump(90, 40, 0.25, 0.6 * k); return; }
     const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k;
     this.burst(P('hit', 'bodyDur') * r(), P('hit', 'bodyF') * r(), G, 'lowpass', P('hit', 'bodyQ'), undefined, 0, this.brown);
@@ -292,6 +294,62 @@ export class Audio {
     const g = c.createGain(); g.gain.setValueAtTime(1e-4, t); g.gain.exponentialRampToValueAtTime(G, t + up); g.gain.exponentialRampToValueAtTime(1e-4, t + up + dn);
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + up + dn + 0.05);
     if (P('heave', 'thump') > 0) this.thump(70 / Math.sqrt(k), 40, 0.25, P('heave', 'thump') * k, t + up * 0.8, 0.02);
+  }
+  // drywall: gypsum crumbling, paper tearing, studs thudding. Grit buffers are made once: thousands of tiny dull
+  // grains (no ringing), densest at the start and thinning out
+  grit(secs, rate, decay, b0, b1, chunk = 0, flutter = 0) {
+    const c = this.ctx, sr = c.sampleRate, len = Math.round(secs * sr), b = c.createBuffer(1, len, sr), d = b.getChannelData(0);
+    const n = Math.round(rate * decay * 1.2);
+    for (let e = 0; e < n; e++) {
+      const at = Math.round(-Math.log(1 - Math.random() * 0.99) * decay * sr); if (at >= len) continue;
+      const big = Math.random() < chunk, dur = sr * (big ? 0.008 + Math.random() * 0.02 : 0.0015 + Math.random() * 0.006);
+      const amp = (big ? 0.7 : 0.15 + Math.random() * 0.5) * Math.exp(-at / sr / (decay * 2)), a = b0 + Math.random() * (b1 - b0);
+      let y = 0, z = 0;
+      for (let k = 0; k < dur && at + k < len; k++) { y += a * (Math.random() * 2 - 1 - y); z += 0.02 * (y - z); d[at + k] += (y - z) * amp * Math.exp(-3 * k / dur); }
+    }
+    if (flutter) { let ph = 0, fr = flutter; for (let i = 0; i < len; i++) { if (i % 400 === 0) fr = flutter * (0.6 + Math.random() * 0.8); ph += fr / sr; d[i] *= 0.35 + 0.65 * Math.abs(Math.sin(ph * Math.PI)); } }
+    let m = 0; for (let i = 0; i < len; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < len; i++) d[i] *= 0.9 / (m || 1);
+    return b;
+  }
+  dryInit() {
+    const v = (f) => [0, 1, 2].map(f);
+    this.dry = {
+      crumble: v(() => this.grit(0.5, 4000, 0.09, 0.15, 0.5, 0.03)),
+      snap: v(() => this.grit(0.35, 3000, 0.05, 0.2, 0.6, 0.02)),
+      whump: v(() => this.grit(0.4, 2500, 0.08, 0.06, 0.25, 0.08)),
+      dusty: v(() => this.grit(1.1, 1500, 0.3, 0.12, 0.45, 0.06)),
+      paper: v(() => this.grit(0.45, 3500, 0.12, 0.2, 0.55, 0.02, 55)),
+    };
+  }
+  playBuf(buf, G, t, lp = 0, hp = 0, rate = 1) {
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
+    let n = s; if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; n.connect(f); n = f; }
+    if (hp) { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; f.Q.value = 0.5; n.connect(f); n = f; }
+    const g = c.createGain(); g.gain.value = G; n.connect(g); g.connect(this.master); s.start(t); s.stop(t + buf.duration / rate + 0.05);
+  }
+  drywall(v, k = 1) {
+    if (!this.dry) this.dryInit();
+    const t = this.ctx.currentTime, G = P('hit', 'gain') * k * 0.8, pick = (a) => a[(Math.random() * a.length) | 0], r = () => 0.85 + Math.random() * 0.3;
+    if (v === 1) { // crumble: a dense, dry gypsum crunch and a dull knock
+      this.playBuf(pick(this.dry.crumble), G * 1.1, t, 3500, 150, r());
+      this.thump(95 * r(), 50, 0.12, G * 0.6, t, 0.003);
+    } else if (v === 2) { // snap: the board breaking (a dry crack), then a short crumble
+      this.burst(0.018, 2600 * r(), G * 1.2, 'lowpass', 0.5, t, 0.001, this.noise);
+      this.playBuf(pick(this.dry.snap), G * 0.8, t + 0.012, 4000, 250, r());
+      this.thump(120 * r(), 70, 0.08, G * 0.4, t, 0.002);
+    } else if (v === 3) { // whump: a heavy, dull punch through board and stud, the crunch kept low
+      this.burst(0.22, 380 * r(), G * 1.3, 'lowpass', 0.5, t, 0.004, this.brown);
+      this.playBuf(pick(this.dry.whump), G * 0.7, t + 0.005, 1800, 100, r());
+      this.thump(70 * r(), 38, 0.2, G * 0.8, t, 0.004);
+    } else if (v === 4) { // dusty: a longer crash with debris pattering down after it
+      this.playBuf(pick(this.dry.dusty), G * 1.0, t, 3000, 120, r());
+      this.burst(0.15, 600 * r(), G * 0.6, 'lowpass', 0.5, t, 0.003, this.brown);
+      this.thump(85 * r(), 45, 0.15, G * 0.5, t, 0.003);
+    } else { // paper: the paper facing tearing (a fluttering rip) over the crunch
+      this.playBuf(pick(this.dry.paper), G * 1.0, t, 4500, 300, r());
+      this.playBuf(pick(this.dry.crumble), G * 0.5, t, 2500, 150, r());
+      this.thump(100 * r(), 55, 0.1, G * 0.4, t, 0.003);
+    }
   }
   crack(k = 1, dist = 100) {
     if (!this.ctx) return;
