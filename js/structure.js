@@ -622,7 +622,7 @@ export class Block {
     const b = this.b;
     if (b.mounded || !city.fx.mound) return;
     b.mounded = true;
-    city.fx.mound(b.toWorld(b.W / 2, 0, b.D / 2, _v), b.W / 2, b.D / 2, Math.min(22, 1.5 + b.H * 0.12), b.yaw);
+    city.fx.mound(b.toWorld(b.W / 2, 0, b.D / 2, _v), b.W / 2, b.D / 2, Math.min(11, 0.75 + b.H * 0.06), b.yaw);
   }
   // pancaking: the structure loses its sideways stiffness (a slow sway wave up the section plus kinks at
   // the crush front) and a band of dust sits on the crush line, hiding the gap between falling and standing floors

@@ -76,8 +76,8 @@ const city = new City(scene, mats, fx, specs);
 const wrecks = new Wrecks(scene, city);
 const traffic = new Traffic(scene, wrecks.mat, wrecks);
 wrecks.onCarve = (p, r, v) => traffic.hit(p, r, v, 0.5); // a flying wreck knocks half the cars it meets
-let mndK = 0;
-fx.mound = (c, hw, hd, h, yaw) => { const k = mndK++ % 8; U.ma.value[k].set(c.x, c.z, hw, hd); U.mb.value[k].set(h, -yaw, U.time.value, 0); };
+let mndK = 0; // rubble mounds are back-dated 1.2 s: already over half grown when the end cloud starts
+fx.mound = (c, hw, hd, h, yaw) => { const k = mndK++ % 8; U.ma.value[k].set(c.x, c.z, hw, hd); U.mb.value[k].set(h, -yaw, U.time.value - 1.2, 0); };
 fx.carWreck = (p, yaw, r, g, b, dir) => wrecks.spawn(p, yaw, r, g, b, dir);
 const frags = new Frags(scene, mats.shell, city);
 city.frags = frags;

@@ -306,7 +306,7 @@ export function makeGroundMaterial(hole) {
     patchVertex(s, `varying vec3 vGW; uniform vec4 uRip[4]; uniform vec4 uCr[12]; uniform float uTime; uniform vec4 uMa[8]; uniform vec4 uMb[8];
 ${GLSL_UTIL}
 float mdH(vec2 p, out float cover){
-  // a low rounded-rectangle heap on the footprint, lumpy, reaching only ~2 m past it; it rises over 2.5 s
+  // a low rounded-rectangle heap on the footprint, lumpy, reaching only ~2 m past it; it rises over 2 s
   float h = 0.; cover = 0.;
   for (int k = 0; k < 8; k++) {
     if (uMb[k].x <= 0.) continue;
@@ -315,7 +315,7 @@ float mdH(vec2 p, out float cover){
     float m = min(hb.x, hb.y), r = m*.55 + 2.;
     float dd = length(max(abs(q) - (hb - m*.55), 0.));
     if (dd > r) continue;
-    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2.5, uTime);
+    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2., uTime);
     float lump = .72 + .22*vnoise(p*.11 + float(k)*7.3) + .12*vnoise(p*.47);
     h += uMb[k].x * grow * prof * lump;
     cover = max(cover, grow * smoothstep(1., .8, dd / r));
@@ -357,7 +357,7 @@ float crH(vec2 p, float ring){
 varying vec3 vGW; uniform float uNight; uniform sampler2D uDmg; uniform vec4 uCr[12]; uniform vec4 uMa[8]; uniform vec4 uMb[8]; uniform float uTime;
 ${GLSL_UTIL}
 float mdH(vec2 p, out float cover){
-  // a low rounded-rectangle heap on the footprint, lumpy, reaching only ~2 m past it; it rises over 2.5 s
+  // a low rounded-rectangle heap on the footprint, lumpy, reaching only ~2 m past it; it rises over 2 s
   float h = 0.; cover = 0.;
   for (int k = 0; k < 8; k++) {
     if (uMb[k].x <= 0.) continue;
@@ -366,7 +366,7 @@ float mdH(vec2 p, out float cover){
     float m = min(hb.x, hb.y), r = m*.55 + 2.;
     float dd = length(max(abs(q) - (hb - m*.55), 0.));
     if (dd > r) continue;
-    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2.5, uTime);
+    float prof = 1. - smoothstep(0., 1., dd / r), grow = smoothstep(uMb[k].z, uMb[k].z + 2., uTime);
     float lump = .72 + .22*vnoise(p*.11 + float(k)*7.3) + .12*vnoise(p*.47);
     h += uMb[k].x * grow * prof * lump;
     cover = max(cover, grow * smoothstep(1., .8, dd / r));

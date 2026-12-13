@@ -72,3 +72,4 @@
 - v5.31: landmark toughness = 0.35/0.30 (crush at ~30% of needed support); no streets, lamps or tram track north of Franklin St; Shanghai World Financial Center (101 floors, stair-stepped curved faces, top opening) north of the Willis block among tall/mid towers and three more pocket parks
 - v5.32: landmark toughness 1.06 (about 6% tougher than ordinary buildings)
 - v5.33: rubble mounds (visual only): a pancake that reaches the street leaves a lumpy rounded-rectangle heap on the footprint (+2 m), height 1.5 + 12% of the building (max 22 m), rising over 2.5 s; 8 slots, oldest replaced; ground shader (vertex + per-pixel normals + rubble colour)
+- v5.34: mounds half as high (0.75 m + 6%, max 11 m) and earlier (back-dated 1.2 s, 2 s growth: ~60% up when the end cloud starts, full ~0.8 s later)
