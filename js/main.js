@@ -16,6 +16,7 @@ import { Wrecks } from './wrecks.js';
 import { Traffic } from './traffic.js';
 import { DayNight } from './sky.js';
 import { Audio } from './audio.js';
+import { soundLab } from './soundlab.js';
 
 const $ = (id) => document.getElementById(id);
 const setStatus = (t) => { const s = $('status'); if (s) s.textContent = t; };
@@ -110,6 +111,7 @@ frags.onImpact = (p, j, f) => {
 const trams = new Trams(scene);
 const hero = new Hero(scene);
 const audio = new Audio();
+soundLab(audio); // (` opens the sound tuning panel)
 
 // ground: a coarse grid over everything (15 m in the city, opening out to the horizon) plus a fine
 // 7.5 m patch that follows the camera, so ripples and craters keep their shape where you are looking
@@ -599,7 +601,7 @@ city.onDecor = (d) => {
   if (d.onKill) d.onKill();
   for (let k = 0; k < 4; k++) fx.debris.spawn(d.p.x, d.p.y, d.p.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0.8 + Math.random() * 1.5, fx.concrete(0), 10);
 };
-city.onFloorBeat = (c) => { if (c.pos.distanceTo(H.pos) < 700) { audio.hit(3); shake = Math.max(shake, 0.25); } };
+city.onFloorBeat = (c) => { const d = c.pos.distanceTo(H.pos); if (d < 1200) audio.floorBeat(d); if (d < 700) { shake = Math.max(shake, 0.25); } };
 city.onChunk = (c) => {
   audio.collapse();
   shake = Math.max(shake, 0.6);
