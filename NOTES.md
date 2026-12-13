@@ -78,3 +78,4 @@
 - v5.37: cut-corner towers now use 5.2 m cells so slim ones can be cut too (21 of 39 actually cut, was 7); TEST tower (seed 90, round: true) on the planned Burj site for inspection; burj() and its spire decor written but not placed
 - v5.38: cut corners filled with instanced quarter-round dark glass (floor lines every 3.8 m), in 6-floor bands tied to the neighbouring cell; one draw call for the city
 - v5.39: corner glass now one piece per floor (6-segment quarter-round), so it breaks away floor by floor with the building
+- v5.40: corner quarter-rounds now use the facade shell material with the building's own style data, so windows and floor lines wrap round the curve; one instanced mesh per quadrant.

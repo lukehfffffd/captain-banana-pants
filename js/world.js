@@ -168,7 +168,7 @@ function spec(o) {
     for (let k = 0, n = boxes.length; k < n; k++) {
       const [x0, x1, y0, y1, z0, z1, st] = boxes[k];
       if (st === 1 || x1 - x0 < 4 || z1 - z0 < 4) continue; // not podiums, not slim boxes
-      roundBoxes.push([x0, x1, y0, y1, z0, z1]);
+      roundBoxes.push([x0, x1, y0, y1, z0, z1, st]);
       boxes[k] = [x0 + 1, x1 - 1, y0, y1, z0, z1, st];
       boxes.push([x0, x0 + 1, y0, y1, z0 + 1, z1 - 1, st], [x1 - 1, x1, y0, y1, z0 + 1, z1 - 1, st]);
       cutN++;
