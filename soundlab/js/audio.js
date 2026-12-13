@@ -27,11 +27,10 @@ export const SND = {
   // debris landing during a collapse: a dull, low thud, no treble
   debris: { gain: [0.5, 0, 2, 0.01], f: [260, 60, 1500, 10], dur: [0.35, 0.05, 2, 0.05], thump: [0.5, 0, 2, 0.01], thumpF: [70, 20, 200, 1], gap: [60, 0, 400, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
-  hit: { variant: [6, 0, 6, 1], whump: [0.7, 0, 3, 0.01], whumpF: [380, 100, 2000, 10], dust: [1.3, 0, 3, 0.01], paper: [1.1, 0, 3, 0.01], knock: [0.5, 0, 3, 0.01], sub: [1.2, 0, 4, 0.01], subF: [70, 25, 200, 1], subDur: [0.4, 0.05, 2, 0.05], legacy: [0, 0, 1, 1], gain: [1.6, 0, 2, 0.01], bodyF: [1380, 80, 3000, 10], bodyQ: [2.75, 0.1, 4, 0.05], bodyDur: [1.5, 0.05, 2, 0.05], airLo: [0.3, 0, 1, 0.01], airHi: [0.6, 0, 1, 0.01], airF: [4060, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.22, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
-  // glass: works like the wind. Two long, looping textures of breaking glass (a dense crash and a sparse fall of
-  // settling shards) run all the time at zero; every pane you smash feeds them energy, which drains away over seconds.
-  // Each pane also fires a short impact, and everything goes through a little room reverb.
-  glass: { gain: [1.2, 0, 2, 0.01], impact: [0.65, 0, 2, 0.01], push: [0.27, 0, 2, 0.01], dense: [1.34, 0, 2, 0.01], fade: [0.12, 0.02, 6, 0.01], sparse: [1.26, 0, 2, 0.01], tail: [0.25, 0.02, 10, 0.01], bright: [6250, 500, 12000, 50], brightE: [2900, 0, 10000, 50], low: [500, 50, 3000, 10], wet: [0.06, 0, 1, 0.01], speedK: [0.6, 0, 1, 0.01], impactLen: [0.08, 0.01, 1, 0.01], gap: [160, 0, 300, 5] },
+  hit: { variant: [6, 0, 6, 1], whump: [0.7, 0, 3, 0.01], whumpF: [380, 100, 2000, 10], dust: [1.3, 0, 3, 0.01], paper: [0.95, 0, 3, 0.01], knock: [0.5, 0, 3, 0.01], sub: [1.2, 0, 4, 0.01], top: [2300, 600, 8000, 50], subF: [70, 25, 200, 1], subDur: [0.4, 0.05, 2, 0.05], legacy: [0, 0, 1, 1], gain: [1.6, 0, 2, 0.01], bodyF: [1380, 80, 3000, 10], bodyQ: [2.75, 0.1, 4, 0.05], bodyDur: [1.5, 0.05, 2, 0.05], airLo: [0.3, 0, 1, 0.01], airHi: [0.6, 0, 1, 0.01], airF: [4060, 300, 8000, 20], airDur: [0.49, 0.02, 1, 0.01], thump: [1.22, 0, 2, 0.01], thumpF0: [27, 20, 300, 1], thumpF1: [53, 10, 150, 1], thumpDur: [0.15, 0.05, 2, 0.05], vary: [0.25, 0, 1, 0.01], gap: [45, 0, 300, 5] },
+  // glass: "tishhhh". A tiny sharp tick as the pane goes, then a bright hiss of everything left behind sliding
+  // and showering down, fading over about a second. No clinks: smooth filtered noise, a little grain in it.
+  glass: { gain: [0.9, 0, 3, 0.01], tick: [0.5, 0, 2, 0.01], tickF: [5000, 1000, 12000, 50], shh: [0.8, 0, 3, 0.01], shhLo: [2500, 300, 10000, 50], shhHi: [7000, 1000, 16000, 100], shhDur: [1.1, 0.1, 4, 0.05], swell: [0.04, 0, 0.5, 0.005], grain: [0.25, 0, 1, 0.01], wet: [0.15, 0, 1, 0.01], speedK: [0.5, 0, 1, 0.01], gap: [160, 0, 600, 5] },
   boom: { thump: [1.82, 0, 4, 0.01], thumpF0: [22, 20, 400, 1], thumpF1: [12, 10, 150, 1], thumpDur: [1.15, 0.1, 4, 0.05], body: [1.22, 0, 4, 0.01], bodyF: [290, 50, 3000, 10], bodyDur: [3.7, 0.1, 5, 0.05] },
   collapse: { body: [1, 0, 2, 0.01], bodyF: [160, 30, 1500, 5], bodyDur: [3, 0.2, 8, 0.1], thump: [0.8, 0, 2, 0.01], thumpF0: [60, 15, 300, 1], thumpF1: [25, 10, 150, 1], thumpDur: [2.5, 0.1, 8, 0.1] },
   sonic: { thump: [1.42, 0, 2, 0.01], thumpF0: [40, 30, 600, 5], thumpF1: [10, 10, 200, 1], thumpDur: [0.2, 0.05, 3, 0.05], crack: [0.15, 0, 2, 0.01], crackF: [200, 200, 8000, 20], crackDur: [1, 0.02, 2, 0.01] },
@@ -214,28 +213,17 @@ export class Audio {
   }
   glassInit() {
     const c = this.ctx, sr = c.sampleRate;
-    this.gIn = c.createGain();
-    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.Q.value = 0.5;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
-    this.gHP = hp; this.gLP = lp; this.gIn.connect(hp); hp.connect(lp); lp.connect(this.master);
-    // a small, soft room: a 2.4 s stereo tail of decaying noise that darkens as it fades
-    const L = Math.round(2.4 * sr), ir = c.createBuffer(2, L, sr);
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let y = 0; for (let i = 0; i < L; i++) { const t = i / sr; y += (0.6 * Math.exp(-t * 1.5) + 0.04) * (Math.random() * 2 - 1 - y); d[i] = y * Math.exp(-t * 2.2); } }
-    const cv = c.createConvolver(); cv.buffer = ir; this.gWet = c.createGain(); lp.connect(this.gWet); this.gWet.connect(cv); cv.connect(this.master);
-    const loop = (buf) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const g = c.createGain(); g.gain.value = 0; s.connect(g); g.connect(this.gIn); s.start(0, Math.random() * buf.duration); return g; };
-    this.gDense = loop(this.crackle(5, 500, 0.02)); this.gSparse = loop(this.crackle(7, 28, 0.15));
-    this.gImpacts = [0, 1, 2].map(() => this.crackle(1.2, 2500, 0.06, 0.12));
-    this.gE = 0; this.gT = 0;
+    this.gIn = c.createGain(); this.gIn.connect(this.master);
+    const L = Math.round(1.2 * sr), ir = c.createBuffer(2, L, sr);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / sr * 4); }
+    const cv = c.createConvolver(); cv.buffer = ir; this.gWet = c.createGain(); this.gIn.connect(this.gWet); this.gWet.connect(cv); cv.connect(this.master);
+    // the hiss: white noise with a light, fine granular flutter (so it shimmers rather than sits still)
+    const H = Math.round(4.5 * sr), hb = c.createBuffer(1, H, sr), hd = hb.getChannelData(0); let a = 1;
+    for (let i = 0; i < H; i++) { if (i % 64 === 0) a = 0.55 + Math.random() * 0.9; hd[i] = (Math.random() * 2 - 1) * a; }
+    this.gHiss = hb;
   }
-  glassFrame(t, dt) {
-    if (!this.gIn) return;
-    this.gE *= Math.exp(-dt / P('glass', 'fade')); this.gT *= Math.exp(-dt / P('glass', 'tail'));
-    const G = P('glass', 'gain'), e = Math.min(1, this.gE), f = Math.min(1, this.gT);
-    this.gDense.gain.setTargetAtTime(G * P('glass', 'dense') * e * e, t, 0.02);
-    this.gSparse.gain.setTargetAtTime(G * P('glass', 'sparse') * Math.sqrt(f), t, 0.03);
-    this.gLP.frequency.setTargetAtTime(P('glass', 'bright') + P('glass', 'brightE') * e, t, 0.08);
-    this.gHP.frequency.value = P('glass', 'low'); this.gWet.gain.value = P('glass', 'wet');
-  }
+  glassFrame() {}
+
   // one bass bang inside the roar: rumbling low noise hit hard, with a dropping punch underneath, driven into grit
   boomHit(k = 1, t = this.ctx?.currentTime) {
     if (!this.bIn) return;
@@ -348,8 +336,8 @@ export class Audio {
     } else if (v === 6) { // 3 + 4 + 5: the heavy whump, the dusty crash and patter, the paper tearing over it
       this.burst(0.22, P('hit', 'whumpF') * r(), G * 1.3 * P('hit', 'whump'), 'lowpass', 0.5, t, 0.004, this.brown);
       this.playBuf(pick(this.dry.whump), G * 0.6 * P('hit', 'whump'), t + 0.005, 1800, 100, r());
-      this.playBuf(pick(this.dry.dusty), G * P('hit', 'dust'), t + 0.01, 3000, 120, r());
-      this.playBuf(pick(this.dry.paper), G * P('hit', 'paper'), t, 4500, 300, r());
+      this.playBuf(pick(this.dry.dusty), G * P('hit', 'dust'), t + 0.01, P('hit', 'top') * 0.85, 120, r());
+      this.playBuf(pick(this.dry.paper), G * P('hit', 'paper'), t, P('hit', 'top'), 300, r()); // (top: a ceiling on the treble, so it never stings)
       this.thump(72 * r(), 38, 0.2, G * 0.8 * P('hit', 'knock'), t, 0.004);
       if (P('hit', 'sub') > 0) this.burst(P('hit', 'subDur') * r(), P('hit', 'subF') * r(), G * 1.6 * P('hit', 'sub'), 'lowpass', 0.7, t, 0.006, this.brown); // (extra deep bass)
     } else { // paper: the paper facing tearing (a fluttering rip) over the crunch
@@ -390,16 +378,21 @@ export class Audio {
   glass(speed = 60) {
     if (!this.ctx) return;
     if (!this.gIn) this.glassInit();
-    const sk = P('glass', 'speedK'), k = 1 - sk + sk * Math.min(1, speed / 140), push = P('glass', 'push') * k;
-    this.gE = Math.min(1.5, this.gE + push); this.gT = Math.min(1.5, this.gT + push * 0.7);
     const now = performance.now();
     if (now - this.lastGlass < P('glass', 'gap')) return;
     this.lastGlass = now;
-    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain();
-    s.buffer = this.gImpacts[(Math.random() * 3) | 0]; s.playbackRate.value = 0.8 + Math.random() * 0.35;
-    const L = P('glass', 'impactLen'); g.gain.setValueAtTime(P('glass', 'gain') * P('glass', 'impact') * (0.4 + 0.6 * k), t); g.gain.exponentialRampToValueAtTime(0.001, t + L);
-    s.connect(g); g.connect(this.gIn); s.start(t); s.stop(t + L + 0.02);
+    const c = this.ctx, t = c.currentTime, sk = P('glass', 'speedK'), k = 1 - sk + sk * Math.min(1, speed / 140), G = P('glass', 'gain') * (0.4 + 0.6 * k);
+    this.gWet.gain.value = P('glass', 'wet');
+    if (P('glass', 'tick') > 0) this.burst(0.006, P('glass', 'tickF'), G * P('glass', 'tick'), 'highpass', 0.6, t, 0.0005, this.noise);
+    const D = P('glass', 'shhDur') * (0.8 + Math.random() * 0.4) * (0.7 + 0.3 * k), sw = P('glass', 'swell');
+    const s = c.createBufferSource(); s.buffer = this.gHiss; s.playbackRate.value = 1 - P('glass', 'grain') * 0.5 + Math.random() * 0.1;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = P('glass', 'shhLo'); hp.Q.value = 0.5;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.setValueAtTime(P('glass', 'shhHi'), t); lp.frequency.exponentialRampToValueAtTime(Math.max(P('glass', 'shhLo') * 1.2, P('glass', 'shhHi') * 0.45), t + D);
+    const g = c.createGain(); g.gain.setValueAtTime(1e-4, t); g.gain.exponentialRampToValueAtTime(Math.max(1e-4, G * P('glass', 'shh')), t + 0.002 + sw);
+    g.gain.setTargetAtTime(1e-4, t + 0.002 + sw, D / 4);
+    s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.gIn); s.start(t, Math.random() * 3); s.stop(t + sw + D * 1.6);
   }
+
   boom(size = 1) {
     if (!this.ctx) return;
     this.thump(P('boom', 'thumpF0') * size, P('boom', 'thumpF1'), P('boom', 'thumpDur') * size, P('boom', 'thump'));
