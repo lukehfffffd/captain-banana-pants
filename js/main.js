@@ -185,7 +185,7 @@ const scatter = genScatter();
   for (const o of [trunks, crowns]) { o.castShadow = true; o.receiveShadow = true; scene.add(o); }
   // street lamps along grid streets
   const lamps = [];
-  for (const x of [-800, -600, -400, -200, 0, 200, 400, 600, 800]) for (let z = -900; z < 410; z += 30) for (const s of [-1, 1]) lamps.push([x + s * 16, z + 15]);
+  for (const x of [-800, -600, -400, -200, 0, 200, 400, 600, 800]) for (let z = -630; z < 410; z += 30) for (const s of [-1, 1]) lamps.push([x + s * 16, z + 15]);
   for (const z of [400, 200, 0, -200, -400]) for (let x = -1380; x < 1240; x += 30) for (const s of [-1, 1]) lamps.push([x + 15, z + s * 16]);
   const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.1, 7, 4).translate(0, 3.5, 0), new THREE.MeshStandardMaterial({ color: 0x33363a, roughness: 0.6, metalness: 0.5 }), lamps.length);
   const headMat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffc27a, emissiveIntensity: 0 });
@@ -224,7 +224,7 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       const x0 = bx[0] * b.cw, z0 = bx[4] * b.cd, cx = x0 + w / 2, cz = z0 + d / 2;
       // plant on lower roofs and on the main roof unless an ornament takes it
       const kind = k === hi ? b.decorKind : null;
-      if (b.styles[0].style !== 3 && kind !== 'helipad' && kind !== 'pyramid') {
+      if (b.styles[0].style !== 3 && kind !== 'helipad' && kind !== 'pyramid' && b.decorKind !== 'swfc') { // (no plant on the SWFC's stair-stepped curves)
         const n = 1 + ((b.id + k) % 3);
         for (let j = 0; j < n; j++) {
           const lx = x0 + w * (0.2 + 0.6 * (((b.id * 13 + j * 7 + k) % 10) / 10)), lz = z0 + d * (0.2 + 0.6 * (((b.id * 3 + j * 5 + k) % 10) / 10));

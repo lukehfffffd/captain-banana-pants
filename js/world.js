@@ -13,6 +13,7 @@ export const PARKS = [
   [830, 900, 40, 190], // Treasury Gardens
   // pocket parks in the landmark block north of Fitzroy Gardens
   [832, 905, -625, -552], [1150, 1248, -546, -470], [940, 1010, -350, -272],
+  [832, 930, -734, -646], [1140, 1248, -910, -808], [1078, 1150, -800, -742],
 ];
 const POCKETS = PARKS.slice(3);
 
@@ -174,6 +175,8 @@ function spec(o) {
   };
 }
 
+// landmarks crush once a level is down to about 30% of the support it needs (ordinary buildings: 35%)
+const TOUGH = 0.35 / 0.3;
 // ---- landmarks, built from boxes of cells: [x0, x1, y0, y1, z0, z1, facade] ----
 // Willis Tower (Chicago): nine square tubes, 3 x 3 cells each, ending at floors 50, 66, 90 and 108.
 // Which tube stops where is from memory, not a survey. Black frame, dark bronze glass. Twin masts on top.
@@ -182,13 +185,13 @@ function willis(x0, z0) {
   const boxes = [];
   for (let ix = 0; ix < 3; ix++) for (let iz = 0; iz < 3; iz++) if (!(ix < 2 && iz === 1)) boxes.push([ix * 3, ix * 3 + 3, 0, H[ix][iz], iz * 3, iz * 3 + 3, 0]);
   boxes.push([0, 6, 0, 108, 3, 6, 0]); // west + centre tubes: the top, as one box
-  return spec({ x0, z0, w: 68.6, d: 68.6, nx: 9, nz: 9, ny: 108, fh: 4.09, style: 0, seed: 51, plan: 'core', decor: 'twinmast', tough: 1.35, boxes, styles: [[0, 4, 2]] });
+  return spec({ x0, z0, w: 68.6, d: 68.6, nx: 9, nz: 9, ny: 108, fh: 4.09, style: 0, seed: 51, plan: 'core', decor: 'twinmast', tough: TOUGH, boxes, styles: [[0, 4, 2]] });
 }
 // Eureka Tower (Southbank): dark blue glass with pale lines, gold glass on the top floors, a red stripe
 // down the east face; the top few floors step back.
 function eureka(x0, z0) {
   const boxes = [[0, 5, 0, 81, 0, 5, 0], [0, 5, 81, 87, 0, 5, 1], [0, 5, 87, 91, 0, 3, 1]];
-  return spec({ x0, z0, w: 42, d: 38, nx: 5, nz: 5, ny: 91, fh: 3.26, style: 0, seed: 41, plan: 'core', decor: 'redstripe', tough: 1.35, boxes, styles: [[0, 4, 0], [4, 2, 3]] });
+  return spec({ x0, z0, w: 42, d: 38, nx: 5, nz: 5, ny: 91, fh: 3.26, style: 0, seed: 41, plan: 'core', decor: 'redstripe', tough: TOUGH, boxes, styles: [[0, 4, 0], [4, 2, 3]] });
 }
 // 270 Park Avenue (NYC, JPMorgan Chase HQ): a tall open lobby with fan columns on the long faces, then a
 // shaft that breaks into staggered tiers, each stepping in on alternate sides, up to a narrow bronze crown.
@@ -200,7 +203,37 @@ function parkAve(x0, z0) {
     [0, 8, 5, 36, 0, 9, 0], // shaft
     [1, 7, 36, 52, 0, 9, 0], [2, 6, 52, 64, 0, 9, 0], [3, 5, 64, 74, 0, 9, 1], // tiers, then the top
   ];
-  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 74, fh: 5.5, style: 6, seed: 52, plan: 'core', decor: 'fans', tough: 1.35, boxes, styles: [[6, 3, 2], [6, 4, 2]] });
+  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 74, fh: 5.5, style: 6, seed: 52, plan: 'core', decor: 'fans', tough: TOUGH, boxes, styles: [[6, 3, 2], [6, 4, 2]] });
+}
+
+// Shanghai World Financial Center ("the bottle opener"): a square tower whose two opposite corners are pared
+// away by curved faces until only a blade along the other diagonal is left at the top, pierced by a big
+// opening. Here: an 8 x 8 cell square; a cell (i, j) stays while |i - j| is within a width that narrows with
+// height; the opening removes the middle of the blade near the top. Curves come out as stair steps.
+function swfc(x0, z0) {
+  const n = 8, ny = 101, hole0 = 86, hole1 = 96;
+  const keep = (i, j, y) => {
+    const t = y / (ny - 1), w = 1.2 + 6.4 * (1 - Math.pow(t, 1.5)); // |i - j| allowed
+    if (Math.abs(i - j) > w) return false;
+    if (y >= hole0 && y < hole1 && Math.abs(i + j - (n - 1)) <= 2) return false; // the opening
+    return true;
+  };
+  // merge floors with the same plan into bands, then each band row into x runs: disjoint boxes
+  const boxes = [];
+  let y0 = 0, key = null;
+  const planKey = (y) => { let k = ''; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) k += keep(i, j, y) ? 1 : 0; return k; };
+  const flush = (ya, yb, k) => {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n;) {
+      if (k[j * n + i] !== '1') { i++; continue; }
+      let e = i; while (e < n && k[j * n + e] === '1') e++;
+      boxes.push([i, e, ya, yb, j, j + 1, 0]); i = e;
+    }
+  };
+  for (let y = 0; y <= ny; y++) {
+    const k = y < ny ? planKey(y) : null;
+    if (k !== key) { if (key !== null) flush(y0, y, key); y0 = y; key = k; }
+  }
+  return spec({ x0, z0, w: 58, d: 58, nx: n, nz: n, ny, fh: 4.87, style: 0, seed: 53, plan: 'core', decor: 'swfc', tough: TOUGH, boxes, styles: [[0, 3, 0]] });
 }
 
 export function genCity(seed = 1835) {
@@ -333,6 +366,21 @@ export function genCity(seed = 1835) {
   row(1112, 1248, -456, -412); row(1112, 1248, -406, -362); // east of 270 Park
   row(832, 1248, -350, -272); // south, facing the gardens
 
+  // north again, past Franklin St: the Shanghai World Financial Center among tall and mid-size towers and parks
+  specs.push(swfc(1010, -800));
+  const rowT = (x0, x1, z0, z1) => {
+    let x = x0;
+    while (x < x1 - 14) {
+      const xe = Math.min(x1, x + 22 + R() * 18);
+      const h = R() < 0.35 ? 120 + R() * 100 : 40 + R() * 50;
+      if (!POCKETS.some((p) => x < p[1] && xe > p[0] && z0 < p[3] && z1 > p[2])) make(x + 0.4, xe - 0.4, z0, z1, 'cbd', h);
+      x = xe + 4;
+    }
+  };
+  rowT(832, 1248, -910, -862); rowT(832, 1248, -854, -808);
+  rowT(832, 1000, -800, -742); rowT(1078, 1248, -800, -742);
+  rowT(832, 1248, -734, -692); rowT(832, 1248, -686, -646);
+
   // Southbank: wasteland, plus a few giants
   specs.push(eureka(20, 630));
   specs.push(spec({ x0: -110, z0: 740, w: 44, d: 42, h: 317, style: 0, glass: 4, frame: 3, seed: 42, decor: 'star', top: 'flat' })); // Australia 108-ish
@@ -364,7 +412,7 @@ export function genCity(seed = 1835) {
 // Tram lanes: each street gives a pair of opposite lanes (index k and k^1)
 export function tramLanes() {
   const streets = [
-    [-400, -900, -400, 418], [0, -900, 0, 418], [200, -900, 200, 1500],
+    [-400, -640, -400, 418], [0, -640, 0, 418], [200, -640, 200, 1500], // (no streets north of Franklin St)
     [-1300, 400, 1240, 400], [-1300, 200, 815, 200], [-1300, 0, 815, 0], [-1300, -400, 815, -400],
   ];
   const lanes = [];

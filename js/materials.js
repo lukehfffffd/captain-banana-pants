@@ -400,7 +400,7 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
   if (inR(p, vec4(380.,900.,418.,482.))) { col = vec3(.36,.33,.30)*(.85+.3*n3); float rl = fract(p.y/4.6); col = mix(col, vec3(.6,.6,.62), line(rl-.3,.1)+line(rl-.62,.1)); }
   // streets
   float ix = floor((p.x + 900.)/200.), cxs = ix*200. - 800., dx = abs(p.x - cxs);
-  bool nsV = ix >= 0. && ix <= 8. && p.y > -920. && p.y < 418.;
+  bool nsV = ix >= 0. && ix <= 8. && p.y > -652. && p.y < 418.; // none north of Franklin St
   if (abs(p.x - 200.) < 20. && p.y >= 418. && p.y < 1600.) nsV = true;
   float iz = floor((p.y + 100.)/200.), czs = iz*200., dz = abs(p.y - czs);
   bool ewV = iz >= -2. && iz <= 2. && p.x > -1400. && p.x < 1250.;
