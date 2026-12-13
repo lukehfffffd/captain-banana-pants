@@ -260,8 +260,8 @@ function swfc(x0, z0) {
 // 11.25 m across, ending in a rounded lobe; it steps back two cells at a time at the heights the drawing shows
 // (about 110, 200, 315 and 455 m, the three wings staggered), so the steps get further apart as it rises.
 // The core goes on alone to ~600 m, then one slim cell to ~670 m, then the spire (decoration) to 828 m.
-// The parts are 10% tougher again than the other landmarks: it should take real work to bring down.
-const BURJ_TOUGH = TOUGH * 1.1;
+// The parts are 32% tougher than the other landmarks (x1.1, then x1.2): about 1.40 x an ordinary building.
+const BURJ_TOUGH = TOUGH * 1.32;
 function burj(cx, cz) {
   const fh = 3.8, out = [], cw = 7.5, half = 1.5 * cw;
   const core = [[0, 3, 0, 158, 0, 3, 0], [1, 2, 158, 177, 1, 2, 0]];
