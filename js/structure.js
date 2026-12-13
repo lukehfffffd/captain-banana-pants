@@ -617,7 +617,7 @@ export class Block {
     // the big cloud starts about a second before the last floors hit the street
     this.crushRate = (this.crushRate || 0) + ((crushed / Math.max(dt, 1e-3)) - (this.crushRate || 0)) * Math.min(1, dt * 1.5);
     this.maybeCloud(city, false);
-    if (this.count <= 0 && !this.clouded && this.mode === 'drop' && this.y0 - this.pos.y > this.ch * 2 && city.fx.endCloud) { city.fx.endCloud(this.pos.x, groundHeight(this.pos.x, this.pos.z), this.pos.z, Math.max(this.nx * this.cw, this.nz * this.cd) * 0.5); this.mound(city); }
+    if (this.count <= 0 && !this.clouded && this.mode === 'drop' && this.y0 - this.pos.y > this.ch * 2 && city.fx.endCloud) { city.fx.endCloud(this.pos.x, groundHeight(this.pos.x, this.pos.z), this.pos.z, Math.max(this.nx * this.cw, this.nz * this.cd) * 0.5, (this.b.dust || 1) > 1); this.mound(city); }
     if (this.count <= 0 || this.pos.y < -400) { this.b.chunkCells -= Math.max(0, this.count); this.count = 0; city.checkEmpty(this.b); this.dispose(); }
   }
   // the big cloud at the end of a collapse, started about a second before the last of it reaches the street.
@@ -633,7 +633,7 @@ export class Block {
     this.clouded = true;
     if (city.time - (this.b.cloudT || -99) < 6) return;
     this.b.cloudT = city.time;
-    city.fx.endCloud(this.pos.x, gh, this.pos.z, Math.max(this.b.W, this.b.D) * 0.5);
+    city.fx.endCloud(this.pos.x, gh, this.pos.z, Math.max(this.b.W, this.b.D) * 0.5, (this.b.dust || 1) > 1);
     if (!body || this.fromDrop) this.mound(city); // a pancake, even one that broke up near the end
   }
   // a pancake that reached the street leaves a heap of rubble on the footprint (visual only, once per building)

@@ -196,7 +196,9 @@ export class FX {
     this.dust = new Billboards(scene, 2200, false); this.dust.grey = 1;
     this.dustScale = 1; // the hero's hits set this below 1 so ordinary smashing stays clean
     // the big end-of-collapse clouds get their own pool, so crush dust never recycles them, and they hold their density before thinning
-    this.cloud = new Billboards(scene, 240, false); this.cloud.linger = true; this.cloud.grey = 1;
+    this.cloud = new Billboards(scene, 400, false); this.cloud.linger = true; this.cloud.grey = 1;
+    // an epic collapse (the Burj) sheds long-lived crush dust: its own pool, so it never recycles anything else
+    this.bigDust = new Billboards(scene, 1400, false); this.bigDust.linger = true; this.bigDust.grey = 1;
     this.glow = new Billboards(scene, 900, true);
     this.scar = new Billboards(scene, 1500, true); // laser cut lines on facades
     this.rings = [];
@@ -214,7 +216,7 @@ export class FX {
     this.budget = 0; this.dustBudget = 0; this.tick = 0;
     this.light = new THREE.Color(1, 1, 1);
   }
-  frameStart() { this.budget = 170; this.dustBudget = 26; this.bandBudget = 14; this.bandBig = 16; this.chunkDust = this.noDust > 0 ? 0 : 4; }
+  frameStart() { this.budget = 170; this.dustBudget = 26; this.bandBudget = 14; this.bandBig = 2; this.chunkDust = this.noDust > 0 ? 0 : 4; }
   concrete(v) { return _c.setRGB(0.55 + v, 0.54 + v, 0.51 + v); }
 
   cellBurst(p, b, facade, level, dir) {
@@ -243,8 +245,15 @@ export class FX {
   // dust band on a pancake's crush line: puffs born on the line, pushed out a little, dragged down with the fall
   band(p, c, vy, cell, big = false) {
     // an epic collapse (the Burj) has its own budget on top of the shared one, so it never starves the rest
-    if (big && (this.bandBig ?? 0) > 0) this.bandBig--;
-    else { if ((this.bandBudget = (this.bandBudget ?? 0)) <= 0) return; this.bandBudget--; }
+    if (big) {
+      // fewer, bigger puffs that hang about 10-14 s, so the whole fall stays shrouded
+      if ((this.bandBig ?? 0) <= 0) return;
+      this.bandBig--;
+      const s = cell * (2.2 + Math.random() * 1.2), dx = p.x - c.x, dz = p.z - c.z, l = Math.hypot(dx, dz) || 1, out = 1 + Math.random() * 2;
+      this.bigDust.spawn(p.x, p.y, p.z, (dx / l) * out, vy * 0.4 + Math.random(), (dz / l) * out, s, s * 0.35, 0.6, 10 + Math.random() * 4, 0.7, 0.65, 0.58, -0.03);
+      return;
+    }
+    if ((this.bandBudget = (this.bandBudget ?? 0)) <= 0) return; this.bandBudget--;
     const s = cell * (1.3 + Math.random() * 0.9), dx = p.x - c.x, dz = p.z - c.z, l = Math.hypot(dx, dz) || 1;
     const out = 1.5 + Math.random() * 2.5;
     this.dust.spawn(p.x, p.y, p.z, (dx / l) * out, vy * 0.6 + Math.random(), (dz / l) * out, s, s * 0.5, 0.55, 1.6 + Math.random() * 1.4, 0.7, 0.65, 0.58, -0.05);
@@ -268,14 +277,15 @@ export class FX {
     S.aData.needsUpdate = true;
   }
   // the end of a pancake: a big, slow, billowing cloud rolling out from the base
-  endCloud(x, y, z, R) {
-    const n = Math.min(40, 14 + Math.round(R * 0.8));
+  endCloud(x, y, z, R, big = false) {
+    // (big: the Burj, a denser, wider cloud that lasts ~18-24 s and hides its heap as it rises)
+    const n = big ? 50 : Math.min(40, 14 + Math.round(R * 0.8)), sb = big ? 1.6 : 1;
     for (let k = 0; k < n; k++) {
       const a = Math.random() * Math.PI * 2, r = R * (0.15 + Math.random() * 0.45), sp = 1.5 + Math.random() * 3; // kept tight round the footprint
       // puffs swell to about 3.3x their start size over a 14 s life; start them small so the whole cloud stays ~3 building widths across
-      const s = R * (0.5 + Math.random() * 0.4) + 6;
+      const s = (R * (0.5 + Math.random() * 0.4) + 6) * sb;
       this.cloud.spawn(x + Math.cos(a) * r, y + 2 + Math.random() * R * 0.4, z + Math.sin(a) * r, Math.cos(a) * sp, 0.8 + Math.random() * 2.2, Math.sin(a) * sp,
-        s, s * 0.25, 0.75, 11 + Math.random() * 6, 0.7, 0.66, 0.6, -0.05);
+        s, s * 0.25, 0.75, big ? 18 + Math.random() * 6 : 11 + Math.random() * 6, 0.7, 0.66, 0.6, -0.05);
     }
   }
   crushBurst(x, y, z, c, v) {
@@ -358,8 +368,8 @@ export class FX {
     if (this.noDust > 0) this.noDust -= dt;
     this.debris.update(dt, city, this.tick);
     this.shards.update(dt, city, this.tick);
-    this.dust.uni.uLight.value.copy(this.light); this.cloud.uni.uLight.value.copy(this.light);
-    this.dust.update(dt); this.cloud.update(dt); this.glow.update(dt);
+    this.dust.uni.uLight.value.copy(this.light); this.cloud.uni.uLight.value.copy(this.light); this.bigDust.uni.uLight.value.copy(this.light);
+    this.dust.update(dt); this.cloud.update(dt); this.bigDust.update(dt); this.glow.update(dt);
     if (this.scarT > 0) { this.scarT -= dt; this.scar.update(dt); } // only while scars are alive
     for (const o of this.rings) {
       if (o.t >= o.life) { o.m.visible = false; continue; }
