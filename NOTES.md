@@ -117,3 +117,4 @@
 - v5.76: Master EQ on the whole mix: -4 dB peaking dip at 3.5 kHz (Q 0.9) and a 11 kHz low-pass; lab sliders.
 - v5.77: Cut-corner quarter-rounds on all towers now ride with falling sections (ride decor), instead of vanishing when the collapse starts.
 - v5.78: Passing-glass tinkle: sparse glassy pings loop, level = shards in flight (>8 m/s) within 20 m, only after 0.6 s without smashing (main.js counts every 4 frames).
+- v5.79: Passing glass is now mostly shhh (fluttering bright noise, 2.8-7 kHz) with only a hint of pings (0.15).
