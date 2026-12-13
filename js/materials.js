@@ -1,6 +1,6 @@
 // materials.js: shader-patched standard materials (facades with interior mapping, concrete, ground, water)
 import * as THREE from 'three';
-import { LANES } from './world.js';
+import { LANES, PARKS } from './world.js';
 
 export const U = { night: { value: 0 }, day: { value: 1 }, time: { value: 0 }, dmg: { value: null },
   // ground-pound ripples (x, z, start time, amplitude) and craters (x, z, radius, depth)
@@ -446,7 +446,7 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
     E += vec3(1.,.72,.42) * lx * .55 * uNight;
   }
   // parks
-  bool park = inR(p, vec4(-585.,-415.,-628.,-415.)) || inR(p, vec4(910.,1190.,-260.,190.)) || inR(p, vec4(830.,900.,40.,190.))
+  bool park = ${PARKS.map((r) => `inR(p, vec4(${r.map((v) => v.toFixed(1)).join(',')}))`).join(' || ')}
     || (inR(p, vec4(400.,900.,484.,700.)) && p.y < rz - 52.);
   // north of Franklin St: open grass either side of the streets
   if (!road && inR(p, vec4(-815.,815.,-920.,-652.))) col = plain; // the same grass as the plains beyond, so no seam

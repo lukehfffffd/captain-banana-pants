@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { genCity, genScatter, groundHeight, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater } from './world.js';
 import { makeFacadeMaterial, makeConcrete, makeGroundMaterial, makeWaterMaterial, U } from './materials.js';
 import { City } from './structure.js';
@@ -301,33 +302,53 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
         addDecor(seg, b.W - 0.1, lz, y + (n >> 1));
       }
     } else if (b.decorKind === 'fans') {
-      // fan columns: four struts spreading from one foot up to the slab over the lobby, three fans per long face
-      const steel = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.35, metalness: 0.8 });
-      const yTop = 4 * b.ch, up = new THREE.Vector3(0, 1, 0);
-      for (const [fz, cz] of [[b.cd * 0.5, 0], [b.D - b.cd * 0.5, b.nz - 1]]) {
-        for (const fx of [0.2, 0.5, 0.8]) {
-          const g = new THREE.Group(), foot = b.toWorld(b.W * fx, 0, fz, new THREE.Vector3());
-          for (const o of [-9, -3, 3, 9]) {
-            const head = b.toWorld(b.W * fx + o, yTop, fz, new THREE.Vector3()), dir = head.clone().sub(foot), L = dir.length();
-            const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, L, 1.1), steel);
-            m.position.copy(foot).addScaledVector(dir, 0.5); m.quaternion.setFromUnitVectors(up, dir.normalize()); m.castShadow = true;
-            g.add(m);
-          }
-          addDecor(g, b.W * fx, cz * b.cd + b.cd * 0.5, 4, foot); // goes when the slab it holds up goes
+      // 270 Park's base: the tower stands on fans. Each fan springs from one foot set in by the lobby glass and
+      // spreads its struts out to the edge of the slab overhead; dark sloped soffit panels fill between the struts.
+      // Fans on the long faces, the ends and the corners; a canopy over each main entrance. One mesh per material
+      // per fan, and each fan falls with the slab cell it holds.
+      const steel = new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 0.4, metalness: 0.85 });
+      const soffit = new THREE.MeshStandardMaterial({ color: 0x4a4036, roughness: 0.55, metalness: 0.5, side: THREE.DoubleSide });
+      const canopyM = new THREE.MeshStandardMaterial({ color: 0xd9cdb8, roughness: 0.5, metalness: 0.3 });
+      const up = new THREE.Vector3(0, 1, 0), yT = b.boxes[0][3] * b.ch, cy = b.boxes[0][3];
+      const L = (x, y, z) => b.toWorld(x, y, z, new THREE.Vector3());
+      const strut = (a, c, t) => { const d = c.clone().sub(a), g = new THREE.BoxGeometry(t, d.length(), t); return g.applyMatrix4(new THREE.Matrix4().compose(a.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(1, 1, 1))); };
+      const fan = (fx, fz, heads, extra) => {
+        const foot = L(fx, 0, fz), knee = L(fx, 4, fz), hs = heads.map(([x, z]) => L(x, yT - 0.2, z));
+        const parts = [strut(foot, knee, 2.4), ...hs.map((h) => strut(knee, h, 1.2))];
+        const tri = [];
+        for (let k = 0; k + 1 < hs.length; k++) tri.push(...knee.toArray(), ...hs[k].toArray(), ...hs[k + 1].toArray());
+        const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)); tg.computeVertexNormals();
+        const g = new THREE.Group(), m1 = new THREE.Mesh(mergeGeometries(parts), steel), m2 = new THREE.Mesh(tg, soffit);
+        m1.castShadow = true; g.add(m1, m2); if (extra) g.add(extra);
+        const hx = heads.reduce((a, h) => a + h[0], 0) / heads.length, hz = heads.reduce((a, h) => a + h[1], 0) / heads.length;
+        addDecor(g, Math.min(b.W - 0.1, Math.max(0.1, hx)), Math.min(b.D - 0.1, Math.max(0.1, hz)), cy, foot);
+      };
+      const W = b.W, D = b.D, e = 0.6, lx0 = b.boxes[0][0] * b.cw, lx1 = b.boxes[0][1] * b.cw, lz0 = b.boxes[0][4] * b.cd, lz1 = b.boxes[0][5] * b.cd;
+      const spread = (c, n, half) => Array.from({ length: n }, (_, k) => c - half + (2 * half * k) / (n - 1));
+      for (const [fz, hz] of [[lz0 - 2, e], [lz1 + 2, D - e]]) {
+        for (const fx of [W * 0.25, W * 0.5, W * 0.75]) {
+          let canopy = null;
+          if (fx === W * 0.5) { canopy = new THREE.Mesh(new THREE.BoxGeometry(22, 0.7, 7), canopyM); canopy.position.copy(L(fx, 6.5, fz < D / 2 ? lz0 - 3.5 : lz1 + 3.5)); canopy.rotation.y = b.yaw; }
+          fan(fx, fz, spread(fx, 6, 7.6).map((x) => [x, hz]), canopy);
         }
+      }
+      for (const [fx, hx] of [[lx0 - 2, e], [lx1 + 2, W - e]]) for (const fz of [D * 0.38, D * 0.62]) fan(fx, fz, spread(fz, 4, 6.5).map((z) => [hx, z]));
+      for (const [sx, sz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { // corners: one fan reaching both faces
+        const cx = sx ? W - e : e, cz = sz ? D - e : e, ix = sx ? -1 : 1, iz = sz ? -1 : 1;
+        fan(cx + ix * 9, cz + iz * 13, [[cx + ix * 13, cz], [cx + ix * 5, cz], [cx, cz], [cx, cz + iz * 7], [cx, cz + iz * 15]]);
       }
       // bronze diamonds on the stepped ends (west and east faces) of the shaft and every tier
       const bronze = new THREE.MeshStandardMaterial({ color: 0x8c6a44, roughness: 0.35, metalness: 0.85 });
-      const bar = (a, c) => { const dir = c.clone().sub(a), L = dir.length(), m = new THREE.Mesh(new THREE.BoxGeometry(1.4, L, 0.7), bronze); m.position.copy(a).addScaledVector(dir, 0.5); m.quaternion.setFromUnitVectors(up, dir.normalize()); m.castShadow = true; return m; };
-      const W = (lx, ly, lz) => b.toWorld(lx, ly, lz, new THREE.Vector3());
+      const bar = (a, c) => { const dir = c.clone().sub(a), Ln = dir.length(), m = new THREE.Mesh(new THREE.BoxGeometry(1.4, Ln, 0.7), bronze); m.position.copy(a).addScaledVector(dir, 0.5); m.quaternion.setFromUnitVectors(up, dir.normalize()); m.castShadow = true; return m; };
+      const Wp = (lx, ly, lz) => b.toWorld(lx, ly, lz, new THREE.Vector3());
       for (const bx of b.boxes) {
-        if (bx[2] < 4) continue; // not the lobby
+        if (bx === b.boxes[0]) continue; // not the lobby
         const za = bx[4] * b.cd + 0.6, zb = bx[5] * b.cd - 0.6, zm = (za + zb) / 2, ya = bx[2] * b.ch + 0.3, yb = bx[3] * b.ch - 0.3, ym = (ya + yb) / 2, e = 0.45;
         const cy = (bx[2] + bx[3]) >> 1;
         for (const [fx, cx] of [[bx[0] * b.cw - e, bx[0] * b.cw + 0.1], [bx[1] * b.cw + e, bx[1] * b.cw - 0.1]]) {
-          const g = new THREE.Group(), B = W(fx, ya, zm), Lf = W(fx, ym, za), T = W(fx, yb, zm), R = W(fx, ym, zb);
+          const g = new THREE.Group(), B = Wp(fx, ya, zm), Lf = Wp(fx, ym, za), T = Wp(fx, yb, zm), R = Wp(fx, ym, zb);
           g.add(bar(B, Lf), bar(Lf, T), bar(T, R), bar(R, B));
-          addDecor(g, cx, zm, cy, W(fx, ym, zm)); // tied to a cell of this tier
+          addDecor(g, cx, zm, cy, Wp(fx, ym, zm)); // tied to a cell of this tier
         }
       }
     } else if (b.decorKind === 'star') {

@@ -11,7 +11,10 @@ export const PARKS = [
   [-585, -415, -628, -415], // Flagstaff Gardens
   [910, 1190, -260, 190], // Fitzroy Gardens
   [830, 900, 40, 190], // Treasury Gardens
+  // pocket parks in the landmark block north of Fitzroy Gardens
+  [832, 905, -625, -552], [1150, 1248, -546, -470], [940, 1010, -350, -272],
 ];
+const POCKETS = PARKS.slice(3);
 
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -193,8 +196,8 @@ function eureka(x0, z0) {
 function parkAve(x0, z0) {
   // the long faces (north, south: the fan faces) run straight up; only the short ends step in, tier by tier
   const boxes = [
-    [0, 8, 0, 4, 1, 8, 0], // lobby, set in under the fans
-    [0, 8, 4, 36, 0, 9, 0], // shaft
+    [1, 7, 0, 5, 2, 7, 0], // lobby: a glass box set well in, the tower held over it on fans
+    [0, 8, 5, 36, 0, 9, 0], // shaft
     [1, 7, 36, 52, 0, 9, 0], [2, 6, 52, 64, 0, 9, 0], [3, 5, 64, 74, 0, 9, 1], // tiers, then the top
   ];
   return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 74, fh: 5.5, style: 6, seed: 52, plan: 'core', decor: 'fans', tough: 1.35, boxes, styles: [[6, 3, 2], [6, 4, 2]] });
@@ -314,17 +317,21 @@ export function genCity(seed = 1835) {
 
   // Landmarks north of Fitzroy Gardens: Willis Tower and 270 Park Avenue (approximate massing)
   specs.push(willis(860, -440));
-  specs.push(parkAve(1176, -450));
-  // between them: two rows of mid-size buildings, two of them ordinary towers
-  for (const [z0, z1, row] of [[-456, -412, 0], [-406, -362, 1]]) {
-    let x = 945, k = 0;
-    while (x < 1150) {
-      const xe = Math.min(1160, x + 22 + R() * 16);
-      const big = row === 0 && (k === 1 || k === 4);
-      make(x + 0.4, xe - 0.4, z0, z1, 'cbd', big ? 140 + R() * 50 : 30 + R() * 50);
-      x = xe + 4; k++;
+  specs.push(parkAve(1040, -450)); // ~110 m from Willis: close enough for one to fall into the other
+  // the rest of the block: rows of small, medium and the odd large building, around a few pocket parks
+  const row = (x0, x1, z0, z1, mid) => {
+    let x = x0;
+    while (x < x1 - 14) {
+      const xe = Math.min(x1, x + 20 + R() * 18);
+      const r = R(), h = mid ? 30 + R() * 50 : r < 0.4 ? 12 + R() * 18 : r < 0.82 ? 35 + R() * 45 : 110 + R() * 60;
+      if (!POCKETS.some((p) => x < p[1] && xe > p[0] && z0 < p[3] && z1 > p[2])) make(x + 0.4, xe - 0.4, z0, z1, 'cbd', h);
+      x = xe + 4;
     }
-  }
+  };
+  row(832, 1248, -625, -552); row(832, 1248, -546, -470); // north
+  row(938, 1032, -456, -412, true); row(938, 1032, -406, -362, true); // between the two
+  row(1112, 1248, -456, -412); row(1112, 1248, -406, -362); // east of 270 Park
+  row(832, 1248, -350, -272); // south, facing the gardens
 
   // Southbank: wasteland, plus a few giants
   specs.push(eureka(20, 630));
