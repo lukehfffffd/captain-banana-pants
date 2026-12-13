@@ -7,6 +7,9 @@ export const SND = {
   // collapse rumble as thunder: a deep sub layer and a rolling low-mid layer whose loudness swells and rolls at
   // random, both following how much is collapsing, with a long release so it rolls on after the crashing stops
   rumble: { gain: [0.095, 0, 0.3, 0.001], max: [2.4, 0, 5, 0.05], f: [180, 30, 400, 5], sub: [1.2, 0, 3, 0.01], subF: [60, 20, 150, 1], roll: [0.9, 0, 3, 0.01], rollF: [320, 80, 1200, 10], rollRate: [0.8, 0, 4, 0.05], rollDepth: [0.7, 0, 1, 0.01], release: [4, 0.2, 15, 0.1], kick: [0, 0, 5, 0.05], preFlow: [0.3, 0, 1, 0.01], flowK: [0.08, 0, 1, 0.005], booms: [2.2, 0, 6, 0.01], boomRate: [0.3, 0, 10, 0.1], boomF: [110, 30, 400, 5], boomDur: [1.2, 0.2, 4, 0.05], drive: [4, 1, 20, 0.5], punch: [0.9, 0, 3, 0.01], bang: [2, 0, 6, 0.05], space: [0.4, 0, 1, 0.01] },
+  // full flow: the eye of a hurricane. A huge roaring wind (deep body + a howl that rises and falls) swirling
+  // round you left to right, in only while a pancake is in full flow, easing out after
+  storm: { gain: [1.2, 0, 4, 0.01], low: [1, 0, 3, 0.01], lowF: [260, 60, 1500, 10], howl: [0.45, 0, 2, 0.01], howlF: [480, 100, 2000, 10], howlQ: [3, 0.3, 12, 0.1], gustRate: [0.9, 0, 4, 0.05], gustDepth: [0.6, 0, 1, 0.01], swirl: [0.25, 0, 2, 0.01], attack: [1.2, 0.05, 6, 0.05], release: [3, 0.2, 12, 0.1] },
   // debris landing during a collapse: a dull, low thud, no treble
   debris: { gain: [0.5, 0, 2, 0.01], f: [260, 60, 1500, 10], dur: [0.35, 0.05, 2, 0.05], thump: [0.5, 0, 2, 0.01], thumpF: [70, 20, 200, 1], gap: [60, 0, 400, 5] },
   // smash: the punch through walls and floors (also wreck and tram hits). Old one was white noise at 700-1600 Hz.
@@ -53,6 +56,10 @@ export class Audio {
     const bl = (type) => { const s = c.createBufferSource(); s.buffer = bb; s.loop = true; s.playbackRate.value = 0.9 + Math.random() * 0.2;
       const f = c.createBiquadFilter(); f.type = type; const g = c.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.master); s.start(Math.random()); return { f, g }; };
     this.flow = bl('lowpass'); this.rush = loop(900, 0.8);
+    const sl = (type) => { const s = c.createBufferSource(); s.buffer = bb; s.loop = true; s.playbackRate.value = 0.8 + Math.random() * 0.4;
+      const f = c.createBiquadFilter(); f.type = type; const g = c.createGain(); g.gain.value = 0; const p = c.createStereoPanner ? c.createStereoPanner() : null;
+      s.connect(f); f.connect(g); if (p) { g.connect(p); p.connect(this.master); } else g.connect(this.master); s.start(Math.random()); return { f, g, p }; };
+    this.sLow = sl('lowpass'); this.sHowl = sl('bandpass'); this.sLvl = 0; this.sG = 0; this.sGV = 0;
     this.tSub = bl('lowpass'); this.tRoll = bl('bandpass'); this.tLvl = 0; this.tRollW = 0; this.tRollV = 0;
     this.rumbleN = loop(90, 0.7, 'lowpass');
     const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 110;
@@ -110,6 +117,17 @@ export class Audio {
       this.tSub.g.gain.setTargetAtTime(L * P('rumble', 'sub') * (0.7 + 0.3 * roll), t, 0.2);
       this.tRoll.f.frequency.setTargetAtTime(P('rumble', 'rollF') * (0.8 + 0.3 * roll), t, 0.3); this.tRoll.f.Q.value = 0.6;
       this.tRoll.g.gain.setTargetAtTime(L * P('rumble', 'roll') * roll, t, 0.12);
+      // the hurricane: follows the flow, slow in, slow out, gusting and swirling
+      const sT = fl * Math.min(1, L * 1.5);
+      this.sLvl += (sT - this.sLvl) * Math.min(1, dt / (sT > this.sLvl ? P('storm', 'attack') : P('storm', 'release')));
+      const gr = P('storm', 'gustRate');
+      this.sGV += ((Math.random() * 2 - 1) * 6 - this.sGV * 1.5 - this.sG * 2.5) * dt * gr; this.sG = Math.max(-1, Math.min(1, this.sG + this.sGV * dt * 3 * gr));
+      const sg = P('storm', 'gain') * this.sLvl * Math.max(0, 1 + this.sG * P('storm', 'gustDepth')), sw = P('storm', 'swirl');
+      this.sLow.f.frequency.setTargetAtTime(P('storm', 'lowF') * (1 + 0.4 * this.sG), t, 0.2); this.sLow.f.Q.value = 0.5;
+      this.sLow.g.gain.setTargetAtTime(sg * P('storm', 'low'), t, 0.1);
+      this.sHowl.f.frequency.setTargetAtTime(P('storm', 'howlF') * (1 + 0.6 * this.sG), t, 0.25); this.sHowl.f.Q.value = P('storm', 'howlQ');
+      this.sHowl.g.gain.setTargetAtTime(sg * P('storm', 'howl') * (0.6 + 0.4 * Math.max(0, this.sG)), t, 0.1);
+      if (this.sLow.p) { this.sLow.p.pan.value = 0.6 * Math.sin(t * sw * 2.1); this.sHowl.p.pan.value = 0.8 * Math.sin(t * sw * 2.1 + 2.2); }
       // bass bangs at random through the roar, more often and harder the more is coming down
       if (L > 0.05 && Math.random() < dt * P('rumble', 'boomRate') * Math.min(1.5, L)) this.boomHit(Math.min(1, 0.35 + L * 0.5) * (0.6 + Math.random() * 0.4)); }
     if (this.beamOv) beam = true;
