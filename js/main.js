@@ -238,7 +238,9 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
       }
       if (k !== hi || !kind) return;
       const c = cellAt(cx, cz);
-      if (kind === 'mast') { const h = 18 + (b.id % 5) * 6; put('plant', b, c, cx, top + 2, cz, 5, 4, 5); put('mast', b, c, cx, top + 4 + h / 2, cz, 1, h, 1); }
+      if (kind === 'twinmast') {
+        for (const f of [0.3, 0.7]) { const lx = x0 + w * f; put('plant', b, cellAt(lx, cz), lx, top + 2, cz, 5, 4, 5); put('mast', b, cellAt(lx, cz), lx, top + 44, cz, 1.6, 80, 1.6); }
+      } else if (kind === 'mast') { const h = 18 + (b.id % 5) * 6; put('plant', b, c, cx, top + 2, cz, 5, 4, 5); put('mast', b, c, cx, top + 4 + h / 2, cz, 1, h, 1); }
       else if (kind === 'helipad') { const r = Math.min(w, d) * 0.42; put('pad', b, c, cx, top + 0.9, cz, r, 0.5, r); put('halo', b, c, cx, top + 1.2, cz, r * 1.3, 0.1, 0.3); put('halo', b, c, cx, top + 1.2, cz, 0.3, 0.1, r * 1.3); }
       else if (kind === 'fins' || kind === 'halo') {
         const h = kind === 'fins' ? 6 + (b.id % 4) * 2 : 1.2, m = kind === 'fins' ? 'metal' : 'halo';
@@ -273,10 +275,10 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
   const ochre = new THREE.MeshStandardMaterial({ color: 0xc9944e, roughness: 0.8 });
   for (const b of city.buildings) {
     if (!b.decorKind) continue;
-    const addDecor = (mesh, lx, lz, cellY) => {
+    const addDecor = (mesh, lx, lz, cellY, p = mesh.position) => {
       const ix = Math.min(b.nx - 1, Math.floor(lx / b.cw)), iz = Math.min(b.nz - 1, Math.floor(lz / b.cd));
       scene.add(mesh); mesh.castShadow = true;
-      b.decor.push({ cell: (cellY * b.nz + iz) * b.nx + ix, alive: true, obj: mesh, p: mesh.position.clone() });
+      b.decor.push({ cell: (cellY * b.nz + iz) * b.nx + ix, alive: true, obj: mesh, p: p.clone() });
     };
     if (b.decorKind === 'station') {
       const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), copper);
@@ -289,6 +291,31 @@ let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own c
     } else if (b.decorKind === 'spire') {
       const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.6, 40, 6), new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 0.8, roughness: 0.3 }));
       sp.position.set(b.x0 + b.W / 2, b.H + 20, b.z0 + b.D / 2); addDecor(sp, b.W / 2, b.D / 2, b.ny - 1);
+    } else if (b.decorKind === 'redstripe') {
+      // Eureka's red stripe, in pieces of six floors so it breaks away with the facade behind it
+      const red = new THREE.MeshStandardMaterial({ color: 0xb3241c, roughness: 0.4, metalness: 0.2 });
+      const top = b.boxes[0][3], lx = b.W + 0.25, lz = b.D * 0.62;
+      for (let y = 0; y < top; y += 6) {
+        const n = Math.min(6, top - y), seg = new THREE.Mesh(new THREE.BoxGeometry(0.5, n * b.ch - 0.1, 3.2), red);
+        seg.position.copy(b.toWorld(lx, (y + n / 2) * b.ch, lz, new THREE.Vector3())); seg.rotation.y = b.yaw;
+        addDecor(seg, b.W - 0.1, lz, y + (n >> 1));
+      }
+    } else if (b.decorKind === 'fans') {
+      // fan columns: four struts spreading from one foot up to the slab over the lobby, three fans per long face
+      const steel = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.35, metalness: 0.8 });
+      const yTop = 4 * b.ch, up = new THREE.Vector3(0, 1, 0);
+      for (const [fz, cz] of [[b.cd * 0.5, 0], [b.D - b.cd * 0.5, b.nz - 1]]) {
+        for (const fx of [0.2, 0.5, 0.8]) {
+          const g = new THREE.Group(), foot = b.toWorld(b.W * fx, 0, fz, new THREE.Vector3());
+          for (const o of [-9, -3, 3, 9]) {
+            const head = b.toWorld(b.W * fx + o, yTop, fz, new THREE.Vector3()), dir = head.clone().sub(foot), L = dir.length();
+            const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, L, 1.1), steel);
+            m.position.copy(foot).addScaledVector(dir, 0.5); m.quaternion.setFromUnitVectors(up, dir.normalize()); m.castShadow = true;
+            g.add(m);
+          }
+          addDecor(g, b.W * fx, cz * b.cd + b.cd * 0.5, 4, foot); // goes when the slab it holds up goes
+        }
+      }
     } else if (b.decorKind === 'star') {
       const y = Math.floor(b.ny * 0.72);
       const star = new THREE.Group();

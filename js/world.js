@@ -75,14 +75,20 @@ function spec(o) {
   const style = o.style;
   const plan = o.plan || (style === 5 ? 'park' : style === 3 ? 'herit' : style === 2 ? 'corr' : (o.tw ?? o.w) < 24 && R() < 0.6 ? 'side' : 'core');
   const cs = plan === 'herit' ? 5.6 : plan === 'corr' ? 6.6 : plan === 'park' ? 8.5 : 8;
-  const nx = Math.max(1, Math.round(o.w / cs)), nz = Math.max(1, Math.round(o.d / cs));
+  const nx = o.nx || Math.max(1, Math.round(o.w / cs)), nz = o.nz || Math.max(1, Math.round(o.d / cs));
   const fh = o.fh || FH[style];
-  const ny = Math.max(1, Math.round(o.h / fh));
+  const ny = o.ny || Math.max(1, Math.round(o.h / fh));
   const glass = o.glass ?? 0, frame = o.frame ?? 0, seed = o.seed ?? 1;
   const styles = [mkStyle(style, glass, frame, seed, R)];
   const boxes = [];
   let podiumPark = false, coreBox = 0, top = 'flat', decor = o.decor || null;
-  if (o.simple || ny < 2) boxes.push([0, nx, 0, ny, 0, nz, 0]);
+  if (o.boxes) {
+    // a landmark modelled by hand: its own boxes and up to three facades; the tallest box carries the core
+    boxes.push(...o.boxes);
+    styles.length = 0;
+    o.styles.forEach(([st, g, f], k) => styles.push(mkStyle(st, g, f, seed + k * 3, R)));
+    for (let k = 1; k < boxes.length; k++) if (boxes[k][3] > boxes[coreBox][3]) coreBox = k;
+  } else if (o.simple || ny < 2) boxes.push([0, nx, 0, ny, 0, nz, 0]);
   else {
     let x0 = 0, x1 = nx, z0 = 0, z1 = nz, y = 0;
     const tnx = o.tw ? clampi(Math.round(o.tw / cs), 1, nx) : nx, tnz = o.td ? clampi(Math.round(o.td / cs), 1, nz) : nz;
@@ -162,6 +168,33 @@ function spec(o) {
     style, glass, frame, seed, decor, plan, styles, boxes, coreBox, top, podiumPark,
     beams: (plan === 'core' || plan === 'side' || plan === 'park') && R() < 0.4, colW, colD, rand: R, simple: !!o.simple,
   };
+}
+
+// ---- landmarks, built from boxes of cells: [x0, x1, y0, y1, z0, z1, facade] ----
+// Willis Tower (Chicago): nine square tubes, 3 x 3 cells each, ending at floors 50, 66, 90 and 108.
+// Which tube stops where is from memory, not a survey. Black frame, dark bronze glass. Twin masts on top.
+function willis(x0, z0) {
+  const H = [[50, 108, 66], [90, 108, 90], [66, 90, 50]]; // H[ix][iz]: x west->east, z north->south
+  const boxes = [];
+  for (let ix = 0; ix < 3; ix++) for (let iz = 0; iz < 3; iz++) if (!(ix < 2 && iz === 1)) boxes.push([ix * 3, ix * 3 + 3, 0, H[ix][iz], iz * 3, iz * 3 + 3, 0]);
+  boxes.push([0, 6, 0, 108, 3, 6, 0]); // west + centre tubes: the top, as one box
+  return spec({ x0, z0, w: 68.6, d: 68.6, nx: 9, nz: 9, ny: 108, fh: 4.09, style: 0, seed: 51, plan: 'core', decor: 'twinmast', boxes, styles: [[0, 4, 2]] });
+}
+// Eureka Tower (Southbank): dark blue glass with pale lines, gold glass on the top floors, a red stripe
+// down the east face; the top few floors step back.
+function eureka(x0, z0) {
+  const boxes = [[0, 5, 0, 81, 0, 5, 0], [0, 5, 81, 87, 0, 5, 1], [0, 5, 87, 91, 0, 3, 1]];
+  return spec({ x0, z0, w: 42, d: 38, nx: 5, nz: 5, ny: 91, fh: 3.26, style: 0, seed: 41, plan: 'core', decor: 'redstripe', boxes, styles: [[0, 4, 0], [4, 2, 3]] });
+}
+// 270 Park Avenue (NYC, JPMorgan Chase HQ): a tall open lobby with fan columns on the long faces, a tower
+// that steps in on its short ends as it rises, and a bronze crown. Massing approximate.
+function parkAve(x0, z0) {
+  const boxes = [
+    [0, 8, 0, 4, 1, 8, 0], // lobby, set in under the fans
+    [0, 8, 4, 40, 0, 9, 0], [1, 7, 40, 56, 0, 9, 0], [2, 6, 56, 68, 0, 9, 0],
+    [2, 6, 68, 73, 1, 8, 1], // crown
+  ];
+  return spec({ x0, z0, w: 64, d: 72, nx: 8, nz: 9, ny: 73, fh: 5.5, style: 0, seed: 52, plan: 'core', decor: 'fans', boxes, styles: [[0, 3, 0], [6, 2, 2]] });
 }
 
 export function genCity(seed = 1835) {
@@ -272,8 +305,12 @@ export function genCity(seed = 1835) {
   specs.push(spec({ x0: 220, z0: 452, w: 40, d: 14, h: 12, style: 7, glass: 1, frame: 3, seed: 75, yaw: -0.1 })); // riverside, west
   specs.push(spec({ x0: 290, z0: 452, w: 44, d: 14, h: 13, style: 0, glass: 4, frame: 2, seed: 76, yaw: 0.06 })); // riverside glass hall
 
+  // Landmarks north of Fitzroy Gardens: Willis Tower and 270 Park Avenue (approximate massing)
+  specs.push(willis(985, -420));
+  specs.push(parkAve(1085, -435));
+
   // Southbank: wasteland, plus a few giants
-  specs.push(spec({ x0: 20, z0: 630, w: 42, d: 38, h: 297, style: 4, glass: 4, frame: 2, seed: 41, top: 'flat' })); // Eureka-ish
+  specs.push(eureka(20, 630));
   specs.push(spec({ x0: -110, z0: 740, w: 44, d: 42, h: 317, style: 0, glass: 4, frame: 3, seed: 42, decor: 'star', top: 'flat' })); // Australia 108-ish
   specs.push(spec({ x0: 175, z0: 700, w: 30, d: 30, h: 252, style: 2, glass: 0, frame: 1, seed: 43, top: 'stagger' }));
   specs.push(spec({ x0: -280, z0: 705, w: 40, d: 36, h: 240, style: 6, glass: 1, frame: 0, seed: 44, top: 'crown' }));
