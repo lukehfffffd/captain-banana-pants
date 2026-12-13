@@ -16,7 +16,7 @@ float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vnoise(p); p*=2.0
 `;
 
 // Torn edges (visual only): a surviving piece near a hero blast loses a noisy band of its edge facing the blast,
-// up to ~60% of the blast radius past it, with fine teeth, and is sooted out to 1.7x. aTornR = 0 means untouched.
+// up to ~36% of the blast radius past it, and is sooted out to 1.5x. aTornR = 0 means untouched.
 const TORN_VDECL = 'attribute vec4 aTorn; attribute float aTornR; varying vec4 vTorn; varying float vTornR;';
 const TORN_VBODY = 'vTorn = aTorn; vTornR = aTornR;';
 const TORN_FDECL = 'varying vec4 vTorn; varying float vTornR;';
@@ -25,11 +25,9 @@ const TORN_FBODY = `
   if (vTornR > 0.) {
     vec3 tdv = vLoc - vTorn.xyz; tdv.y *= vTorn.w;
     float td = length(tdv) / vTornR;
-    float tn = vnoise(vLoc.xz*.85 + vLoc.y*.31)*.5 + vnoise(vLoc.zy*2.1 + vLoc.x*.47)*.3 + vnoise(vLoc.xy*6.3 + vLoc.z*2.9)*.2;
-    // sharp teeth: a fine, high-contrast term on top of the broad bite
-    float tj = vnoise(vLoc.zx*11. + vLoc.y*4.7); tj = tj*tj*(3.-2.*tj);
-    if (td < 1. + .5*tn + .22*(tj - .5)) discard;
-    tSoot = smoothstep(1.7, 1.05, td - .15*tn) * (.6 + .4*tn);
+    float tn = vnoise(vLoc.xz*.85 + vLoc.y*.31)*.6 + vnoise(vLoc.zy*2.1 + vLoc.x*.47)*.28 + vnoise(vLoc.xy*6.3 + vLoc.z*2.9)*.12;
+    if (td < 1. + .36*tn) discard;
+    tSoot = smoothstep(1.5, 1.02, td - .12*tn) * (.6 + .4*tn);
   }`;
 
 const FAC_VARS = /* glsl */ `
@@ -201,15 +199,16 @@ function patchVertex(s, extraDecl, body) {
 }
 
 // fake: window panels of a broken-up building that show the shell's painted rooms instead of see-through glass
-export function makeFacadeMaterial(shell, uBk, fake) {
+export function makeFacadeMaterial(shell, uBk, fake, torn) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, envMapIntensity: 1 });
   m.defines = shell ? { SHELL: '' } : fake ? { PANEL: '', FAKEIN: '' } : { PANEL: '' };
   if (uBk) { m.defines.BUCKLE = ''; m.userData.uBk = uBk; }
+  if (torn && !shell) m.defines.TORN = '';
   if (!shell && !fake) m.alphaToCoverage = true;
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = U.night; s.uniforms.uDay = U.day;
-    patchVertex(s, `attribute vec4 aSA; attribute vec4 aSB; attribute vec3 aDim; attribute vec4 aOff;\n${FAC_VARS}\n#ifndef SHELL\n${TORN_VDECL}\n#endif`, `
-#ifndef SHELL
+    patchVertex(s, `attribute vec4 aSA; attribute vec4 aSB; attribute vec3 aDim; attribute vec4 aOff;\n${FAC_VARS}\n#ifdef TORN\n${TORN_VDECL}\n#endif`, `
+#ifdef TORN
   ${TORN_VBODY}
 #endif
 #ifdef SHELL
@@ -220,9 +219,9 @@ export function makeFacadeMaterial(shell, uBk, fake) {
   vDim = aDim; vLN = normal; vSA = aSA; vSB = aSB; vOff = aOff;
   vWP2 = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FAC_VARS}\n#ifndef SHELL\n${TORN_FDECL}\n#endif\n${GLSL_UTIL}\n${FACADE_FN}`)
+      .replace('#include <common>', `#include <common>\n${FAC_VARS}\n#ifdef TORN\n${TORN_FDECL}\n#endif\n${GLSL_UTIL}\n${FACADE_FN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-#ifndef SHELL
+#ifdef TORN
 ${TORN_FBODY}
 #else
   float tSoot = 0.;
@@ -242,17 +241,19 @@ ${TORN_FBODY}
 
 // Concrete for slabs, columns, cores. Slab tops take the instance colour (floor finish: carpet, timber,
 // tiles), undersides are a pale ceiling with sparse light panels at night; sides stay raw concrete.
-export function makeConcrete(color, slab, uBk) {
-  // double-sided so a torn edge shows the inside faces of the piece, which reads as solid broken concrete
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.93, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide });
+export function makeConcrete(color, slab, uBk, torn) {
+  // torn variant: drawn only for the few pieces next to a hole, double-sided so a bite shows solid inside faces.
+  // The plain variant has no discard, so the GPU can still skip hidden concrete early.
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.93, metalness: 0, side: torn ? THREE.DoubleSide : THREE.FrontSide, shadowSide: THREE.FrontSide });
   m.defines = slab ? { CEIL: '' } : {};
+  if (torn) m.defines.TORN = '';
   if (uBk) { m.defines.BUCKLE = ''; m.userData.uBk = uBk; }
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = U.night;
-    patchVertex(s, 'varying vec3 vLoc; varying vec3 vLN; ' + TORN_VDECL, 'vLoc = (instanceMatrix * vec4(position,1.0)).xyz; vLN = normal; ' + TORN_VBODY);
+    patchVertex(s, 'varying vec3 vLoc; varying vec3 vLN;\n#ifdef TORN\n' + TORN_VDECL + '\n#endif', 'vLoc = (instanceMatrix * vec4(position,1.0)).xyz; vLN = normal;\n#ifdef TORN\n' + TORN_VBODY + '\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vLoc; varying vec3 vLN; uniform float uNight;\n${TORN_FDECL}\n${GLSL_UTIL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>${TORN_FBODY}
+      .replace('#include <common>', `#include <common>\nvarying vec3 vLoc; varying vec3 vLN; uniform float uNight;\n#ifdef TORN\n${TORN_FDECL}\n#endif\n${GLSL_UTIL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef TORN${TORN_FBODY}\n#else\n  float tSoot = 0.;\n#endif
   float g = vnoise(vLoc.xz*1.3 + vLoc.y*.7)*.2 + vnoise(vLoc.xy*5.+vLoc.zz*3.)*.07;
   vec3 cE = vec3(0.);
 #ifdef CEIL

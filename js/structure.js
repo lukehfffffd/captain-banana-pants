@@ -167,6 +167,7 @@ export function buildDetail(o, mats, opts) {
   const P = [0, 1, 2, 3, 4].map(() => ({ arr: [], col: [], sty: [], tc: [], tr: [], start: new Uint32Array(N), cnt: new Uint8Array(N) }));
   const furn = !!(opts && opts.furniture) && o.b === o, ftile = [], fpos = [], fkey = [], fcar = [];
   const orig = { s: o.slab.slice(), r: o.roof.slice(), c: o.cols.slice(), w: o.wall.slice(), f: o.fac.slice(), b: o.beam.slice() };
+  const tcand = tornCandidates(o);
   for (let i = 0; i < N; i++) {
     const t = o.cells[i];
     for (const p of P) p.start[i] = p.arr.length / 16;
@@ -174,7 +175,7 @@ export function buildDetail(o, mats, opts) {
     elems(o, i, (part, bit, x0, x1, y0, y1, z0, z1) => {
       const p = P[MESH_OF[part]];
       p.arr.push(x1 - x0, 0, 0, 0, 0, y1 - y0, 0, 0, 0, 0, z1 - z0, 0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 1);
-      tornPush(o, p, x0, x1, y0, y1, z0, z1);
+      tornPush(o, p, tcand && tcand.get(i), x0, x1, y0, y1, z0, z1);
       if (part <= 1) p.col.push(...FLOOR[t]); else if (part === 3) p.col.push(...(bit >= 4 ? (t === T.HERIT ? [0.86, 0.79, 0.68] : (o.sty[i] * 7 + t) % 3 ? [0.88, 0.86, 0.82] : [0.7, 0.8, 0.86]) : WALLC[t])); else if (part === 4) p.sty.push(o.sty[i]); else p.col.push(0.7, 0.69, 0.66);
     });
     let fj = 0;
@@ -187,30 +188,33 @@ export function buildDetail(o, mats, opts) {
     for (const p of P) p.cnt[i] = p.arr.length / 16 - p.start[i];
   }
   const group = new THREE.Group();
-  const mm = [mats.slab, mats.col, mats.wall, o.b.seeThrough || !mats.panelFake ? mats.panel : mats.panelFake, mats.furn];
+  const see = o.b.seeThrough || !mats.panelFake;
+  const mm = [mats.slab, mats.col, mats.wall, see ? mats.panel : mats.panelFake, mats.furn];
+  const mt = [mats.slabT, mats.colT, mats.wallT, see ? mats.panelT : mats.panelFakeT];
   const parts = P.map((p, k) => {
     const n = p.arr.length / 16;
     if (!n) return { mesh: null, start: p.start, cnt: p.cnt };
     let geo = BOX;
     if (k === 3) { geo = new THREE.BoxGeometry(1, 1, 1); facadeAttrs(geo, p.sty, o); }
-    else if (k < 3) geo = BOX.clone();
-    if (k < 4) { // torn-edge look (visual only): the nearest hero blast for each piece, in this mesh's local frame
-      geo.setAttribute('aTorn', new THREE.InstancedBufferAttribute(new Float32Array(p.tc), 4).setUsage(THREE.DynamicDrawUsage));
-      geo.setAttribute('aTornR', new THREE.InstancedBufferAttribute(new Float32Array(p.tr), 1).setUsage(THREE.DynamicDrawUsage));
-    }
     const mesh = new THREE.InstancedMesh(geo, mm[k], n);
     mesh.instanceMatrix.array.set(p.arr);
     if (k !== 3) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(p.col), 3);
     mesh.castShadow = k !== 3 && k !== 4; mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     group.add(mesh);
-    return { mesh, start: p.start, cnt: p.cnt };
+    const part = { mesh, start: p.start, cnt: p.cnt, k, tmat: mt[k] || null, torn: null, group };
+    // pieces already next to a hole go straight into the torn mesh
+    if (part.tmat) for (let j = 0; j < n; j++) if (p.tr[j] > 0) tornSet(part, j, p.tc[j * 4], p.tc[j * 4 + 1], p.tc[j * 4 + 2], p.tc[j * 4 + 3], p.tr[j]);
+    return part;
   });
   return { group, parts, orig, ftile, fpos, fkey, fcar };
 }
 
 function disposeDetail(det) {
-  for (const p of det.parts) if (p.mesh) { if (p.mesh.geometry !== BOX) p.mesh.geometry.dispose(); p.mesh.dispose(); }
+  for (const p of det.parts) {
+    if (p.mesh) { if (p.mesh.geometry !== BOX) p.mesh.geometry.dispose(); p.mesh.dispose(); }
+    if (p.torn) { p.torn.mesh.geometry.dispose(); p.torn.mesh.dispose(); }
+  }
   det.group.removeFromParent();
 }
 function elemSlot(det, part, i, bit) {
@@ -230,11 +234,11 @@ function elemSlot(det, part, i, bit) {
 }
 // Torn edges, visual only. Each hero blast is remembered per building ([x, y, z, r, ry] in building metres);
 // every surviving piece near one carries the nearest blast to its shader, which eats its edge back by up to
-// about 60% of the blast radius in a noisy line and sooties it. The load model never sees any of this.
-const TORN_REACH = 1.7, TORN_MAX = 80;
-function tornBest(L, ox, oy, oz, x0, x1, y0, y1, z0, z1) {
+// about a third of the blast radius in a noisy line and sooties it. The load model never sees any of this.
+const TORN_REACH = 1.5, TORN_MAX = 80;
+function tornBest(L, ks, ox, oy, oz, x0, x1, y0, y1, z0, z1) {
   let best = -1, bq = TORN_REACH * TORN_REACH;
-  for (let k = 0; k < L.length; k += 5) {
+  for (const k of ks) {
     const cx = L[k] - ox, cy = L[k + 1] - oy, cz = L[k + 2] - oz, r = L[k + 3], ry = L[k + 4];
     const dx = Math.max(x0 - cx, 0, cx - x1), dy = Math.max(y0 - cy, 0, cy - y1), dz = Math.max(z0 - cz, 0, cz - z1);
     const q = (dx * dx + dz * dz) / (r * r) + (dy * dy) / (ry * ry);
@@ -242,12 +246,76 @@ function tornBest(L, ox, oy, oz, x0, x1, y0, y1, z0, z1) {
   }
   return best;
 }
-function tornPush(o, p, x0, x1, y0, y1, z0, z1) {
+// which remembered blasts can reach each cell (so a rebuild tests a handful per piece, not all of them)
+function tornCandidates(o) {
   const L = o.b.torn;
-  const ox = o.ox * o.cw, oy = o.oy * o.ch, oz = o.oz * o.cd;
-  const k = L && L.length ? tornBest(L, ox, oy, oz, x0, x1, y0, y1, z0, z1) : -1;
+  if (!L || !L.length) return null;
+  const M = new Map(), ox = o.ox * o.cw, oy = o.oy * o.ch, oz = o.oz * o.cd;
+  for (let k = 0; k < L.length; k += 5) {
+    const R = Math.max(L[k + 3], L[k + 4]) * TORN_REACH, cx = L[k] - ox, cy = L[k + 1] - oy, cz = L[k + 2] - oz;
+    const ax = Math.max(0, Math.floor((cx - R) / o.cw)), bx = Math.min(o.nx - 1, Math.floor((cx + R) / o.cw));
+    const ay = Math.max(0, Math.floor((cy - R) / o.ch)), by = Math.min(o.ny - 1, Math.floor((cy + R) / o.ch));
+    const az = Math.max(0, Math.floor((cz - R) / o.cd)), bz = Math.min(o.nz - 1, Math.floor((cz + R) / o.cd));
+    for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) {
+      const i = (y * o.nz + z) * o.nx + x;
+      const a = M.get(i); if (a) a.push(k); else M.set(i, [k]);
+    }
+  }
+  return M;
+}
+function tornPush(o, p, ks, x0, x1, y0, y1, z0, z1) {
+  const L = o.b.torn;
+  const k = ks ? tornBest(L, ks, o.ox * o.cw, o.oy * o.ch, o.oz * o.cd, x0, x1, y0, y1, z0, z1) : -1;
   if (k < 0) { p.tc.push(0, 0, 0, 1); p.tr.push(0); return; }
-  p.tc.push(L[k] - ox, L[k + 1] - oy, L[k + 2] - oz, L[k + 3] / L[k + 4]); p.tr.push(L[k + 3]);
+  p.tc.push(L[k] - o.ox * o.cw, L[k + 1] - o.oy * o.ch, L[k + 2] - o.oz * o.cd, L[k + 3] / L[k + 4]); p.tr.push(L[k + 3]);
+}
+// The torn mesh of a part: a second, small instanced mesh holding only the pieces next to a hole, drawn with the
+// cut-out shader. A piece moves there (hidden in the main mesh) the first time a blast lands near it.
+const TORN_CAP = 1536;
+function tornMesh(part) {
+  if (part.torn) return part.torn;
+  const src = part.mesh, n = src.count, cap = Math.min(n, TORN_CAP);
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  for (const name in src.geometry.attributes) {
+    const a = src.geometry.attributes[name];
+    if (a.isInstancedBufferAttribute) geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(cap * a.itemSize), a.itemSize));
+  }
+  geo.setAttribute('aTorn', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aTornR', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage));
+  const mesh = new THREE.InstancedMesh(geo, part.tmat, cap);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  if (src.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+  mesh.count = 0; mesh.castShadow = src.castShadow; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  part.group.add(mesh);
+  part.torn = { mesh, slot: new Int32Array(n).fill(-1), cap };
+  return part.torn;
+}
+function tornSet(part, j, cx, cy, cz, k, r) {
+  const t = tornMesh(part), m = t.mesh, src = part.mesh;
+  let q = t.slot[j];
+  if (q < 0) {
+    const A = src.instanceMatrix.array;
+    if (A[j * 16 + 15] === 0 || m.count >= t.cap) return; // gone already, or the torn mesh is full: stays square
+    q = t.slot[j] = m.count++;
+    m.instanceMatrix.array.set(A.subarray(j * 16, j * 16 + 16), q * 16);
+    A.fill(0, j * 16, j * 16 + 16); src.instanceMatrix.needsUpdate = true;
+    for (const name in src.geometry.attributes) {
+      const a = src.geometry.attributes[name];
+      if (!a.isInstancedBufferAttribute) continue;
+      const s = a.itemSize; m.geometry.attributes[name].array.set(a.array.subarray(j * s, j * s + s), q * s); m.geometry.attributes[name].needsUpdate = true;
+    }
+    if (src.instanceColor) { m.instanceColor.array.set(src.instanceColor.array.subarray(j * 3, j * 3 + 3), q * 3); m.instanceColor.needsUpdate = true; }
+    m.instanceMatrix.needsUpdate = true;
+  }
+  const T4 = m.geometry.attributes.aTorn, TR = m.geometry.attributes.aTornR;
+  T4.array[q * 4] = cx; T4.array[q * 4 + 1] = cy; T4.array[q * 4 + 2] = cz; T4.array[q * 4 + 3] = k; TR.array[q] = r;
+  T4.needsUpdate = true; TR.needsUpdate = true;
+}
+function tornHide(part, j) {
+  const q = part.torn.slot[j];
+  if (q < 0) return;
+  part.torn.mesh.instanceMatrix.array.fill(0, q * 16, q * 16 + 16);
+  part.torn.mesh.instanceMatrix.needsUpdate = true;
 }
 function hideElem(det, part, i, bit) {
   const o = det.orig;
@@ -264,6 +332,7 @@ function hideElem(det, part, i, bit) {
   if (!p.mesh || idx >= p.cnt[i]) return;
   const s = (p.start[i] + idx) * 16;
   p.mesh.instanceMatrix.array.fill(0, s, s + 16);
+  if (p.torn) tornHide(p, p.start[i] + idx);
   p.mesh.instanceMatrix.needsUpdate = true;
 }
 // furniture of cell i: either all items on slab tile `tile`, or those inside an ellipsoid (local coords)
@@ -320,6 +389,7 @@ function hideCell(det, i) {
     const s = p.start[i] * 16;
     p.mesh.instanceMatrix.array.fill(0, s, s + p.cnt[i] * 16);
     p.mesh.instanceMatrix.needsUpdate = true;
+    if (p.torn) for (let j = p.start[i]; j < p.start[i] + p.cnt[i]; j++) tornHide(p, j);
   }
 }
 const cellEmpty = (o, i) => !(o.slab[i] | o.roof[i] | o.cols[i] | o.wall[i] | o.fac[i] | o.beam[i]);
@@ -945,8 +1015,8 @@ export class City {
   // the hero has broken in: this building's glass turns real (see-through) from now on
   reveal(b) {
     b.seeThrough = true;
-    const m = b.detail && b.detail.parts[3] && b.detail.parts[3].mesh;
-    if (m) m.material = this.mats.panel;
+    const p3 = b.detail && b.detail.parts[3];
+    if (p3 && p3.mesh) { p3.mesh.material = this.mats.panel; p3.tmat = this.mats.panelT; if (p3.torn) p3.torn.mesh.material = this.mats.panelT; }
   }
   rebuildDetail(b) { if (b.detail) { disposeDetail(b.detail); b.detail = null; } if (b.alive > 0) this.ensureDetail(b); }
   idx(b, x, y, z) { return (y * b.nz + z) * b.nx + x; }
@@ -1042,14 +1112,14 @@ export class City {
       seen.push(b);
       const L = b.torn || (b.torn = []), n = L.length;
       // a flight path smashes every metre or so: skip blasts that sit almost on top of the last one
-      if (n && Math.hypot(L[n - 5] - _w.x, L[n - 4] - _w.y, L[n - 3] - _w.z) < 0.35 * r && Math.abs(L[n - 2] - r) < 0.5) continue;
+      if (n && Math.hypot(L[n - 5] - _w.x, L[n - 4] - _w.y, L[n - 3] - _w.z) < 0.6 * r && Math.abs(L[n - 2] - r) < 0.5) continue;
       L.push(_w.x, _w.y, _w.z, r, ry);
       if (L.length > TORN_MAX * 5) L.splice(0, 5);
     }
     return seen;
   }
   tornRefresh(p, r, ry, list) {
-    const R = Math.max(r, ry) * TORN_REACH, ir2 = 1 / (r * r), iry2 = 1 / (ry * ry), touched = new Set();
+    const R = Math.max(r, ry) * TORN_REACH, ir2 = 1 / (r * r), iry2 = 1 / (ry * ry);
     this.forCells(p, R, (b, i, lx, ly, lz) => {
       const det = b.detail;
       if (!det || !list.includes(b)) return;
@@ -1058,20 +1128,17 @@ export class City {
         const q = (dx * dx + dz * dz) * ir2 + dy * dy * iry2;
         if (q >= TORN_REACH * TORN_REACH) return;
         const sl = elemSlot(det, part, i, bit);
-        if (!sl) return;
-        const g = sl.p.mesh.geometry, A = g.attributes.aTorn, AR = g.attributes.aTornR;
-        if (!A) return;
-        const j = sl.j, or = AR.array[j];
-        if (or > 0) { // keep the old blast if this piece sits closer to it
-          const ox = A.array[j * 4], oy = A.array[j * 4 + 1], oz = A.array[j * 4 + 2], ory = or / A.array[j * 4 + 3];
+        if (!sl || !sl.p.tmat) return;
+        const j = sl.j, t = sl.p.torn, q0 = t ? t.slot[j] : -1;
+        if (q0 >= 0) { // keep the old blast if this piece sits closer to it
+          const A = t.mesh.geometry.attributes.aTorn.array, or = t.mesh.geometry.attributes.aTornR.array[q0];
+          const ox = A[q0 * 4], oy = A[q0 * 4 + 1], oz = A[q0 * 4 + 2], ory = or / A[q0 * 4 + 3];
           const ex = Math.max(x0 - ox, 0, ox - x1), ey = Math.max(y0 - oy, 0, oy - y1), ez = Math.max(z0 - oz, 0, oz - z1);
           if ((ex * ex + ez * ez) / (or * or) + (ey * ey) / (ory * ory) <= q) return;
         }
-        A.array[j * 4] = lx; A.array[j * 4 + 1] = ly; A.array[j * 4 + 2] = lz; A.array[j * 4 + 3] = r / ry; AR.array[j] = r;
-        touched.add(g);
+        tornSet(sl.p, j, lx, ly, lz, r / ry, r);
       });
     });
-    for (const g of touched) { g.attributes.aTorn.needsUpdate = true; g.attributes.aTornR.needsUpdate = true; }
   }
   removeElem(b, i, part, bit, fxLevel, dir, lx, ly, lz, size) {
     const key = KEYS[part];

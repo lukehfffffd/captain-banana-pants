@@ -61,8 +61,12 @@ const mats = {
   shell: makeFacadeMaterial(true), panel: makeFacadeMaterial(false), panelFake: makeFacadeMaterial(false, null, true),
   furn: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }),
   slab: makeConcrete(0xffffff, true), col: makeConcrete(0xffffff, false), wall: makeConcrete(0xffffff, false),
+  // torn variants, used only by the few pieces next to a hole
+  slabT: makeConcrete(0xffffff, true, null, true), colT: makeConcrete(0xffffff, false, null, true), wallT: makeConcrete(0xffffff, false, null, true),
+  panelT: makeFacadeMaterial(false, null, false, true), panelFakeT: makeFacadeMaterial(false, null, true, true),
   // falling sections get their own set so each can buckle independently (programs are shared)
-  block: (uBk) => ({ slab: makeConcrete(0xffffff, true, uBk), col: makeConcrete(0xffffff, false, uBk), wall: makeConcrete(0xffffff, false, uBk), panel: makeFacadeMaterial(false, uBk), panelFake: makeFacadeMaterial(false, uBk, true) }),
+  block: (uBk) => ({ slab: makeConcrete(0xffffff, true, uBk), col: makeConcrete(0xffffff, false, uBk), wall: makeConcrete(0xffffff, false, uBk), panel: makeFacadeMaterial(false, uBk), panelFake: makeFacadeMaterial(false, uBk, true),
+    slabT: makeConcrete(0xffffff, true, uBk, true), colT: makeConcrete(0xffffff, false, uBk, true), wallT: makeConcrete(0xffffff, false, uBk, true), panelT: makeFacadeMaterial(false, uBk, false, true), panelFakeT: makeFacadeMaterial(false, uBk, true, true) }),
 };
 const fx = new FX(scene);
 const { specs } = genCity();
