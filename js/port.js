@@ -10,6 +10,7 @@ const COLS = [0xa8382c, 0x2f5d8a, 0x2f7a4a, 0xc9792c, 0x8a8f94, 0xd8cfbd, 0x7a3e
 const QN = HARBOUR[2], QW = HARBOUR[0], QE = HARBOUR[1]; // north quay line, west and east quay lines
 const OVER = 10; // the wharf deck stands out over the water on piles this far
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+const CRANE_PTS = [[0, 79, -12], [0, 50, 70], [0, 50, -54], [0, 48, 30], [0, 48, 0]].map((a) => new THREE.Vector3(...a)); // (crane top, boom tip, back, mid-boom, over the legs)
 const ONE = new THREE.Vector3(1, 1, 1), ZERO = new THREE.Vector3(0, 0, 0);
 
 function ribTexture() {
@@ -156,6 +157,13 @@ export class Port {
       _q.setFromAxisAngle(F.axis, C.th).multiply(F.q0);
       const pw = _v.copy(F.piv).applyQuaternion(F.q0); C.g.quaternion.copy(_q);
       C.g.position.copy(C.base).add(pw).sub(_s.copy(F.piv).applyQuaternion(_q));
+      // on the way down, its top, boom tip and back end hit any other crane in the way, at the speed they are moving;
+      // a crane it strikes leans its weight on it (and may go over in turn)
+      C.g.updateMatrixWorld(); F.prev = F.prev || CRANE_PTS.map((q) => q.clone().applyMatrix4(C.g.matrixWorld));
+      CRANE_PTS.forEach((q, k) => {
+        const w = q.clone().applyMatrix4(C.g.matrixWorld), v = w.clone().sub(F.prev[k]).divideScalar(Math.max(dt, 1e-3)); F.prev[k] = w;
+        if (v.lengthSq() > 25 && this.craneHit(w, 5, v)) { C.thV *= 0.55; this.onCraneHit?.(w, v.length()); }
+      });
     }
   }
   // the crane hits the ground (or a ship, or the water) along its length: boxes scatter, ships it lands on roll

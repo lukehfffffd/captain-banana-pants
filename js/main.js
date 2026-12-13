@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { genCity, genScatter, groundHeight, STADIUM, BURJ_CORNER, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater } from './world.js';
+import { genCity, genScatter, groundHeight, STADIUM, BURJ_CORNER, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater, coastX } from './world.js';
 import { makeFacadeMaterial, makeConcrete, makeGroundMaterial, makeWaterMaterial, U } from './materials.js';
 import { City } from './structure.js';
 import { Frags } from './frag.js';
@@ -84,9 +84,9 @@ fx.carWreck = (p, yaw, r, g, b, dir) => wrecks.spawn(p, yaw, r, g, b, dir);
 const frags = new Frags(scene, mats.shell, city);
 city.frags = frags;
 city.furniture = !!settings.furniture;
-// the two parking decks in the port district show their cars from the start (their insides are built now, not on the
+// the parking decks in the port district show their cars from the start (their insides are built now, not on the
 // first hit; both are low and small, a couple of hundred cells between them)
-for (const [x, z] of [[-966, 49], [-1353, -65]]) { const b = city.buildings.find((b) => x > b.aabb[0] && x < b.aabb[1] && z > b.aabb[2] && z < b.aabb[3]); if (b) { b.seeThrough = true; city.ensureDetail(b); } }
+for (const [x, z] of [[-966, 49], [-1353, -65], [-1206, 545], [-1115, 555], [-920, 525]]) { const b = city.buildings.find((b) => x > b.aabb[0] && x < b.aabb[1] && z > b.aabb[2] && z < b.aabb[3]); if (b) { b.seeThrough = true; city.ensureDetail(b); } }
 // plates landing kick up dust where they hit, and the heavy ones thud
 const fragDust = (p, s, n, life) => { for (let k = 0; k < n && fx.dustBudget > 0; k++) { fx.dustBudget--; const q = s * (0.7 + Math.random() * 0.6); fx.dust.spawn(p.x + (Math.random() - 0.5) * s, p.y + 0.5, p.z + (Math.random() - 0.5) * s, (Math.random() - 0.5) * 1.5, 0.5 + Math.random(), (Math.random() - 0.5) * 1.5, q, q * 0.5, 0.55, life, 0.68, 0.63, 0.56, -0.05); } };
 // cracking throws chips and a puff; at end of life a slab crumbles into dust where it lies
@@ -163,6 +163,10 @@ function updateGroundPatch(cam) {
   xs.forEach((x, k) => { const z = riverZ(x); pts.push(x, WATER_Y, z - RIVER_HW - 10, x, WATER_Y, z + RIVER_HW + 10); if (k) { const a = (k - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setIndex(idx); g.computeVertexNormals();
   const river = new THREE.Mesh(g, wm); river.receiveShadow = true; scene.add(river);
+  // the bay, out to the horizon: one sheet west of the coast and south of the city (it only shows where the ground
+  // dips under it; kept off the city so a crater there never fills with sea)
+  const sh = new THREE.Shape(); sh.moveTo(-40000, -560); sh.lineTo(-700, -560); sh.lineTo(-720, -640); sh.lineTo(coastX(40000), -40000); sh.lineTo(-40000, -40000); sh.closePath();
+  const sea = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), wm); sea.position.y = WATER_Y - 0.02; scene.add(sea);
   const hg = new THREE.PlaneGeometry(HARBOUR[1] - HARBOUR[0] + 20, HARBOUR[3] - HARBOUR[2] + 20).rotateX(-Math.PI / 2);
   const h = new THREE.Mesh(hg, wm); h.position.set((HARBOUR[0] + HARBOUR[1]) / 2, WATER_Y + 0.02, (HARBOUR[2] + HARBOUR[3]) / 2); scene.add(h);
 }

@@ -34,7 +34,11 @@ export function mulberry(seed) {
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const riverZ = (x) => 520 + 150 * (1 - Math.cos((x - 50) / 700));
 export const inRect = (x, z, r) => x > r[0] && x < r[1] && z > r[2] && z < r[3];
-export const isWater = (x, z) => Math.abs(z - riverZ(x)) < RIVER_HW || inRect(x, z, HARBOUR);
+// the bay: everything south of the river and west of a coast that leaves the bridge at x -620 and runs away
+// south-east, out to the horizon. seaD > 0 is how far inside the sea a point is
+export const coastX = (z) => -720 + Math.max(0, z - 640) * 0.55;
+export const seaD = (x, z) => Math.min(z - (riverZ(x) + RIVER_HW), coastX(z) - x);
+export const isWater = (x, z) => Math.abs(z - riverZ(x)) < RIVER_HW || inRect(x, z, HARBOUR) || seaD(x, z) > 0;
 
 export function groundHeight(x, z) {
   let h = 0;
@@ -49,6 +53,7 @@ export function groundHeight(x, z) {
     const hill = (0.5 + 0.5 * Math.sin(x * 0.0017) * Math.cos(z * 0.0013)) * 0.7 + 0.3 * (0.5 + 0.5 * Math.sin((x + z) * 0.0031));
     h += hill * 38 * sm(2300, 3800, r) * sm(RIVER_HW + 40, RIVER_HW + 260, d);
   }
+  const sd = seaD(x, z); if (sd > -20) h = Math.min(h, -14 * sm(-20, 40, sd)); // (a beach down into the bay)
   return h;
 }
 
@@ -489,6 +494,8 @@ export function genCity(seed = 1835) {
   // west of the stadium, round the stadium park
   shed(-1395, -1318, -205, -122, 12, 5, true); shed(-1395, -1312, -100, -30, 7, 7, false, 'park'); shed(-1290, -1215, -90, -30, 7, 7);
   // fisheries along the river bank, south of the last street
+  // parking decks right on the river bank, past the fisheries
+  shed(-1240, -1172, 500, 590, 11, 7, false, 'park'); shed(-1150, -1080, 510, 600, 7, 7, false, 'park'); shed(-960, -880, 490, 560, 11, 7, false, 'park');
   shed(-1240, -1168, 426, 476, 8, 5, true); shed(-1150, -1068, 426, 492, 10); shed(-1050, -990, 430, 478, 7, 7); shed(-972, -882, 426, 470, 9, 5, true); shed(-862, -826, 426, 462, 6, 7);
 
   return { specs, plazas };

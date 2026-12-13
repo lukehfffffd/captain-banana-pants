@@ -438,6 +438,10 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
     col = mix(vec3(.43,.37,.30), vec3(.29,.26,.23), m) * (.8 + .35*n3);
     col = mix(col, vec3(.36,.33,.29), line(fract(p.x/37. + sin(p.y*.01)*.3)-.5, .05));
   }
+  { // the bay shore: a strip of sand above the waterline
+    float sd = min(p.y - (rz + 48.), -720. + max(0., p.y - 640.)*.55 - p.x);
+    if (sd > -26. && p.y > rz + 40.) col = mix(col, vec3(.74,.68,.52) * (.9 + .15*n2 + .08*n3), smoothstep(-26., -14., sd));
+  }
   bool city = p.x > -1400. && p.x < 1250. && p.y > -920. && p.y < 480.;
   if (city) { col = vec3(.53,.52,.50) * (.9 + .16*n2 + .06*n3); rough = .85;
     vec2 tile = fract(p/1.2); col *= .95 + .05*step(.06, min(tile.x, tile.y)); }
