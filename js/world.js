@@ -322,7 +322,6 @@ export function tramLanes() {
 export function genScatter(seed = 99) {
   const R = mulberry(seed);
   const trees = [], houses = [];
-  const inPark = (x, z) => PARKS.some((p) => inRect(x, z, p));
   for (const p of PARKS) {
     const area = (p[1] - p[0]) * (p[3] - p[2]);
     const n = Math.floor(area / 260);

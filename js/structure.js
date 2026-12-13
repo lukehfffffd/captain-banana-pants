@@ -318,22 +318,11 @@ function tornHide(part, j) {
   part.torn.mesh.instanceMatrix.needsUpdate = true;
 }
 function hideElem(det, part, i, bit) {
-  const o = det.orig;
-  let idx;
-  switch (part) {
-    case 0: idx = rank(o.s[i], bit); break;
-    case 1: idx = pc(o.s[i]) + rank(o.r[i], bit); break;
-    case 2: idx = rank(o.c[i], bit); break;
-    case 5: idx = pc(o.c[i]) + rank(o.b[i], bit); break;
-    case 3: idx = rank(o.w[i], bit); break;
-    default: idx = rank(o.f[i], bit);
-  }
-  const p = det.parts[MESH_OF[part]];
-  if (!p.mesh || idx >= p.cnt[i]) return;
-  const s = (p.start[i] + idx) * 16;
-  p.mesh.instanceMatrix.array.fill(0, s, s + 16);
-  if (p.torn) tornHide(p, p.start[i] + idx);
-  p.mesh.instanceMatrix.needsUpdate = true;
+  const sl = elemSlot(det, part, i, bit);
+  if (!sl) return;
+  sl.p.mesh.instanceMatrix.array.fill(0, sl.j * 16, sl.j * 16 + 16);
+  sl.p.mesh.instanceMatrix.needsUpdate = true;
+  if (sl.p.torn) tornHide(sl.p, sl.j);
 }
 // furniture of cell i: either all items on slab tile `tile`, or those inside an ellipsoid (local coords)
 function dropFurn(det, i, test, fx, b, dir) {
@@ -373,16 +362,6 @@ function dropFurn(det, i, test, fx, b, dir) {
   return n;
 }
 const _c = new THREE.Color();
-// blast-edge noise: how far the radius may swing either way, and a cheap smooth 3D value noise
-const RAG = 0; // off: varying the real blast radius upset the balance (too much collapse). Raggedness is to be visual only.
-function hash3(x, y, z) { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); }
-function vnoise(x, y, z) {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
-  const l = (a, b, t) => a + (b - a) * t;
-  const c = (dx, dy, dz) => hash3(ix + dx, iy + dy, iz + dz);
-  return l(l(l(c(0, 0, 0), c(1, 0, 0), ux), l(c(0, 1, 0), c(1, 1, 0), ux), uy), l(l(c(0, 0, 1), c(1, 0, 1), ux), l(c(0, 1, 1), c(1, 1, 1), ux), uy), uz);
-}
 function hideCell(det, i) {
   for (const p of det.parts) {
     if (!p.mesh || !p.cnt[i]) continue;
@@ -568,7 +547,7 @@ export class Block {
     this.outer.position.copy(this.pos); this.outer.quaternion.copy(this.quat);
     _m.compose(this.pos, this.quat, _w.set(1, 1, 1));
     const e = _m.elements, { nx, ny, nz, ox, oy, oz, cw, ch, cd, cells, com } = this;
-    let crushed = 0, ground = 0, front = -1, rxs = 0, rzs = 0; const cap = 40;
+    let crushed = 0, front = -1, rxs = 0, rzs = 0; const cap = 40;
     for (let y = 0; y < ny && crushed < cap; y++) for (let z = 0; z < nz && crushed < cap; z++) for (let x = 0; x < nx; x++) {
       const i = (y * nz + z) * nx + x;
       if (!cells[i]) continue;
@@ -576,7 +555,7 @@ export class Block {
       const lx = (x + ox + 0.5) * cw - com.x, ly = (y + oy + 0.5) * ch - com.y, lz = (z + oz + 0.5) * cd - com.z;
       const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12], wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13], wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
       let hit = wy < groundHeight(wx, wz) + ch * 0.45;
-      if (hit) ground++;
+      if (hit) { /* resting on the ground */ }
       else if (city.cellAt(wx, wy, wz) && city.hitB !== this.b) { if (Math.random() < 0.89) city.crushStatic(city.hitB, city.hitI, this.vel); hit = true; }
       else if (city.hitB === this.b && city.cellAt(wx, wy, wz)) { city.crushStatic(city.hitB, city.hitI, this.vel); hit = true; }
       if (hit) {
@@ -645,7 +624,7 @@ export class Block {
     this.uBk.value.z = Math.cos(a); this.uBk.value.w = Math.sin(a);
     this.uBk.value.x = this.bk * (0.7 + 0.4 * Math.sin(this.age * 2.4));
     if (!going || !city.fx.band) return;
-    const { nx, nz, ox, oy, oz, cw, ch, cd } = this;
+    const { nx, nz, ox, oz, cw, ch, cd } = this;
     const fy = this.uBk.value.y - ch * 0.35;
     const n = Math.min(6, 2 + Math.ceil(nx * nz / 12));
     for (let k = 0; k < n; k++) {
@@ -659,7 +638,7 @@ export class Block {
   // ---- articulated rigid body -------------------------------------------------------------
   toBody(city) {
     if (this.ny >= 10 && this.count > 120) {
-      const L = this.nx * this.nz, list = [];
+      const list = [];
       for (let i = 0; i < this.cells.length; i++) if (this.cells[i]) list.push(i);
       city.spawnChain(this, list, null, 0);
       this.dispose();
@@ -1073,21 +1052,12 @@ export class City {
   smash(p, r, dir, fxLevel = 2, parts = 63, ry = r) {
     let n = 0; this.lastGlass = false;
     const ir2 = 1 / (r * r), iry2 = 1 / (ry * ry), hits = [];
-    // ragged edge: each element sees the blast a bit bigger or smaller (smooth noise over ~3.5 m plus a little
-    // per-element scatter), so the hole outline tears instead of stepping along the cell grid. Laser cuts stay clean.
-    const rag = fxLevel >= 0 ? RAG : 0, reach = 1 + rag;
-    this.forCells(p, Math.max(r, ry) * reach, (b, i, lx, ly, lz) => {
+    this.forCells(p, Math.max(r, ry), (b, i, lx, ly, lz) => {
       if (this.heroActing && !b.seeThrough) this.reveal(b);
       elems(b, i, (part, bit, x0, x1, y0, y1, z0, z1) => {
         if (!((parts >> part) & 1)) return;
         const dx = Math.max(x0 - lx, 0, lx - x1), dy = Math.max(y0 - ly, 0, ly - y1), dz = Math.max(z0 - lz, 0, lz - z1);
-        let lim = 1;
-        if (rag) {
-          const ex = (x0 + x1) * 0.5, ey = (y0 + y1) * 0.5, ez = (z0 + z1) * 0.5;
-          const f = 1 + rag * (2 * vnoise(ex * 0.29 + b.id * 7.1, ey * 0.29, ez * 0.29) - 1) * 0.8 + rag * (hash3(ex * 3.1 + bit, ey * 3.1 + part, ez * 3.1) - 0.5) * 0.4;
-          lim = f * f;
-        }
-        if ((dx * dx + dz * dz) * ir2 + dy * dy * iry2 <= lim) hits.push(b, i, part, bit, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, y1 - y0, z1 - z0));
+        if ((dx * dx + dz * dz) * ir2 + dy * dy * iry2 <= 1) hits.push(b, i, part, bit, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, y1 - y0, z1 - z0));
       });
     });
     // remember the blast on every building it reaches (before removal, so a first-time detail build sees it)
@@ -1511,7 +1481,6 @@ export class City {
       else { oz = dz >= 0 ? 1 : -1; pivZ = oz > 0 ? bz1[s] : bz0[s]; pivX = (bx0[s] + bx1[s]) / 2; }
       // the weak side's columns give: pull the pivot partway in so the tower kneels before it tips
       if (bx1[s] < bx0[s]) { pivX = b.W / 2; pivZ = b.D / 2; }
-      const pivot = b.toWorld(pivX, (s + 1) * b.ch, pivZ, new THREE.Vector3());
       const out = new THREE.Vector3(b.c * ox + b.s * oz, 0, -b.s * ox + b.c * oz);
       const axis = new THREE.Vector3().crossVectors(UP, out).normalize();
       // the weak side lets go first: strip the failing level's columns on the side the load hangs over

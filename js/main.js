@@ -62,11 +62,11 @@ const mats = {
   furn: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }),
   slab: makeConcrete(0xffffff, true), col: makeConcrete(0xffffff, false), wall: makeConcrete(0xffffff, false),
   // torn variants, used only by the few pieces next to a hole
-  slabT: makeConcrete(0xffffff, true, null, true), colT: makeConcrete(0xffffff, false, null, true), wallT: makeConcrete(0xffffff, false, null, true),
+  slabT: makeConcrete(0xffffff, true, null, true), wallT: makeConcrete(0xffffff, false, null, true),
   panelT: makeFacadeMaterial(false, null, false, true), panelFakeT: makeFacadeMaterial(false, null, true, true),
   // falling sections get their own set so each can buckle independently (programs are shared)
   block: (uBk) => ({ slab: makeConcrete(0xffffff, true, uBk), col: makeConcrete(0xffffff, false, uBk), wall: makeConcrete(0xffffff, false, uBk), panel: makeFacadeMaterial(false, uBk), panelFake: makeFacadeMaterial(false, uBk, true),
-    slabT: makeConcrete(0xffffff, true, uBk, true), colT: makeConcrete(0xffffff, false, uBk, true), wallT: makeConcrete(0xffffff, false, uBk, true), panelT: makeFacadeMaterial(false, uBk, false, true), panelFakeT: makeFacadeMaterial(false, uBk, true, true) }),
+    slabT: makeConcrete(0xffffff, true, uBk, true), wallT: makeConcrete(0xffffff, false, uBk, true), panelT: makeFacadeMaterial(false, uBk, false, true), panelFakeT: makeFacadeMaterial(false, uBk, true, true) }),
 };
 const fx = new FX(scene);
 const { specs } = genCity();
@@ -191,7 +191,6 @@ const scatter = genScatter();
   sky.lampMat = headMat;
 }
 // rooftop plant and landmark decor, tied to cells so they fall when the roof goes
-const decorMeshes = [];
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 let beacons = null; // { mesh, phase[], rate[] }: each light blinks on its own clock
 {
@@ -707,7 +706,7 @@ setInterval(persist, 5000);
 addEventListener('beforeunload', persist);
 
 // ---------- loop ----------
-let last = performance.now(), acc = 0, frames = 0, frameMs = 16, lodT = 0;
+let last = performance.now(), frames = 0, frameMs = 16, lodT = 0;
 resize();
 setStatus('');
 $('go').disabled = false; $('go').textContent = 'Click to fly';

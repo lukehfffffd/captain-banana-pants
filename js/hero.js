@@ -38,7 +38,7 @@ function smugglers(prof) {
   // a band following the banana's lower profile, slightly inflated
   const pos = [], idx = [], seg = 6, rad = 16;
   for (let i = 0; i <= seg; i++) {
-    const t = 0.045 + (i / seg) * 0.13, y = -0.45 + t * 1.42, zc = 0.1 * Math.sin(Math.PI * t) - 0.06 * t;
+    const t = 0.045 + (i / seg) * 0.13;
     for (let j = 0; j <= rad; j++) {
       const a = (j / rad) * Math.PI * 2;
       // briefs cut: higher at the hips, lower front/back
