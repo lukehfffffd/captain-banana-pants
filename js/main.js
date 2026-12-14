@@ -906,8 +906,8 @@ function kStruck(B, dir, kind, power, p) {
   }
   if (push || tail) B.flungT = tail ? 4 : 1.5;
   if (push) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (1.2 + 1.2 * Math.min(1, power));
-  if (tail) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (2 + 1.4 * R); // (a big hit: head over heels, a turn or so in the air)
-  B.ragKick(push || tail ? 1 : 0.45); if (push || tail) B.play('idle', 0.15, 0); // (limp: the clip stops, the ragdoll takes it)
+  if (tail) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (1.5 + 0.8 * R); // (a big hit: head over heels, about a turn in the air)
+  B.ragKick(push || tail ? 1 : 0.45); B.sqV += push || tail ? 1.6 : -1.1; // (a launch stretches it out, a punch squashes it) if (push || tail) B.play('idle', 0.15, 0); // (limp: the clip stops, the ragdoll takes it)
   // off kilter: leans away from the blow (its own frame: x to its left, z ahead)
   const f = d.x * Math.sin(B.face) + d.z * Math.cos(B.face), l = d.x * Math.cos(B.face) - d.z * Math.sin(B.face), k = push || tail ? 0.6 : 0.3 * Math.min(1.5, power);
   B.tiltX += f * k; B.tiltZ -= l * k;
@@ -920,7 +920,8 @@ function kStruck(B, dir, kind, power, p) {
 }
 for (const K of [crest, cinder]) {
   K.onWake = (K) => toast(`${K.cfg.name} wakes up`);
-  K.onThud = (K) => { K.ragKick(0.7); if (K.state === 'play') { K.wakeTo = 'play'; K.state = 'sleep'; K.sleepT = 1.6; K.act = null; } // (lands in a heap, gets up)
+  K.onThud = (K) => { K.ragKick(0.7); K.sqV -= 1.8; // (lands: squashed a moment)
+    if (K.state === 'play') { K.wakeTo = 'play'; K.state = 'sleep'; K.sleepT = 1.6; K.act = null; } // (lands in a heap, gets up)
     const p = K.local(0, 0, 0, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 14, 1); fx.burstDust(p, 10, 8, 14); };
 }
 // the banana flying into a kaiju fast enough bowls it over: down for 3 s, and it counts as a hit

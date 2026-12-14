@@ -21,7 +21,7 @@ const CREST_SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9],
 export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: { WL: 'Wrist_L', WR: 'Wrist_R', JAW: 'Jaw', HEAD: 'Skull', AL: 'Ankle_L', AR: 'Ankle_R', LEG: ['Ankle', 'Knee'], TRUNK: ['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], TAIL: { Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 } },
   walk: 27.8, run: 83.3, strafe: 16, back: 13, pace: { walk: 26.6, run: 80, strafe: 10.7 }, gallopAt: 46,
   // move timings (clip seconds): fist furthest forward, charge wind-up top and strike, headbutt, bite, fling; held item offset (ahead, up) from the jaw
-  ragK: 7, ragC: 2.6, ragGain: 0.0045,
+  ragK: 6, ragC: 4.4, ragGain: 0.0022, ragVmax: 0.9, squash: 0.12,
   rag: [['Spine', 0.25], ['Chest', 0.25], ['Neck', 0.5], ['Skull', 0.4], ['Jaw', 0.5], ['Shoulder_L', 0.9], ['Shoulder_R', 0.9], ['Elbow_L', 0.8], ['Elbow_R', 0.8], ['Wrist_L', 0.6], ['Wrist_R', 0.6],
     ['Hip_L', 0.6], ['Hip_R', 0.6], ['Knee_L', 0.7], ['Knee_R', 0.7], ['Hock_L', 0.5], ['Hock_R', 0.5], ['Ankle_L', 0.4], ['Ankle_R', 0.4], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ['Tail_' + String(i).padStart(2, '0'), 0.25])],
   T: { punch: 0.5, punchSpeed: 1.3, holdAt: 2.3, strike: 2.85, windSpeed: 3.2, relSpeed: 1.2, head: 0.65, bite: 0.55, fling: 0.45, hold: [13, -2] } };
@@ -32,7 +32,7 @@ export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMov
     ['ElbowL', 6], ['ElbowR', 6], ['WristL', 6], ['WristR', 6], ['Tail02', 9], ['Tail05', 7], ['Tail08', 6], ['Tail11', 5]],
   B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 7, Tail08: 6.5, Tail11: 5.5 } },
   walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5, walkRate: 1.3, gHold: 0, alwaysRun: true,
-  ragK: 5, ragC: 1.7, ragGain: 0.0065, // (thinner limbs: floppier)
+  ragK: 4.5, ragC: 3.4, ragGain: 0.0032, ragVmax: 1.2, squash: 0.16, // (thinner limbs: floppier, squashier)
   rag: [['Spine', 0.3], ['Casque', 0.5], ['ShoulderL', 0.9], ['ShoulderR', 0.9], ['ElbowL', 0.8], ['ElbowR', 0.8], ['WristL', 0.6], ['WristR', 0.6], ['ThighL', 0.6], ['ThighR', 0.6],
     ['KneeL', 0.7], ['KneeR', 0.7], ['FootL', 0.4], ['FootR', 0.4], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => ['Tail' + String(i).padStart(2, '0'), 0.22])],
   T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12, -8] } };
@@ -41,7 +41,7 @@ export class Kaiju {
   constructor(scene, fx, port, audio, cfg = CREST) {
     this.cfg = cfg; this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
     this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false; this.jumpT = -1;
-    this.kb = new THREE.Vector3(); this.tiltX = this.tiltZ = this.roll = this.lift = this.kbY = this.spin = this.tumble = 0; this.hitsTaken = 0; this.flungT = 0; this.tailCool = 0;
+    this.kb = new THREE.Vector3(); this.tiltX = this.tiltZ = this.roll = this.lift = this.kbY = this.spin = this.tumble = 0; this.sq = this.sqV = 0; this.hitsTaken = 0; this.flungT = 0; this.tailCool = 0;
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root);
   }
   // fetch the model only when it is first needed (it is ~4 MB)
@@ -347,6 +347,9 @@ export class Kaiju {
       if (this.state === 'sleep' && (this.sleepT -= dt) <= 0) { this.state = this.wakeTo || 'play'; if (!this.wakeTo) { this.hitsTaken = 0; this.onWake?.(this); } this.wakeTo = null; }
     }
     this.roll += ((this.state === 'sleep' ? 1.4 : 0) - this.roll) * Math.min(1, dt * 2.5);
+    // squash and stretch: the body as a soft mass on a ~1 Hz spring, kicked by blows (squash) and launches (stretch)
+    this.sqV += (-40 * this.sq - 7 * this.sqV) * dt; this.sq = Math.max(-0.25, Math.min(0.25, this.sq + this.sqV * dt));
+    { const q = this.sq * (this.cfg.squash || 0.12) / 0.12; this.root.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5); }
     this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.roll * 5 + this.lift; this.root.rotation.x = lean + this.tiltX + this.spin; this.root.rotation.z = this.tiltZ + this.roll;
     this.mixer.update(dt);
     // the ragdoll (cheap): limbs, neck and tail hang on slow springs laid over the animation, driven by inertia. When
@@ -356,17 +359,19 @@ export class Kaiju {
       const C = this.cfg, P = this.root.position, pv = this.ragP || (this.ragP = P.clone()), id = 1 / Math.max(dt, 1e-3);
       const vx = (P.x - pv.x) * id, vy = (P.y - pv.y) * id, vz = (P.z - pv.z) * id; pv.copy(P);
       const V = this.ragV || (this.ragV = [vx, vy, vz]); let dx = vx - V[0], dy = vy - V[1], dz = vz - V[2]; V[0] = vx; V[1] = vy; V[2] = vz;
-      const m = Math.hypot(dx, dy, dz); if (m > 400) { dx *= 400 / m; dy *= 400 / m; dz *= 400 / m; }
+      const m = Math.hypot(dx, dy, dz); if (m > 120) { dx *= 120 / m; dy *= 120 / m; dz *= 120 / m; } // (a blow's jolt is capped: limbs swing, they don't whip)
       const sf = Math.sin(this.face), cf = Math.cos(this.face), df = dx * sf + dz * cf, dl = dx * cf - dz * sf;
       const fly = this.lift > 0 || (this.tumble && this.mode2 === 'air'), down = fly || this.state === 'sleep';
       if (down) this.rag += (1 - this.rag) * Math.min(1, dt * 6); else this.rag *= Math.exp(-1.2 * dt);
       if (this.rag > 0.01) {
-        const k = C.ragK, c = C.ragC, g = C.ragGain, spread = fly ? Math.min(1, this.tumble * this.tumble * 0.12) : 0;
+        const k = C.ragK, c = C.ragC, g = C.ragGain, spread = fly ? Math.min(0.6, this.tumble * this.tumble * 0.05) : 0, vmax = C.ragVmax;
         for (const R of this.ragB) {
           R.vx += (-df + dy * 0.3) * g * R.a; R.vz += dl * g * R.a * (R.side || 1);
           const tx = down && !fly ? R.tx : 0, tz = (down && !fly ? R.tz : 0) + R.side * spread * R.a;
-          R.vx += (k * (tx - R.ox) - c * R.vx) * dt; R.ox += R.vx * dt; R.vz += (k * (tz - R.oz) - c * R.vz) * dt; R.oz += R.vz * dt;
-          const L = 1.8 * R.a; R.ox = Math.max(-L, Math.min(L, R.ox)); R.oz = Math.max(-L, Math.min(L, R.oz));
+          R.vx += (k * (tx - R.ox) - c * R.vx) * dt; R.vz += (k * (tz - R.oz) - c * R.vz) * dt;
+          R.vx = Math.max(-vmax, Math.min(vmax, R.vx)); R.vz = Math.max(-vmax, Math.min(vmax, R.vz)); // (giant limbs: slow swings, never a snap)
+          R.ox += R.vx * dt; R.oz += R.vz * dt;
+          const L = 0.9 * R.a; R.ox = Math.max(-L, Math.min(L, R.ox)); R.oz = Math.max(-L, Math.min(L, R.oz));
           R.b.rotation.x += R.ox * this.rag; R.b.rotation.z += R.oz * this.rag;
         }
       }
