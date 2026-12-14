@@ -654,10 +654,11 @@ crest.city = cinder.city = city;
 let kaiju = crest;
 // a landing (a jump whose stomp was cut short, or the gecko dropping from a height): a lighter thud, on whatever it landed on
 const kLandAt = (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(K.floor ?? groundHeight(p.x, p.z), WATER_Y) + 1; return p; };
-for (const K of [crest, cinder]) K.onLand = (K) => { const p = kLandAt(K); if (K.cfg.climber && K.floor > groundHeight(K.x, K.z) + 10) { fx.burstDust(p, 8, 6, 10); shake = Math.max(shake, 0.4); return; } // (the gecko landing on a roof: a thump, no shockwave)
+for (const K of [crest, cinder]) K.onLand = (K) => { const p = kLandAt(K); if (K.cfg.climber) { fx.burstDust(p, 8, 6, 10); shake = Math.max(shake, 0.4); return; } // (the gecko landing anywhere: a thump, no shockwave, so it can hop roof to roof)
    shockwave(p, K.cfg.climber ? 12 : 18, K.cfg.climber ? 0.8 : 1.2); if (isWater(p.x, p.z)) port.surge(p.x, p.z, 0.5); };
 // the gecko's dive (Space in the air): a ground pound, harder the faster it came down
-cinder.onPound = (K, v) => { const p = kLandAt(K), k = Math.min(1, v / 110); shockwave(p, 18 + 14 * k, 1.2 + 0.9 * k); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } };
+// (as hard as Crestback's stomp from a short drop, harder from high up)
+cinder.onPound = (K, v) => { const p = kLandAt(K), k = Math.min(1, v / 200); shockwave(p, 31 + 14 * k, 2.15 + 1.2 * k); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } };
 cinder.onCatch = (K) => { audio.heave?.(0.6); shake = Math.max(shake, 0.3); };
 cinder.onGrip = (K) => { shake = Math.max(shake, 0.08); };
 const kaijuOn = (k) => k.state !== 'hidden' && k.ready;
@@ -964,7 +965,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
   if (e.code === 'KeyP') { settings.timeSpeed = settings.timeSpeed ? 0 : 1; settings.dayMode = String(settings.timeSpeed); store.set('settings', settings); toast(settings.timeSpeed ? 'Day cycle on' : 'Day cycle paused'); }
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Space' && kmode && kaiju.cfg.climber) kaiju.jumpRelease(); });
 addEventListener('blur', () => { keys.clear(); lmb = rmb = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (e) => {

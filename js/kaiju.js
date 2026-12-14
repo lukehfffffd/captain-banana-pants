@@ -140,27 +140,29 @@ export class Kaiju {
     for (let h = y; h > g + 1; h -= 2) if (c.cellAt(x, h, z)) { while (h < y + 2 && c.cellAt(x, h + 0.5, z)) h += 0.5; return h + 0.5; }
     return g;
   }
-  fall() { this.mode2 = 'air'; this.vy = 0; this.vel = (this.vel || new THREE.Vector3()).set(Math.sin(this.mdir) * this.speed, 0, Math.cos(this.mdir) * this.speed); this.jumpPose(); }
+  fall() { this.mode2 = 'air'; this.vy = 0; this.held = false; this.diveAtTop = false; this.airT = 1; this.vel = (this.vel || new THREE.Vector3()).set(Math.sin(this.mdir) * this.speed, 0, Math.cos(this.mdir) * this.speed); this.jumpPose(); }
   jumpPose() { const a = this.acts.jump; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('jump', 0.12, 1.6, true); }
   // Space: from the ground a jump (keeps its run speed), off a wall a leap away from it (or along the camera's
-  // heading, if that points away), in the air a dive that lands as a ground pound
+  // heading, if that points away). Keep Space held and it lands softly (or grips a wall); let go and it dives
+  // for a ground pound (let go in the first 0.3 s: a full jump, then the dive from the top of it)
   jumpPress(camYaw) {
     if (this.state !== 'play' || this.act) return false;
     this.vel = this.vel || new THREE.Vector3();
     if (this.mode2 === 'ground') {
-      this.vel.set(Math.sin(this.mdir) * this.speed, 0, Math.cos(this.mdir) * this.speed); this.vy = 100; // (apex ~45 m)
+      const sp = this.speed > 2 ? this.speed + 30 : 0; this.vel.set(Math.sin(this.mdir) * sp, 0, Math.cos(this.mdir) * sp); this.vy = 100; // (apex ~45 m; a moving take-off adds 30 m/s ahead)
     } else if (this.mode2 === 'wall') {
       const n = this.wall.n, cx = Math.sin(camYaw), cz = Math.cos(camYaw), d = cx * n.x + cz * n.z;
       const dx = d > 0.3 ? cx : n.x, dz = d > 0.3 ? cz : n.z; // (aim with the camera when it looks away from the wall)
-      this.vel.set(dx * 80, 0, dz * 80); this.vy = 65; this.x += n.x * 3; this.z += n.z * 3; this.wall = null; this.noGrip = 0.35;
+      this.vel.set(dx * 100, 0, dz * 100); this.vy = 65; this.x += n.x * 3; this.z += n.z * 3; this.wall = null; this.noGrip = 0.35;
       const w = this.acts.wallJump; w.setLoop(THREE.LoopOnce, 1); w.clampWhenFinished = true; this.play('wallJump', 0.1, 1.6, true); this.wjT = 0.3;
-    } else if (!this.dive) { this.dive = true; this.vy = Math.min(this.vy, -60); const a = this.acts.powerJumpStomp; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('powerJumpStomp', 0.1, 0, true); a.time = 0.9; return true; }
-    else return false;
-    this.mode2 = 'air'; this.dive = false; if (!this.wjT) this.jumpPose();
+    } else return false;
+    this.mode2 = 'air'; this.dive = false; this.held = true; this.airT = 0; this.diveAtTop = false; if (!this.wjT) this.jumpPose();
     return true;
   }
+  startDive() { if (this.dive || this.mode2 !== 'air' || this.act) return; this.dive = true; this.diveAtTop = false; this.vy = Math.min(this.vy, -60); const a = this.acts.powerJumpStomp; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('powerJumpStomp', 0.1, 0, true); a.time = 0.9; }
+  jumpRelease() { if (!this.held) return; this.held = false; if (this.mode2 !== 'air' || this.dive) return; if (this.airT >= 0.3) this.startDive(); else this.diveAtTop = true; }
   ctlAir(dt, mx, mz) {
-    const A = this.act;
+    const A = this.act; this.airT = (this.airT || 0) + dt; if (this.diveAtTop && this.vy < 0) this.startDive();
     if (A) { const a = A.a; if (A.holding) { A.charge = (A.charge || 0) + dt / (this.bTime || 1); if (a.time >= A.holdAt) { a.time = A.holdAt; a.timeScale = 0; } }
       for (const h of A.hits) if (!h.done && a.time >= h.t) { h.done = true; h.fn(this, A); }
       if (!A.holding && a.time >= A.D - 0.02) { this.act = null; this.jumpPose(); this.acts.jump.time = 0.8; } }
@@ -198,7 +200,7 @@ export class Kaiju {
     let s = -1; for (let d = 0; d <= REACH + 14 && s < 0; d += 1) for (const h of [25, 45]) if (s < 0 && c.cellAt(this.x - n.x * d, this.y + h, this.z - n.z * d)) s = d;
     if (s < 0) return false;
     this.x -= n.x * (s - REACH); this.z -= n.z * (s - REACH);
-    this.mode2 = 'wall'; this.wall = { b, n }; this.vy = 0; this.vel.set(0, 0, 0); this.speed = 0; this.dive = false;
+    this.mode2 = 'wall'; this.wall = { b, n }; this.vy = 0; this.diveAtTop = false; this.vel.set(0, 0, 0); this.speed = 0; this.dive = false;
     this.face = this.mdir = Math.atan2(-n.x, -n.z); this.root.rotation.y = this.face; this.root.position.x = this.x; this.root.position.z = this.z;
     const a = this.acts.wallCatch; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('wallCatch', 0.08, 1, true); this.catchT = 0.38;
     this.onCatch?.(this);
