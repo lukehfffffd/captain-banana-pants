@@ -14,7 +14,7 @@ const JUMP = 45; // (jump height: its shoulders)
 const WADE = WATER_Y - 30; // (its feet, standing in open water: about half of it under)
 const SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9], ['Hip_L', 11], ['Hip_R', 11], ['Pelvis', 15], ['Chest', 16], ['Neck', 11], ['Skull', 10],
   ['Elbow_L', 7], ['Elbow_R', 7], ['Wrist_L', 7], ['Wrist_R', 7], ['Tail_02', 10], ['Tail_05', 8], ['Tail_08', 7], ['Tail_10', 6]];
-const WALK = 60, RUN = 85; // m/s (buildings slow it down: see main.js kSphereHits)
+const WALK = 72, RUN = 105; // m/s (buildings slow it down: see main.js kSphereHits)
 
 export class Kaiju {
   constructor(scene, fx, port, audio) {
@@ -56,7 +56,7 @@ export class Kaiju {
 
   // ---------- playable ----------
   // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
-  enter() { this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
+  enter() { this.turnW = 0; this.bank = 0; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
   exit() { this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
   // a one-shot move. hits: [[animTime, fn], ...] fire once as the clip passes them; holdAt: the clip pauses there
   // while this.act.holding is true (the charged punch's wind-up)
@@ -77,20 +77,21 @@ export class Kaiju {
     }
     // steering: the body turns (slowly) to the camera's heading; W/S walk along it, A/D strafe across it. The path
     // swings round faster than the body, so a strafe does not have to wait for a turn
-    const want = Math.hypot(mx, mz) > 0.1, slow = A && !A.free ? 0.25 : 1;
+    const want = Math.hypot(mx, mz) > 0.1, slow = A && !A.free ? 0.55 : 1, f0 = this.face;
     if (want) {
-      let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 1.1 : 1.7) * dt * slow; this.face += Math.max(-tr, Math.min(tr, d));
-      let m = Math.atan2(mx, mz) - this.mdir; m = Math.atan2(Math.sin(m), Math.cos(m)); const mr = 3.2 * dt; this.mdir += Math.max(-mr, Math.min(mr, m));
+      let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 2.0 : 2.8) * dt * Math.max(0.6, slow); this.face += Math.max(-tr, Math.min(tr, d));
+      let m = Math.atan2(mx, mz) - this.mdir; m = Math.atan2(Math.sin(m), Math.cos(m)); const mr = 6 * dt; this.mdir += Math.max(-mr, Math.min(mr, m));
     } else this.mdir = this.speed < 1 ? this.face : this.mdir;
     const side = Math.abs(Math.sin(this.mdir - this.face)), back = Math.cos(this.mdir - this.face) < -0.3;
     const top = want ? (run && !back ? RUN : WALK) * slow * (1 - 0.4 * side) * (back ? 0.5 : 1) : 0;
-    this.speed += Math.max(-36 * dt, Math.min((run ? 30 : 26) * dt, top - this.speed));
+    this.speed += Math.max(-70 * dt, Math.min((run ? 75 : 60) * dt, top - this.speed));
+    this.turnW += ((Math.atan2(Math.sin(this.face - f0), Math.cos(this.face - f0)) / Math.max(dt, 1e-3)) - this.turnW) * Math.min(1, dt * 6);
     this.x += Math.sin(this.mdir) * this.speed * dt; this.z += Math.cos(this.mdir) * this.speed * dt;
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (!this.act) {
       if (this.speed < 0.8) this.play('idle', 0.4);
-      else if (this.speed < WALK + 4) this.play('walk', 0.4, Math.min(2, Math.max(0.6, this.speed / 28)));
-      else this.play('run', 0.4, Math.min(2.2, this.speed / 40));
+      else if (this.speed < WALK + 4) this.play('walk', 0.25, Math.min(2.5, Math.max(0.8, this.speed / 26)));
+      else this.play('run', 0.25, Math.min(2.7, this.speed / 38));
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
       if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
@@ -149,7 +150,9 @@ export class Kaiju {
       if (A?.name === 'powerJumpStomp') { const u = (A.a.time - 0.5) / 0.9; if (u > 0 && u < 1) this.jumpY = JUMP * Math.sin(Math.PI * u) ** 0.8; }
       y += this.jumpY;
     }
-    this.root.position.y = y; this.root.rotation.x = lean;
+    // at speed it hunches forward like a thing hunting, banks into turns and bobs on each footfall (a predator, not a waddle)
+    if (this.state === 'play') { const v = Math.min(1, this.speed / RUN), c = this.cur?.time ?? 0, D = this.cur?.getClip().duration || 1; lean = 0.2 * v * v; this.bank += ((-this.turnW * 0.09 * v) - this.bank) * Math.min(1, dt * 5); y -= Math.abs(Math.sin(c / D * Math.PI * 2)) * 1.6 * v; }
+    this.root.rotation.order = 'YXZ'; this.root.position.y = y; this.root.rotation.x = lean; this.root.rotation.z = this.state === 'play' ? this.bank : 0;
     this.mixer.update(dt);
     if (this.state === 'play') {
       this.root.updateMatrixWorld();

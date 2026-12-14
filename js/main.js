@@ -748,7 +748,7 @@ function kThrow(drop) {
 kaiju.onStep = (K, ankle) => {
   const p = K.bonePos(ankle, _kp).clone(); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 0.5;
   const d = kDist(p), F = K.fwd(_kd).clone();
-  audio.step?.(d, panOf(p.x, p.z), K.speed > 30 ? 1.3 : 1); shake = Math.max(shake, K.speed > 30 ? 0.3 : 0.18);
+  audio.step?.(d, panOf(p.x, p.z), K.speed > 30 ? 1.3 : 1); shake = Math.max(shake, K.speed > 75 ? 0.42 : K.speed > 30 ? 0.3 : 0.18);
   if (isWater(p.x, p.z) && K.floor < WATER_Y) { port.splash(p, true); waterRipple(p.x, p.z, 0.7); } else { fx.burstDust(p, 7, 5, 8); fx.stamp(p.x, p.z, 7, 0.4, 0.3); }
   city.heroActing = true; city.smash(p.setY(p.y + 3), 7, F, 1); city.heroActing = false;
   _kv.copy(F).multiplyScalar(K.speed + 8).setY(-6); port.shove(p, 9, _kv, 2); traffic.hit(p, 10, F); wrecks.hit(p, 10, F);
@@ -804,7 +804,7 @@ function kaijuCamera(dt) {
   camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   camR.set(Math.cos(yaw), 0, -Math.sin(yaw));
   const tgt = _p.set(kaiju.x, kaiju.root.position.y + 44, kaiju.z);
-  const dist = 125 + kaiju.speed * 1.2;
+  const dist = 125 + kaiju.speed * 0.45; // (pulling far back at speed made him feel slower)
   camera.position.copy(tgt).addScaledVector(camF, -dist);
   // deep among buildings the camera climbs (up to 70 m), so it looks down into the streets rather than into walls
   let walls = 0; for (let k = 2; k <= 7; k++) { const u = k / 8; if (city.cellAt(tgt.x + (camera.position.x - tgt.x) * u, tgt.y + (camera.position.y - tgt.y) * u, tgt.z + (camera.position.z - tgt.z) * u)) walls++; }
@@ -814,7 +814,7 @@ function kaijuCamera(dt) {
   shakeT += dt; const sk = Math.min(shake, 1.4); shake = Math.max(0, shake - dt * 1.6);
   camera.lookAt(_w.copy(camera.position).add(camF));
   if (sk > 0) { camera.rotateX(Math.sin(shakeT * 31) * sk * 0.03); camera.rotateZ(Math.sin(shakeT * 43 + 1) * sk * 0.012); }
-  if (Math.abs(camera.fov - 62) > 0.05) { camera.fov = 62; camera.updateProjectionMatrix(); }
+  { const fv = 62 + Math.min(1, kaiju.speed / 105) * 8; if (Math.abs(camera.fov - fv) > 0.05) { camera.fov += (fv - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); } } // (a wider view at a run: speed you can feel)
   // the see-through hole: the kaiju's chest in view space and the hole's radius there (~48 m), for the building shaders
   camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   const c = _w.set(kaiju.x, kaiju.root.position.y + 35, kaiju.z).applyMatrix4(camera.matrixWorldInverse);
