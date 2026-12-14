@@ -160,6 +160,7 @@
 - v6.19: Cinder jumps snappier: gravity 40 → 110 m/s², jump vy 100 (still ~45 m apex, ~1.8 s in the air instead of 3), wall jump 80 out / 65 up, dive -60, air steering 30, jump clip 1.6x.
 - v6.20: Cinder: landings never shockwave (dust and a thump). Hold Space through a jump = soft landing / wall grip; let go = dive and ground pound (31-45 m, at least as hard as Crestback's stomp); let go in the first 0.3 s = full jump, dive from the top. A fall off a roof never dives. Moving take-off adds 30 m/s ahead; wall jump 100 out.
 - v6.21: Cinder walk clip capped at 1.3x (was up to 2x, read as a run); no gallop hold after a run (straight back to the walk clip).
+- v6.22: Crestback attack-roar scream: no vibrato or 37 Hz ring-mod warble; starts at its top (2.4 kHz), holds 0.2 s, slides straight down to 900 Hz by 1.8 s.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
