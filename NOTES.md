@@ -142,6 +142,7 @@
 - v6.01: charged push hits at 35/55 m (was 20/40) so towers tip from higher up; long legs (L toggles back to the model as made): knee/hock/ankle rest offsets vertical x1.4 and fore-aft x0.65, clip motion fore-aft x1.3 (STRIDE), pelvis up 7.6 m so the feet still land (ankle low point 2.5 vs 2.6 m), walk/run cycles slowed by STRIDE for the same speed; skull 52 m (was 45).
 - v6.02: tail cut widened back (thin cut was invisible, yet dropped the floors above): Tail_05/08/10 cut, radii 8/7.5/6.5, full debris fx; test block 13.7 kt (thin: 3.7, original: 31).
 - v6.03: HUD testing readouts: speed in km/h and m/s (the kaiju's in kaiju mode), and fps from the true frame time (smoothed; the sim dt is capped at 50 ms, so below 20 fps game time runs slow).
+- v6.04: new Crestback model (K2: 38k tris, same skeleton; new walk 1.08 s, gallop 0.61 s, strafeLeft/Right 1.24 s; longer smashes). Fresh locomotion: walk 100 km/h, gallop 300 km/h (clip paces measured from the planted foot: 26.6, 80, strafe 10.7 m/s), strafe 16, back 13 m/s; clip chosen by path angle to facing (side >~49 deg, back, fwd; gallop above 46 m/s), timeScale = speed / pace. Removed: leg stretch (L), hip twist, lean/bob/bank (in git at v6.03 if wanted back). Smash push now at the wrist at 0.5 s; headbutt 0.65 s.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

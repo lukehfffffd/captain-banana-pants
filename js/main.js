@@ -695,7 +695,8 @@ function kPush(p, dir, force) {
 }
 function kPunch() {
   const s = (kSide ^= 1) ? 1 : -1, F = kaiju.fwd(_kd).clone();
-  kaiju.move(s > 0 ? 'smashLeft' : 'smashRight', [[0.2, (K) => { for (const z of [34, 44]) if (kPush(K.local(s * 9, 24, z, _kp), F, 450) !== null) break; }]]);
+  // the swing reaches furthest forward at ~0.5 s (hand ~37 m up, 46 m ahead): push where the hand is, then a little beyond
+  kaiju.move(s > 0 ? 'smashLeft' : 'smashRight', [[0.5, (K) => { const h = K.bonePos(s > 0 ? 'Wrist_L' : 'Wrist_R', _kp).clone(); if (kPush(h, F, 450) === null) kPush(h.addScaledVector(F, 10), F, 450); }]]);
 }
 function kChargeStart() {
   const F = new THREE.Vector3();
@@ -706,7 +707,7 @@ function kChargeStart() {
   }]], 1, 2.3);
 }
 function kStomp() { if (kaiju.move('powerJumpStomp', [[1.4, (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 31, 2.15); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } }]])) { kaiju.act.free = true; kaiju.act.D = 1.55; } } // full steering through the jump; walks straight on after landing
-function kHeadbutt() { kaiju.move('headbutt', [[0.6, (K) => { const F = K.fwd(_kd).clone(); kSmash(K.local(0, 44, 30, _kp.clone()), 13, F, 1.5); kSmash(K.local(0, 28, 32, _kp.clone()), 12, F, 1.5); }]]); }
+function kHeadbutt() { kaiju.move('headbutt', [[0.65, (K) => { const F = K.fwd(_kd).clone(); kSmash(K.local(0, 44, 30, _kp.clone()), 13, F, 1.5); kSmash(K.local(0, 28, 32, _kp.clone()), 12, F, 1.5); }]]); }
 // Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
 // carve along the tail's whole path; these extra hits also sweep low, under its arc.
 let kTailCool = 0;
@@ -781,7 +782,7 @@ function kThrow(drop) {
 kaiju.onStep = (K, ankle) => {
   const p = K.bonePos(ankle, _kp).clone(); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 0.5;
   const d = kDist(p), F = K.fwd(_kd).clone();
-  audio.step?.(d, panOf(p.x, p.z), K.speed > 30 ? 1.3 : 1); shake = Math.max(shake, K.speed > 75 ? 0.42 : K.speed > 30 ? 0.3 : 0.18);
+  audio.step?.(d, panOf(p.x, p.z), K.speed > 30 ? 1.3 : 1); shake = Math.max(shake, K.speed > 60 ? 0.42 : K.speed > 25 ? 0.3 : 0.18);
   if (isWater(p.x, p.z) && K.floor < WATER_Y) { port.splash(p, true); waterRipple(p.x, p.z, 0.7); } else { fx.burstDust(p, 7, 5, 8); fx.stamp(p.x, p.z, 7, 0.4, 0.3); }
   city.heroActing = true; city.smash(p.setY(p.y + 3), 7, F, 1); city.heroActing = false;
   _kv.copy(F).multiplyScalar(K.speed + 8).setY(-6); port.shove(p, 9, _kv, 2); traffic.hit(p, 10, F); wrecks.hit(p, 10, F);
@@ -847,7 +848,7 @@ function kaijuCamera(dt) {
   shakeT += dt; const sk = Math.min(shake, 1.4); shake = Math.max(0, shake - dt * 1.6);
   camera.lookAt(_w.copy(camera.position).add(camF));
   if (sk > 0) { camera.rotateX(Math.sin(shakeT * 31) * sk * 0.03); camera.rotateZ(Math.sin(shakeT * 43 + 1) * sk * 0.012); }
-  { const fv = 62 + Math.min(1, kaiju.speed / 105) * 8; if (Math.abs(camera.fov - fv) > 0.05) { camera.fov += (fv - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); } } // (a wider view at a run: speed you can feel)
+  { const fv = 62 + Math.min(1, kaiju.speed / 83) * 8; if (Math.abs(camera.fov - fv) > 0.05) { camera.fov += (fv - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); } } // (a wider view at a run: speed you can feel)
   // the see-through hole: the kaiju's chest in view space and the hole's radius there (~48 m), for the building shaders
   camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   const c = _w.set(kaiju.x, kaiju.root.position.y + 35, kaiju.z).applyMatrix4(camera.matrixWorldInverse);
@@ -893,7 +894,6 @@ addEventListener('keydown', (e) => {
   if (kmode && started && !menuOpen) {
     keys.add(e.code); if (e.code === 'Space') e.preventDefault();
     if (e.code === 'Space' && !e.repeat) kStomp(); if (e.code === 'KeyE' && !e.repeat) kRoar(); if (e.code === 'KeyR') kHeadbutt(); if (e.code === 'KeyQ' && !e.repeat) kTail(); if (e.code === 'KeyF') kBite();
-    if (e.code === 'KeyL' && !e.repeat) { kaiju.longLegs = !kaiju.longLegs; toast(kaiju.longLegs ? 'Long legs' : 'Legs as modelled'); }
     if (e.code === 'Digit1') kaiju.move('dance'); if (e.code === 'Digit2') kaiju.move('peacock');
     if (e.code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
     return;
