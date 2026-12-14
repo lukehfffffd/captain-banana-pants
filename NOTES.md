@@ -177,3 +177,11 @@
 4. Open-world roam as the new character: BASH ("his name is Bash and he likes to smash").
 5. The kaiju returns, argues with Bash, and they settle it with a bash competition: winner = most tonnage wrecked (the HUD already counts tonnes).
 - Kaiju fight balance: tune once the models are in and playable.
+
+## Gecko kaiju (user, 2026-12-14): second playable kaiju
+- Speeds: walk 80 km/h (22.2 m/s), run 250 km/h (69.4 m/s), climb in any direction 100 km/h (27.8 m/s).
+- Move set like Crestback's (punch, charge push, bite, jump, tail), mapped to his clips. No roar.
+- Gecko physics: if he jumps into a building, it takes no damage and he clings to it in climb mode. He can jump from building to building. Jumping off a wall allows a charge push, as with Crestback.
+- For the build: he is on screen when Crestback appears, and K switches between them.
+- Later unlock: once Crestback reaches 300 kt of damage and has pushed over 3 buildings, the gecko scampers in, kaiju-battle style, and the player chooses who to be.
+- Later: a fight between the two kaiju.
