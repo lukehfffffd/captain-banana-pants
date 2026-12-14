@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WATER_Y, groundHeight, isWater } from './world.js';
 import { waterRipple } from './materials.js';
 
-const G = 40; // the climber's gravity (m/s²): kaiju-scale jumps read better a little floaty
+const G = 110; // the climber's gravity (m/s²): well over real, so a 45 m jump takes ~1.8 s, not 6
 const REACH = 27.4; // root to wall while clinging: where Cinder's hands and feet sit in the wall clips
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -141,20 +141,20 @@ export class Kaiju {
     return g;
   }
   fall() { this.mode2 = 'air'; this.vy = 0; this.vel = (this.vel || new THREE.Vector3()).set(Math.sin(this.mdir) * this.speed, 0, Math.cos(this.mdir) * this.speed); this.jumpPose(); }
-  jumpPose() { const a = this.acts.jump; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('jump', 0.15, 1.1, true); }
+  jumpPose() { const a = this.acts.jump; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('jump', 0.12, 1.6, true); }
   // Space: from the ground a jump (keeps its run speed), off a wall a leap away from it (or along the camera's
   // heading, if that points away), in the air a dive that lands as a ground pound
   jumpPress(camYaw) {
     if (this.state !== 'play' || this.act) return false;
     this.vel = this.vel || new THREE.Vector3();
     if (this.mode2 === 'ground') {
-      this.vel.set(Math.sin(this.mdir) * this.speed, 0, Math.cos(this.mdir) * this.speed); this.vy = 60; // (apex ~45 m)
+      this.vel.set(Math.sin(this.mdir) * this.speed, 0, Math.cos(this.mdir) * this.speed); this.vy = 100; // (apex ~45 m)
     } else if (this.mode2 === 'wall') {
       const n = this.wall.n, cx = Math.sin(camYaw), cz = Math.cos(camYaw), d = cx * n.x + cz * n.z;
       const dx = d > 0.3 ? cx : n.x, dz = d > 0.3 ? cz : n.z; // (aim with the camera when it looks away from the wall)
-      this.vel.set(dx * 50, 0, dz * 50); this.vy = 40; this.x += n.x * 3; this.z += n.z * 3; this.wall = null; this.noGrip = 0.35;
+      this.vel.set(dx * 80, 0, dz * 80); this.vy = 65; this.x += n.x * 3; this.z += n.z * 3; this.wall = null; this.noGrip = 0.35;
       const w = this.acts.wallJump; w.setLoop(THREE.LoopOnce, 1); w.clampWhenFinished = true; this.play('wallJump', 0.1, 1.6, true); this.wjT = 0.3;
-    } else if (!this.dive) { this.dive = true; this.vy = Math.min(this.vy, -35); const a = this.acts.powerJumpStomp; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('powerJumpStomp', 0.1, 0, true); a.time = 0.9; return true; }
+    } else if (!this.dive) { this.dive = true; this.vy = Math.min(this.vy, -60); const a = this.acts.powerJumpStomp; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('powerJumpStomp', 0.1, 0, true); a.time = 0.9; return true; }
     else return false;
     this.mode2 = 'air'; this.dive = false; if (!this.wjT) this.jumpPose();
     return true;
@@ -166,13 +166,13 @@ export class Kaiju {
       if (!A.holding && a.time >= A.D - 0.02) { this.act = null; this.jumpPose(); this.acts.jump.time = 0.8; } }
     // a held charge hangs it in the air (the bullet time is in main.js); otherwise it falls, a dive three times as hard
     if (A?.holding) { this.vy *= Math.exp(-5 * dt); this.vel.multiplyScalar(Math.exp(-3 * dt)); } else this.vy -= G * dt * (this.dive ? 3 : 1);
-    this.vel.x += mx * 18 * dt; this.vel.z += mz * 18 * dt; // (a little steering in the air)
+    this.vel.x += mx * 30 * dt; this.vel.z += mz * 30 * dt; // (a little steering in the air)
     this.x += this.vel.x * dt; this.z += this.vel.z * dt; this.y += this.vy * dt;
     const hs = Math.hypot(this.vel.x, this.vel.z); this.speed = hs;
     if (hs > 3) { this.mdir = Math.atan2(this.vel.x, this.vel.z); if (!A) { let d = this.mdir - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = 5 * dt; this.face += Math.max(-tr, Math.min(tr, d)); } }
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (this.wjT > 0 && (this.wjT -= dt) <= 0) this.jumpPose();
-    if (this.cur === this.acts.jump && this.cur.time > 0.75 && this.vy > -10) this.cur.timeScale = 0; else if (this.cur === this.acts.jump) this.cur.timeScale = 1.1; // (tucked until it drops)
+    if (this.cur === this.acts.jump && this.cur.time > 0.75 && this.vy > -10) this.cur.timeScale = 0; else if (this.cur === this.acts.jump) this.cur.timeScale = 1.6; // (tucked until it drops)
     this.noGrip = Math.max(0, (this.noGrip || 0) - dt);
     if (!A && !this.dive && this.noGrip <= 0 && this.state === 'play' && this.catchWall(hs > 3 ? this.mdir : this.face)) return;
     // landing: on a roof or the ground
