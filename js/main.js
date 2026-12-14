@@ -959,6 +959,13 @@ const inGuard = (p, r) => { const b = guardB; if (!b || b.removed) return false;
 // the AI: walks (runs, if far) at you, and when close throws punches, headbutts, tail swipes, the odd charged push
 // and (Crestback) a stomp; the gecko also leaps at you from range and dives on you, and leaps off walls toward you.
 // Asleep or with you asleep, it waits (and taunts).
+// each kaiju's combo when in reach: [move, seconds till the next]. Crestback: jab-jab-headbutt, a breath, the charged
+// push (0.8 s wind-up, arms high: the tell), a breath, tail swipe (jump it), stomp. Cinder: three quick jabs,
+// headbutt, a breath, charged push, tail. From range Cinder also leaps in and dives (let it land, then strike).
+const AI_PATTERN = {
+  Crestback: [['punch', 0.55], ['punch', 0.55], ['head', 1.6], ['charge', 2.4], ['tail', 2.2], ['stomp', 2.8]],
+  Cinder: [['punch', 0.4], ['punch', 0.4], ['punch', 0.5], ['head', 1.4], ['charge', 2], ['tail', 2.2]],
+};
 function stepAI(K, dt) {
   const T = kaiju, ai = K.ai || (K.ai = { cd: 1.5, hold: 0 }); ai.cd -= dt;
   const prev = kaiju; kaiju = K; kAI = true;
@@ -971,16 +978,15 @@ function stepAI(K, dt) {
     else if (K.cfg.climber && K.mode2 === 'air') { mx = dx / d; mz = dz / d; if (K.held && d < 30 && K.vy < 20) K.jumpRelease(); } // (over you: dive)
     else {
       if (d > 50) { mx = dx / d; mz = dz / d; }
-      if (K.cfg.climber && d > 90 && d < 230 && ai.cd <= 0 && !K.act && R < 0.04) { ai.cd = 2; K.jumpPress(a); }
+      if (K.cfg.climber && d > 90 && d < 230 && ai.cd <= 0 && !K.act) { ai.cd = 3; K.jumpPress(a); } // (from range: leap in, dive when over you)
       else if (d < 62 && ai.cd <= 0 && !K.act) {
         let df = a - K.face; df = Math.atan2(Math.sin(df), Math.cos(df));
         if (Math.abs(df) < 0.5) {
-          if (R < 0.5) { kPunch(); ai.cd = 0.45 + Math.random() * 0.6; }
-          else if (R < 0.63) { kHeadbutt(); ai.cd = 1.2; }
-          else if (R < 0.73 && K.tailCool <= 0) { kTail(); ai.cd = 1.8; }
-          else if (R < 0.88) { kChargeStart(); ai.hold = 0.3 + Math.random() * 0.8; ai.cd = 2; }
-          else if (!K.cfg.climber) { kStomp(); ai.cd = 2.5; }
-          else { kPunch(); ai.cd = 0.5; }
+          // a fixed combo, looped, so it can be learned and countered (see AI_PATTERN)
+          const P = AI_PATTERN[K.cfg.name], [m, wait] = P[ai.step = ((ai.step ?? -1) + 1) % P.length];
+          if (m === 'punch') kPunch(); else if (m === 'head') kHeadbutt(); else if (m === 'tail') { if (K.tailCool <= 0) kTail(); else kPunch(); }
+          else if (m === 'charge') { kChargeStart(); ai.hold = 0.8; } else if (m === 'stomp') kStomp();
+          ai.cd = wait;
         }
       }
     }
