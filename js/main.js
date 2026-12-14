@@ -715,7 +715,7 @@ function kTail() {
   if (kTailCool > 0) return toast('Tail recharging');
   // the swing itself does the damage, through the tail's bone spheres (kSphereHits), thinned to a narrow cut: about
   // two blocks wide near the hips, one at the tip (TAIL_R). No extra hits above or below its path.
-  if (kaiju.move('tailSwipe', [[0.45, (K) => { K.tailOn = true; }], [1.15, (K) => { K.tailOn = false; }]])) kTailCool = 10;
+  if (kaiju.move('tailSwipe', [[1.58, (K) => { K.tailOn = false; }]])) { kTailCool = 10; kaiju.tailOn = true; } // (on for the whole clip: the wind-up and follow-through spin the body too)
 }
 // E: the roar. Shells of rippling air spread from the mouth in a 35-degree cone at ~190 m/s, and the damage rides
 // with them: the first wave smashes and shoves what stands right in front, later ones only break glass, wider and
@@ -734,7 +734,7 @@ const ROAR_STEPS = [45, 90, 160, 240, 320];
 function roarHit(w, z) {
   const F = w.F, s = w.s, R = _kv.set(F.z, 0, -F.x), at = (x, y) => { const q = w.p.clone().addScaledVector(F, z).addScaledVector(R, x); q.y = groundHeight(q.x, q.z) + y; return q; };
   const glass = (r, ch) => { for (const x of [-1, 0, 1]) { const q = at(x * z * 0.35, 40); for (const y of [18, 45, 80]) if (city.cellAt(q.x, groundHeight(q.x, q.z) + y, q.z) && city.hitB) city.reveal(city.hitB); city.shatter(q, r, F, ch * s); } };
-  if (z === 45 && s > 0.7) { for (const y of [22, 45]) kSmash(at(0, y), 13 * s, F, s); kPush(at(0, 30).addScaledVector(F, 15), F, 2600 * s); }
+  if (z === 45 && s > 0.7) { for (const y of [22, 45, 68]) kSmash(at(0, y), 13 * s, F, s); }
   else if (z === 90) { if (s > 0.8) kSmash(at(0, 40), 8, F, 0.6); glass(34, 0.9); const q = at(0, 1); traffic.hit(q, 30 * s, F); wrecks.hit(q, 30 * s, F); }
   else if (z > 90) glass(34 + z * 0.07, [0, 0, 0.6, 0.4, 0.25][ROAR_STEPS.indexOf(z)]);
 }
@@ -793,6 +793,7 @@ function kSphereHits(dt, x0, z0) {
   for (const S of kaiju.sph) {
     const sp = S.v.length(); S.cd -= dt;
     if (sp < 2.5 && !TRUNK.has(S.n)) continue;
+    if (kaiju.tailOn && S.n !== 'Tail_08' && S.n !== 'Tail_10') continue; // (the swipe spins the whole body, so every bone sweeps a ring; only the outer tail cuts, a ring ~2 blocks wide at ~55-65 m, or the rest guts a whole disc)
     const dir = SWEEP.copy(S.v).divideScalar(sp || 1).clone(), gy = groundHeight(S.p.x, S.p.z);
     if (sp > 9 && (S.cd <= 0 || (kaiju.tailOn && TAIL_R[S.n]))) { // (a swinging tail sweeps every frame: no gaps in its cut)
       // sweep from last frame's spot to this one in steps of about the sphere's radius (at most 8)
@@ -802,9 +803,8 @@ function kSphereHits(dt, x0, z0) {
         if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { const kk = kDrag(); city.heroActing = true; const c = city.smash(p, R * 0.95, dir, 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; } S.cd = 0.06; }
       }
     } else if (TRUNK.has(S.n) && kaiju.speed > 0.5 && city.cellAt(S.p.x + kaiju.fwd(_kd).x * S.r, S.p.y, S.p.z + _kd.z * S.r)) {
-      // low stuff (under its hips) it just walks through, crushing it; a real building stops a slow kaiju, which leans on it
-      if (city.hitB.H < 25 || kaiju.speed >= 9) { if (S.cd <= 0) { S.cd = 0.08; const kk = kDrag(); city.heroActing = true; const c = city.smash(_kp.set(S.p.x + _kd.x * S.r, S.p.y, S.p.z + _kd.z * S.r), S.r, _kd, 1); if (c) kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; city.heroActing = false; } }
-      else blocked = true;
+      // walking into anything smashes it (pushing is for the mouse: click and hold)
+      if (S.cd <= 0) { S.cd = 0.08; const kk = kDrag(); city.heroActing = true; const c = city.smash(_kp.set(S.p.x + _kd.x * S.r, S.p.y, S.p.z + _kd.z * S.r), S.r, _kd, 1); if (c) kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; city.heroActing = false; }
     }
     if (S.p.y - gy < 45 && sp > 3) {
       _kv.copy(S.v).clampLength(0, 60);

@@ -57,8 +57,8 @@ export class Kaiju {
 
   // ---------- playable ----------
   // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
-  enter() { this.turnW = 0; this.legYaw = 0; this.legBack = false; this.bank = 0; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
-  exit() { this.legYaw = 0; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
+  enter() { this.tailOn = false; this.turnW = 0; this.legYaw = 0; this.legBack = false; this.bank = 0; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
+  exit() { this.legYaw = 0; this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
   // a one-shot move. hits: [[animTime, fn], ...] fire once as the clip passes them; holdAt: the clip pauses there
   // while this.act.holding is true (the charged punch's wind-up)
   move(name, hits = [], speed = 1, holdAt = 0) {
