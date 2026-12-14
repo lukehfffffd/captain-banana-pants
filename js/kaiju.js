@@ -21,7 +21,7 @@ const CREST_SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9],
 export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: { WL: 'Wrist_L', WR: 'Wrist_R', JAW: 'Jaw', HEAD: 'Skull', AL: 'Ankle_L', AR: 'Ankle_R', LEG: ['Ankle', 'Knee'], TRUNK: ['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], TAIL: { Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 } },
   walk: 27.8, run: 83.3, strafe: 16, back: 13, pace: { walk: 26.6, run: 80, strafe: 10.7 }, gallopAt: 46,
   // move timings (clip seconds): fist furthest forward, charge wind-up top and strike, headbutt, bite, fling; held item offset (ahead, up) from the jaw
-  ragK: 6, ragC: 4.4, ragGain: 0.0022, ragVmax: 0.9, squash: 0.12,
+  lieH: 11, ragK: 6, ragC: 4.4, ragGain: 0.0022, ragVmax: 0.9, squash: 0.12,
   rag: [['Spine', 0.25], ['Chest', 0.25], ['Neck', 0.5], ['Skull', 0.4], ['Jaw', 0.5], ['Shoulder_L', 0.9], ['Shoulder_R', 0.9], ['Elbow_L', 0.8], ['Elbow_R', 0.8], ['Wrist_L', 0.6], ['Wrist_R', 0.6],
     ['Hip_L', 0.6], ['Hip_R', 0.6], ['Knee_L', 0.7], ['Knee_R', 0.7], ['Hock_L', 0.5], ['Hock_R', 0.5], ['Ankle_L', 0.4], ['Ankle_R', 0.4], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ['Tail_' + String(i).padStart(2, '0'), 0.25])],
   T: { punch: 0.5, punchSpeed: 1.3, holdAt: 2.3, strike: 2.85, windSpeed: 3.2, relSpeed: 1.2, head: 0.65, bite: 0.55, fling: 0.45, hold: [13, -2] } };
@@ -32,7 +32,7 @@ export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMov
     ['ElbowL', 6], ['ElbowR', 6], ['WristL', 6], ['WristR', 6], ['Tail02', 9], ['Tail05', 7], ['Tail08', 6], ['Tail11', 5]],
   B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 7, Tail08: 6.5, Tail11: 5.5 } },
   walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5, walkRate: 1.3, gHold: 0, alwaysRun: true,
-  ragK: 4.5, ragC: 3.4, ragGain: 0.0032, ragVmax: 1.2, squash: 0.16, // (thinner limbs: floppier, squashier)
+  lieH: 7, ragK: 4.5, ragC: 3.4, ragGain: 0.0032, ragVmax: 1.2, squash: 0.16, // (thinner limbs: floppier, squashier)
   rag: [['Spine', 0.3], ['Casque', 0.5], ['ShoulderL', 0.9], ['ShoulderR', 0.9], ['ElbowL', 0.8], ['ElbowR', 0.8], ['WristL', 0.6], ['WristR', 0.6], ['ThighL', 0.6], ['ThighR', 0.6],
     ['KneeL', 0.7], ['KneeR', 0.7], ['FootL', 0.4], ['FootR', 0.4], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => ['Tail' + String(i).padStart(2, '0'), 0.22])],
   T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12, -8] } };
@@ -343,15 +343,23 @@ export class Kaiju {
       const k = this.kb; if (k.lengthSq() > 0.01) { if (!(this.cfg.climber && this.mode2 !== 'ground')) { this.x += k.x * dt; this.z += k.z * dt; this.root.position.x = this.x; this.root.position.z = this.z; } k.multiplyScalar(Math.exp(-(this.lift > 0 ? 0.05 : 1.6) * dt)); }
       const e = Math.exp(-2.5 * dt); this.tiltX *= e; this.tiltZ *= e; this.flungT -= dt;
       // ragdoll-ish: flung hard it tumbles head over heels till it lands, then rights itself
+      // down, it doesn't spin back upright: it settles onto its front or its back (whichever it landed nearer), and
+      // is dragged along the ground by what's left of the blow; only once it's up does it right itself, slowly
       if (this.tumble && (this.lift > 0 || this.mode2 === 'air')) this.spin += this.tumble * dt;
-      else { this.tumble = 0; this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin)) * Math.exp(-4 * dt); }
+      else {
+        this.tumble = 0; let w = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
+        if (this.state === 'sleep') { if (this.lieX == null) this.lieX = w > 0.15 ? Math.PI / 2 : -Math.PI / 2; w += (this.lieX - w) * Math.min(1, dt * 3); }
+        else { this.lieX = null; w *= Math.exp(-1.6 * dt); }
+        this.spin = w;
+        if (this.state === 'sleep' && this.kb.lengthSq() > 64 && (this.dragT = (this.dragT || 0) - dt) <= 0) { this.dragT = 0.1; this.onDrag?.(this); }
+      }
       if (this.state === 'sleep' && (this.sleepT -= dt) <= 0) { this.state = this.wakeTo || 'play'; if (!this.wakeTo) { this.hitsTaken = 0; this.onWake?.(this); } this.wakeTo = null; }
     }
-    this.roll += ((this.state === 'sleep' ? 1.4 : 0) - this.roll) * Math.min(1, dt * 2.5);
+    this.roll *= Math.exp(-2.5 * dt); // (lying down is a pitch onto front or back now: see spin)
     // squash and stretch: the body as a soft mass on a ~1 Hz spring, kicked by blows (squash) and launches (stretch)
     this.sqV += (-40 * this.sq - 7 * this.sqV) * dt; this.sq = Math.max(-0.25, Math.min(0.25, this.sq + this.sqV * dt));
     { const q = this.sq * (this.cfg.squash || 0.12) / 0.12; this.root.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5); }
-    this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.roll * 5 + this.lift; this.root.rotation.x = lean + this.tiltX + this.spin; this.root.rotation.z = this.tiltZ + this.roll;
+    this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.lift + Math.abs(Math.sin(this.spin)) * (this.cfg.lieH || 10); // (lying, its body rests on the ground, not half in it) this.root.rotation.x = lean + this.tiltX + this.spin; this.root.rotation.z = this.tiltZ + this.roll;
     this.mixer.update(dt);
     // the ragdoll (cheap): limbs, neck and tail hang on slow springs laid over the animation, driven by inertia. When
     // the body's velocity changes (a blow, a launch, a landing) they lag behind it and swing through; a tumbling body

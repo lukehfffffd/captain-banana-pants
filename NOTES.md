@@ -172,6 +172,7 @@
 - v6.31: Ragdoll calmed: jolt capped at 120 m/s, gain halved, limbs swing at most ~50-70 deg/s (ragVmax 0.9 / Cinder 1.2) and ~0.9x their range, near-critically damped springs; tumble spread smaller; tail-hit tumble 1.5-2.3 rad/s. Squash and stretch: root scale on a ~1 Hz spring (Crestback 12%, Cinder 16%): launches stretch, punches and landings squash. Spine/chest/neck bend through the ragdoll springs.
 - v6.32: ragdoll leg bones (Hip/Knee/Hock/Ankle, Thigh/Knee/Foot) at a tenth of their swing.
 - v6.33: ragdoll arm bones (Shoulder/Elbow/Wrist) at a tenth too; neck, spine, tail keep their swing.
+- v6.34: falls: downed kaiju settle onto front/back (no spin-upright), body rests at lieH, dragged along ground with dust furrow; rise slowly after; KO-down 2.2 s.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

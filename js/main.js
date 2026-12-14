@@ -920,8 +920,9 @@ function kStruck(B, dir, kind, power, p) {
 }
 for (const K of [crest, cinder]) {
   K.onWake = (K) => toast(`${K.cfg.name} wakes up`);
+  K.onDrag = (K) => { const p = K.local(0, 0, 0, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 2; fx.burstDust(p, 5, 4, 9); fx.stamp?.(p.x, p.z, 9, 0.3, 0.25); }; // (dragged along the ground: a furrow of dust)
   K.onThud = (K) => { K.ragKick(0.7); K.sqV -= 1.8; // (lands: squashed a moment)
-    if (K.state === 'play') { K.wakeTo = 'play'; K.state = 'sleep'; K.sleepT = 1.6; K.act = null; } // (lands in a heap, gets up)
+    if (K.state === 'play') { K.wakeTo = 'play'; K.state = 'sleep'; K.sleepT = 2.2; K.act = null; } // (lands in a heap, gets up)
     const p = K.local(0, 0, 0, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 14, 1); fx.burstDust(p, 10, 8, 14); };
 }
 // the banana flying into a kaiju fast enough bowls it over: down for 3 s, and it counts as a hit
