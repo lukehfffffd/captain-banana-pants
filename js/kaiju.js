@@ -59,7 +59,7 @@ export class Kaiju {
       const m = g.scene;
       this.bone = {}; this.rest = {}; m.traverse((o) => { if (o.isBone) this.rest[o.name] = o.position.clone(); if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone[this.cfg.B.HEAD];
       // the body as spheres on bones (radius in metres): what it hits the city, the port and the traffic with
-      this.ragB = (this.cfg.rag || []).filter(([n]) => this.bone[n]).map(([n, a]) => ({ b: this.bone[n], a: /Hip|Knee|Hock|Ankle|Thigh|Foot/.test(n) ? a * 0.1 : a, // (legs: a tenth: they stay planted-looking)
+      this.ragB = (this.cfg.rag || []).filter(([n]) => this.bone[n]).map(([n, a]) => ({ b: this.bone[n], a: /Hip|Knee|Hock|Ankle|Thigh|Foot|Shoulder|Elbow|Wrist/.test(n) ? a * 0.1 : a, // (legs and arms: a tenth, so they hang rather than windmill; neck, spine and tail stay loose)
         side: /(_L|L)$/.test(n) ? 1 : /(_R|R)$/.test(n) ? -1 : 0, ox: 0, oz: 0, vx: 0, vz: 0, tx: 0, tz: 0 })); this.rag = 0;
       this.sph = this.cfg.sph.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);

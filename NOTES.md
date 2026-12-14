@@ -171,6 +171,7 @@
 - v6.30: Ragdoll by inertia, no random flailing: limb/neck/tail springs (~0.4 Hz, Cinder softer: ragK 5 / ragC 1.7 / gain 0.0065 vs Crestback 7 / 2.6 / 0.0045) driven by the body's velocity change and thrown outward by tumbling; settle slack when down. Head over heels only on big hits: tail 2-3.4 rad/s, push up to 2.4, knockout 2.6; bowling 0.4. Punch knockback 12 m/s and reach +6 m/20 m radius so combos land (5/6 in test); fixed: a click on the frame the fist lands cancelled its hit. Banana mode: kaiju notice you 200-400 m out, come at you and swat within 110 m. AI kaiju damage sounds muffled (audio.muffleOn: lowpass 260+420 Hz, 0.75), incl. city collapse sounds nearer an AI kaiju than you.
 - v6.31: Ragdoll calmed: jolt capped at 120 m/s, gain halved, limbs swing at most ~50-70 deg/s (ragVmax 0.9 / Cinder 1.2) and ~0.9x their range, near-critically damped springs; tumble spread smaller; tail-hit tumble 1.5-2.3 rad/s. Squash and stretch: root scale on a ~1 Hz spring (Crestback 12%, Cinder 16%): launches stretch, punches and landings squash. Spine/chest/neck bend through the ragdoll springs.
 - v6.32: ragdoll leg bones (Hip/Knee/Hock/Ankle, Thigh/Knee/Foot) at a tenth of their swing.
+- v6.33: ragdoll arm bones (Shoulder/Elbow/Wrist) at a tenth too; neck, spine, tail keep their swing.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
