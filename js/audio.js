@@ -421,7 +421,7 @@ export class Audio {
     // the source: one pitch line, one vibrato, one flutter
     const src = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(); src.gain.value = 0.7; lfo.frequency.value = 29; lg.gain.value = 0.3; lfo.connect(lg); lg.connect(src.gain);
     const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = 6; vg.gain.value = 35; vib.connect(vg);
-    const lo = c.createGain(), hi = c.createGain(); lo.gain.value = 1; hi.gain.value = 0.22;
+    const lo = c.createGain(), hi = c.createGain(); lo.gain.value = 1; hi.gain.setValueAtTime(0.55, t); hi.gain.setTargetAtTime(0.14, t + 0.35, 0.45); // (the scream leads, then sinks into the growl)
     for (const [k, dstG] of [[1, lo], [1.012, lo], [2, lo], [4, hi], [4.03, hi]]) {
       const o = c.createOscillator(); o.type = 'sawtooth';
       o.frequency.setValueAtTime(85 * k, t); o.frequency.exponentialRampToValueAtTime(135 * k, t + 0.4); o.frequency.exponentialRampToValueAtTime(105 * k, t + 1.6); o.frequency.exponentialRampToValueAtTime(62 * k, T);
@@ -430,7 +430,7 @@ export class Audio {
     lo.connect(src); hi.connect(src);
     const nz = c.createBufferSource(); nz.buffer = this.noise; nz.loop = true; const ng = c.createGain(); ng.gain.value = 0.25; nz.connect(ng); ng.connect(src); nz.start(t); nz.stop(T + 0.1);
     // the bright half: vowel formants, loud at first, sinking as it goes
-    const vo = c.createGain(); vo.gain.setValueAtTime(0.0001, t); vo.gain.exponentialRampToValueAtTime(0.9, t + 0.2); vo.gain.exponentialRampToValueAtTime(0.25, t + 1.8); vo.gain.exponentialRampToValueAtTime(0.06, T);
+    const vo = c.createGain(); vo.gain.setValueAtTime(0.0001, t); vo.gain.exponentialRampToValueAtTime(1.2, t + 0.15); vo.gain.exponentialRampToValueAtTime(0.25, t + 1.8); vo.gain.exponentialRampToValueAtTime(0.06, T);
     for (const [F, q, g] of [[750, 4, 1], [1250, 5, 0.6], [2500, 6, 0.25]]) { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = F; f.Q.value = q; const fg = c.createGain(); fg.gain.value = g; src.connect(f); f.connect(fg); fg.connect(vo); }
     vo.connect(bus);
     // the dark half: the same voice, lowpassed, holding on longer

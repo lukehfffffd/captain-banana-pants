@@ -730,7 +730,7 @@ function kTail() {
   // two blocks wide near the hips, one at the tip (TAIL_R). No extra hits above or below its path.
   if (kaiju.move('tailSwipe', [[1.58, (K) => { K.tailOn = false; }]])) { kTailCool = 10; kaiju.tailOn = true; } // (on for the whole clip: the wind-up and follow-through spin the body too)
 }
-// E: the roar. Shells of rippling air spread from the mouth in a 35-degree cone at ~190 m/s, and the damage rides
+// E: the roar. Shells of rippling air spread from the mouth in a 30-degree cone at ~190 m/s, and the damage rides
 // with them: the first wave smashes and shoves what stands right in front, later ones only break glass, wider and
 // thinner as they go (out to ~330 m)
 const roarWaves = [];
@@ -739,16 +739,17 @@ const roarMat = new THREE.ShaderMaterial({
   vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vE; void main() { vec4 w = modelMatrix * vec4(position, 1.); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); vE = uv.y; gl_Position = projectionMatrix * viewMatrix * w; }',
   fragmentShader: 'uniform float uA; varying vec3 vN; varying vec3 vV; varying float vE; void main() { float rim = pow(1. - abs(dot(vN, vV)), 2.5); float edge = smoothstep(0., .25, 1. - vE); gl_FragColor = vec4(vec3(.88, .94, 1.), clamp((rim * 1.8 + .1) * edge * uA, 0., .85)); }',
 });
-const roarGeo = new THREE.SphereGeometry(1, 28, 8, 0, Math.PI * 2, 0, 0.61).rotateX(Math.PI / 2); // a cap round +z
+const roarGeo = new THREE.SphereGeometry(1, 28, 8, 0, Math.PI * 2, 0, 0.52).rotateX(Math.PI / 2); // a cap round +z
 // each wave carries its strength s (the roar's swell when it left the mouth); some carry damage, applied as the wave
 // front passes each distance. Strong waves near the start smash and shove; the rest only break glass.
 function roarWave(p, F, s, dmg) { const m = new THREE.Mesh(roarGeo, roarMat.clone()); m.position.copy(p); m.lookAt(p.clone().add(F)); m.frustumCulled = false; scene.add(m); roarWaves.push({ m, t: 0, s, p: p.clone(), F: F.clone(), dmg, step: 0 }); }
 const ROAR_STEPS = [45, 90, 160, 240, 320];
+// (damage samples span the whole 30-degree cone the wave is drawn in)
 function roarHit(w, z) {
   const F = w.F, s = w.s, R = _kv.set(F.z, 0, -F.x), at = (x, y) => { const q = w.p.clone().addScaledVector(F, z).addScaledVector(R, x); q.y = groundHeight(q.x, q.z) + y; return q; };
-  const glass = (r, ch) => { for (const x of [-1, 0, 1]) { const q = at(x * z * 0.35, 40); for (const y of [18, 45, 80]) if (city.cellAt(q.x, groundHeight(q.x, q.z) + y, q.z) && city.hitB) city.reveal(city.hitB); city.shatter(q, r, F, ch * s); } };
-  if (z === 45 && s > 0.7) { for (const y of [22, 45, 68]) kSmash(at(0, y), 13 * s, F, s); }
-  else if (z === 90) { if (s > 0.8) kSmash(at(0, 40), 8, F, 0.6); glass(34, 0.9); const q = at(0, 1); traffic.hit(q, 30 * s, F); wrecks.hit(q, 30 * s, F); }
+  const glass = (r, ch) => { for (const x of [-0.5, -0.25, 0, 0.25, 0.5]) { const q = at(x * z, 40); for (const y of [18, 45, 80]) if (city.cellAt(q.x, groundHeight(q.x, q.z) + y, q.z) && city.hitB) city.reveal(city.hitB); city.shatter(q, r, F, ch * s); } };
+  if (z === 45 && s > 0.7) { for (const x of [-0.45, 0, 0.45]) for (const y of [22, 45, 68]) kSmash(at(x * z, y), 13 * s, F, s); }
+  else if (z === 90) { if (s > 0.8) for (const x of [-0.4, 0, 0.4]) kSmash(at(x * z, 40), 8, F, 0.6); glass(34, 0.9); const q = at(0, 1); traffic.hit(q, 30 * s, F); wrecks.hit(q, 30 * s, F); }
   else if (z > 90) glass(34 + z * 0.07, [0, 0, 0.6, 0.4, 0.25][ROAR_STEPS.indexOf(z)]);
 }
 function updateRoarWaves(dt) {
