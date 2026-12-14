@@ -21,7 +21,14 @@ export class Kaiju {
   // fetch the model only when it is first needed (it is ~4 MB)
   load() {
     if (this.loading) return this.loading;
-    return (this.loading = new GLTFLoader().loadAsync('assets/crestback.json').then((g) => {
+    // (the geometry buffer ships as base64 text, since the artifact host serves no raw binary; it is decoded here
+    // and handed to the loader in place of crestback.bin)
+    return (this.loading = fetch('assets/crestback-buf.txt').then((r) => r.text()).then((t) => {
+      const s = atob(t.replace(/\s+/g, '')), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+      const blob = URL.createObjectURL(new Blob([u])), mgr = new THREE.LoadingManager();
+      mgr.setURLModifier((url) => (url.endsWith('crestback.bin') ? blob : url));
+      return new GLTFLoader(mgr).loadAsync('assets/crestback.json');
+    }).then((g) => {
       const m = g.scene;
       m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.name === 'Skull') this.skull = o; });
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
