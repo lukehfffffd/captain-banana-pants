@@ -949,7 +949,7 @@ const H = {
   pos: new THREE.Vector3(200, 70, 470), vel: new THREE.Vector3(), face: Math.PI,
   mode: 'fly', modeT: 0, dashPower: 0, punchT: 0, cool: { punch: 0, pound: 0, meteor: 0 }, held: null, sonic: false, target: new THREE.Vector3(),
 };
-let shake = 0, shakeT = 0, hitStop = 0, slowMo = 0;
+let shake = 0, shakeT = 0, hitStop = 0, slowMo = 0, rawMs = 16;
 const SLOW = 3;
 const CRUISE = 30, SMASH_V = 20;
 const camF = new THREE.Vector3(), camR = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -1231,7 +1231,7 @@ function hud(dt) {
   $('lev').textContent = city.levelled;
   $('pct').textContent = ((city.cells / city.totalCells) * 100).toFixed(2) + '%';
   $('clock').textContent = sky.timeString();
-  $('spd').textContent = Math.round(H.vel.length() * 3.6) + ' km/h';
+  { const v = kmode ? kaiju.speed : H.vel.length(); $('spd').textContent = Math.round(v * 3.6) + ' km/h · ' + Math.round(v) + ' m/s'; $('fps').textContent = Math.round(1000 / rawMs) + ' fps'; } // (testing readouts: in kaiju mode, the kaiju's speed)
   $('alt').textContent = Math.round(H.pos.y - groundHeight(H.pos.x, H.pos.z)) + ' m';
   const afford = UPG.filter((u) => lv(u.id) < u.costs.length && u.costs[lv(u.id)] <= wallet()).length;
   if (afford > lastAfford) toast('Upgrade ready. Press Tab.');
@@ -1313,6 +1313,7 @@ function frame(now) {
   if (started && bigCollapse()) lockT = 1.5; // and a moment after, so it doesn't flicker on and off
   const lock = lockT > 0;
   if (lock && now - last < 1000 * LOCK_DT - 4) return; // skip this vsync: hold 30 fps
+  rawMs = rawMs * 0.92 + Math.min(250, now - last) * 0.08; // (true frame time, for the HUD's fps: dt below is capped)
   let dt = lock ? LOCK_DT : Math.min(0.05, (now - last) / 1000); last = now;
   if (lock) lockT -= Math.min(0.1, dt);
   // real frame time (the lock fixes dt): the Burj's heavy dust thins when the device can't keep up

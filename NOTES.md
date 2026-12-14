@@ -141,6 +141,7 @@
 - v6.00: tail swipe: only Tail_08 and the tip cut, for the whole clip (the swipe spins the body: pelvis, skull, legs and arms were sweeping a whole disc, ~90% of the damage, 31 kt to 3.7 kt in the test); walking into buildings always smashes (no more block-and-push: pushing is click/hold only); roar smashes only (no push; three smashes up the facade at 45 m).
 - v6.01: charged push hits at 35/55 m (was 20/40) so towers tip from higher up; long legs (L toggles back to the model as made): knee/hock/ankle rest offsets vertical x1.4 and fore-aft x0.65, clip motion fore-aft x1.3 (STRIDE), pelvis up 7.6 m so the feet still land (ankle low point 2.5 vs 2.6 m), walk/run cycles slowed by STRIDE for the same speed; skull 52 m (was 45).
 - v6.02: tail cut widened back (thin cut was invisible, yet dropped the floors above): Tail_05/08/10 cut, radii 8/7.5/6.5, full debris fx; test block 13.7 kt (thin: 3.7, original: 31).
+- v6.03: HUD testing readouts: speed in km/h and m/s (the kaiju's in kaiju mode), and fps from the true frame time (smoothed; the sim dt is capped at 50 ms, so below 20 fps game time runs slow).
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
