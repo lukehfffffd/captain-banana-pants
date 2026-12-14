@@ -904,7 +904,8 @@ function kStruck(B, dir, kind, power, p) {
     B.mode2 = 'air'; B.wall = null; B.hopV = 0; B.dive = false; B.held = true; B.diveAtTop = false; B.airT = 1; B.vel = (B.vel || new THREE.Vector3()).copy(B.kb); B.kb.set(0, 0, 0); B.vy = vy || 12; B.noGrip = 0.5; B.jumpPose();
   }
   if (push || tail) B.flungT = tail ? 4 : 1.5;
-  if (tail) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (5 + 3 * R);
+  if (tail) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (1 + 0.8 * R); // (a slow half-turn or so: it flops, it doesn't cartwheel)
+  B.ragKick(push || tail ? 1 : 0.45); if (push || tail) B.play('idle', 0.15, 0); // (limp: the clip stops, the ragdoll takes it)
   // off kilter: leans away from the blow (its own frame: x to its left, z ahead)
   const f = d.x * Math.sin(B.face) + d.z * Math.cos(B.face), l = d.x * Math.cos(B.face) - d.z * Math.sin(B.face), k = push || tail ? 0.6 : 0.3 * Math.min(1.5, power);
   B.tiltX += f * k; B.tiltZ -= l * k;
@@ -912,12 +913,12 @@ function kStruck(B, dir, kind, power, p) {
   const big = push || tail; audio.clap(big ? 1.5 : 1, dist, pn); audio.hit(big ? 6 : 4); fx.burstDust(q, 10, 6, 12); shake = Math.max(shake, big ? 1 : 0.6);
   B.hitsTaken++;
   // (the tenth: out cold, it ragdolls away and lies there)
-  if (B.hitsTaken >= 10) { B.kbY = Math.max(B.kbY, 60); B.tumble = B.tumble || 7; B.flungT = 3; B.wakeTo = null; B.state = 'sleep'; B.sleepT = 20; B.act = null; B.play('idle', 0.8, 0.3); toast(`${B.cfg.name} is out cold. Zzz`); }
+  if (B.hitsTaken >= 10) { B.kbY = Math.max(B.kbY, 60); B.tumble = B.tumble || 1.5; B.flungT = 3; B.wakeTo = null; B.state = 'sleep'; B.sleepT = 20; B.act = null; B.play('idle', 0.8, 0.3); toast(`${B.cfg.name} is out cold. Zzz`); }
   else toast(`${B.cfg.name} hit ${B.hitsTaken}/10`);
 }
 for (const K of [crest, cinder]) {
   K.onWake = (K) => toast(`${K.cfg.name} wakes up`);
-  K.onThud = (K) => { if (K.state === 'play') { K.wakeTo = 'play'; K.state = 'sleep'; K.sleepT = 1.6; K.act = null; } // (lands in a heap, gets up)
+  K.onThud = (K) => { K.ragKick(0.7); if (K.state === 'play') { K.wakeTo = 'play'; K.state = 'sleep'; K.sleepT = 1.6; K.act = null; } // (lands in a heap, gets up)
     const p = K.local(0, 0, 0, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 14, 1); fx.burstDust(p, 10, 8, 14); };
 }
 // the banana flying into a kaiju fast enough bowls it over: down for 3 s, and it counts as a hit
@@ -931,8 +932,8 @@ function kBowl() {
     if (!hit) continue;
     K.bowlT = performance.now() + 1500; const was = K.state;
     if (H.mode === 'dash') { kStruck(K, H.vel, 'tail', 1, H.pos.clone()); toast(`Charged dash! ${K.cfg.name} goes flying`); H.vel.multiplyScalar(-0.3); continue; } // (a charged dash launches it like a tail swipe: ~800 m)
-    kStruck(K, H.vel, 'smash', 1.2, H.pos.clone());
-    if (K.state !== 'sleep') { K.kbY = 50; K.tumble = (Math.random() < 0.5 ? -1 : 1) * 6; K.flungT = 2; toast(`Bowled over ${K.cfg.name}!`); } // (ragdolls over, lands in a heap, gets up)
+    kStruck(K, H.vel, 'smash', 0.6, H.pos.clone());
+    if (K.state !== 'sleep') { K.ragKick(1); K.play('idle', 0.15, 0); K.kbY = 32; K.tumble = (Math.random() < 0.5 ? -1 : 1) * 1.2; K.flungT = 2; toast(`Bowled over ${K.cfg.name}!`); } // (ragdolls over, lands in a heap, gets up)
     H.vel.multiplyScalar(-0.3);
   }
 }
