@@ -18,6 +18,7 @@ import { DayNight } from './sky.js';
 import { Audio } from './audio.js';
 import { soundLab } from './soundlab.js';
 import { Port } from './port.js';
+import { Kaiju } from './kaiju.js';
 
 const $ = (id) => document.getElementById(id);
 const setStatus = (t) => { const s = $('status'); if (s) s.textContent = t; };
@@ -623,6 +624,11 @@ function panOf(x, z) { _pr.setFromMatrixColumn(camera.matrixWorld, 0); const dx 
 port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.strain(Math.min(1.5, sp / 60), d, 0.7, pn); audio.crack(Math.min(1, sp / 120), d, pn); fx.sparks(p, 14, 1, 0.75, 0.4, 18, 0.7); if (d < 60) shake = Math.max(shake, 0.35); };
 port.onCraneFall = (p) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clap(1.5, d, pn); audio.strain(1.5, d, 2.5, pn); if (d < 400) shake = Math.max(shake, 0.8 * (1 - d / 400)); };
 port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, v, 1); city.fx.carKeep = 0; return n; };
+const kaiju = new Kaiju(scene, fx, port, audio); // Crestback (loaded on first use). K: rise in the harbour basin
+kaiju.onRumble = (k) => { audio.rumble(6, k.dist); shake = Math.max(shake, 0.25); };
+kaiju.onBreach = (k) => { audio.clap(1.2, k.dist, 0); audio.debris(k.dist, 0); shake = Math.max(shake, 0.6); };
+kaiju.onRoar = (k) => { const h = k.head(); audio.roar(h.distanceTo(camera.position), panOf(h.x, h.z)); shake = Math.max(shake, 0.9); };
+function kaijuRise() { if (kaiju.state !== 'hidden') return; toast('Something stirs in the harbour…'); kaiju.rise(-1560, 640, Math.atan2(STADIUM.x + 1560, STADIUM.z - 640)); }
 port.onSplash = (p, big) => { const d = p.distanceTo(H.pos); if (d < 600) audio.debris(d, panOf(p.x, p.z)); if (big && d < 900) audio.crack(0.25, d, panOf(p.x, p.z)); };
 city.onCreak = (b) => { const d = Math.hypot(b.x0 + b.W / 2 - H.pos.x, b.z0 + b.D / 2 - H.pos.z); if (d < 700) { const pn = panOf(b.x0 + b.W / 2, b.z0 + b.D / 2); if (Math.random() < 0.35) audio.strain(0.5, d, 1.2, pn); else audio.creak(d, pn); } };
 city.onCrack = (p, n) => { const d = p.distanceTo(H.pos); if (n > 60 && d < 1500) { const pn = panOf(p.x, p.z); audio.crack(n / 400, d, pn); if (Math.random() < 0.3 && d < 900) audio.strain(n / 400, d, 0.8, pn); } }; // (a falling chain snapping apart: a crack)
@@ -658,6 +664,8 @@ let lmb = false, rmb = false, lmbT = 0, dragLook = false, lastMX = 0, lastMY = 0
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); if (started) toggleMenu(); return; }
   if (e.code === 'Escape' && menuOpen) { toggleMenu(); return; }
+  if (e.code === 'Escape' && kaiju.cine) { kaiju.skip(); return; }
+  if (e.code === 'KeyK' && started) kaijuRise();
   if (menuOpen) return;
   keys.add(e.code);
   if (e.code === 'Space') e.preventDefault();
@@ -942,6 +950,7 @@ function heatVision(dt) {
 // ---------- camera ----------
 const _cf = new THREE.Vector3(), _cr = new THREE.Vector3(), sstep = (x) => x * x * (3 - 2 * x);
 function updateCamera(dt) {
+  if (kaiju.cine) { kaiju.camera(camera); shakeT += dt; const sk = Math.min(shake, 1.4); shake = Math.max(0, shake - dt * 1.2); if (sk > 0) { camera.rotateX(Math.sin(shakeT * 31) * sk * 0.02); camera.rotateZ(Math.sin(shakeT * 43 + 1) * sk * 0.01); } if (Math.abs(camera.fov - 55) > 0.05) { camera.fov = 55; camera.updateProjectionMatrix(); } return; }
   camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   camR.set(Math.cos(yaw), 0, -Math.sin(yaw));
   const speed = H.vel.length();
@@ -982,6 +991,7 @@ let toastT = 0;
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); toastT = 2.2; }
 let lastAfford = 0;
 function hud(dt) {
+  { const c = kaiju.cine; if (c !== hud.cine) { hud.cine = c; $('hud').style.opacity = c ? 0 : ""; } } // (the cutscene plays clean)
   $('tonnes').textContent = fmtT(city.tonnes);
   $('wallet').textContent = fmtT(wallet());
   $('lev').textContent = city.levelled;
@@ -1088,6 +1098,7 @@ function frame(now) {
     frags.update(dt);
     wrecks.update(dt);
     port.update(dt);
+    kaiju.update(dt, camera.position);
     { const hh = port.hullHit(H.pos, H.vel, 1.2); if (hh > 6) { shake = Math.max(shake, Math.min(0.7, hh / 120)); audio.clap(Math.min(1.2, hh / 90), 4, 0); fx.sparks(H.pos, 10, 1, 0.75, 0.4, 16, 0.6); } } // (a hull: solid steel, it rolls away from you)
     { const pn = port.heroHit(H.pos, H.vel, smashR() + 0.8); if (pn) { H.vel.multiplyScalar(Math.pow(0.85, Math.min(pn, 4))); shake = Math.max(shake, 0.25); audio.debris(5, 0); } } // (heavy steel: you push it, and it pushes back)
     traffic.update(dt);
@@ -1147,4 +1158,4 @@ function frame(now) {
   composer.render();
 }
 requestAnimationFrame(frame);
-window.__game = { port, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { port, kaiju, kaijuRise, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };

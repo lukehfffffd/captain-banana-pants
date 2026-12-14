@@ -392,6 +392,30 @@ export class Audio {
     this.burst(P('debris', 'dur') * (0.7 + Math.random() * 0.6), P('debris', 'f') * (0.6 + 0.4 * far) * (0.8 + Math.random() * 0.4), G, 'lowpass', 0.7, undefined, 0.005, this.brown, this.panTo(pan * 0.7));
     this.thump(P('debris', 'thumpF') * (0.8 + Math.random() * 0.4), 30, 0.2, P('debris', 'thump') * G);
   }
+  // the kaiju's roar: two detuned saws, a fast tremolo for grit, through a lowpass that opens and closes; breath noise on top
+  roar(dist = 200, pan = 0, dur = 3.2) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + dist / 343 * 0.5, far = 1 / (1 + dist / 600), G = 0.55 * (0.3 + 0.7 * far), dst = this.panTo(pan * 0.6);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2.5;
+    f.frequency.setValueAtTime(250, t); f.frequency.exponentialRampToValueAtTime(1300 * (0.5 + 0.5 * far), t + 0.6); f.frequency.exponentialRampToValueAtTime(320, t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(G, t + 0.35); g.gain.setValueAtTime(G, t + dur * 0.65); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const trem = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(); trem.gain.value = 0.7; lfo.frequency.value = 27; lg.gain.value = 0.3; lfo.connect(lg); lg.connect(trem.gain);
+    for (const k of [1, 1.013, 0.497]) {
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(52 * k, t); o.frequency.exponentialRampToValueAtTime(74 * k, t + 0.7); o.frequency.exponentialRampToValueAtTime(46 * k, t + dur);
+      o.connect(trem); o.start(t); o.stop(t + dur + 0.1);
+    }
+    trem.connect(f); f.connect(g); g.connect(dst); lfo.start(t); lfo.stop(t + dur + 0.1);
+    this.burst(dur * 0.9, 700, G * 0.6, 'bandpass', 0.8, t, 0.4, this.noise, dst);
+    this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.4 * far);
+  }
+  // a deep, long rumble from under the water
+  rumble(dur = 5, dist = 200) {
+    if (!this.ctx) return;
+    const far = 1 / (1 + dist / 800), t = this.ctx.currentTime;
+    this.burst(dur, 110, 0.7 * far, 'lowpass', 0.7, t, dur * 0.4, this.brown);
+    this.thump(40, 26, dur, 0.5 * far, t, dur * 0.3);
+  }
   boom(size = 1) {
     if (!this.ctx) return;
     this.thump(P('boom', 'thumpF0') * size, P('boom', 'thumpF1'), P('boom', 'thumpDur') * size, P('boom', 'thump'));
