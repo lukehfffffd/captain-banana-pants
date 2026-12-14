@@ -10,9 +10,10 @@ import { waterRipple } from './materials.js';
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const HEIGHT = 74, DEPTH = 95; // (how far under the floor it starts)
+const WADE = WATER_Y - 30; // (its feet, standing in open water: about half of it under)
 const SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9], ['Hip_L', 11], ['Hip_R', 11], ['Pelvis', 15], ['Chest', 16], ['Neck', 11], ['Skull', 10],
   ['Elbow_L', 7], ['Elbow_R', 7], ['Wrist_L', 7], ['Wrist_R', 7], ['Tail_02', 10], ['Tail_05', 8], ['Tail_08', 7], ['Tail_10', 6]];
-const WALK = 26, RUN = 50; // m/s
+const WALK = 39, RUN = 75; // m/s (buildings slow it down: see main.js kSphereHits)
 
 export class Kaiju {
   constructor(scene, fx, port, audio) {
@@ -77,22 +78,23 @@ export class Kaiju {
     const want = Math.hypot(mx, mz) > 0.1, slow = A ? 0.25 : 1;
     if (want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 1.1 : 1.7) * dt * slow; this.face += Math.max(-tr, Math.min(tr, d)); }
     const top = want ? (run ? RUN : WALK) * slow : 0;
-    this.speed += Math.max(-22 * dt, Math.min((run ? 16 : 12) * dt, top - this.speed));
+    this.speed += Math.max(-30 * dt, Math.min((run ? 24 : 18) * dt, top - this.speed));
     this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (!this.act) {
       if (this.speed < 0.8) this.play('idle', 0.4);
-      else if (this.speed < WALK + 4) this.play('walk', 0.4, Math.min(1.7, Math.max(0.6, this.speed / 15)));
-      else this.play('run', 0.4, Math.min(1.8, this.speed / 30));
+      else if (this.speed < WALK + 4) this.play('walk', 0.4, Math.min(1.8, Math.max(0.6, this.speed / 20)));
+      else this.play('run', 0.4, Math.min(2, this.speed / 38));
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
       if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
     }
   }
+  wet() { return isWater(this.x, this.z) && !this.port.inQuay(this.x, this.z) && groundHeight(this.x, this.z) < WATER_Y - 1; }
   head(out = _v) { if (!this.skull) return out.set(this.x, HEIGHT, this.z); this.root.updateMatrixWorld(); return this.skull.getWorldPosition(out); }
   async rise(x, z, yaw = 0) {
     await this.load();
-    this.x = x; this.z = z; this.yaw = yaw; this.floor = Math.min(groundHeight(x, z), WATER_Y - 5);
+    this.x = x; this.z = z; this.yaw = yaw; this.floor = this.wet() ? WADE : groundHeight(x, z);
     this.state = 'rise'; this.t = 0; this.cine = true; this.root.visible = true; this.surged = 0; this.roared = false;
     this.root.position.set(x, this.floor - DEPTH, z); this.root.rotation.set(0, yaw, 0);
     this.cur = null; this.play('idle', 0);
@@ -131,8 +133,9 @@ export class Kaiju {
       if (this.roared && t > 12.4) this.play('idle', 0.8);
       if (t > 14) { this.state = 'stand'; this.cine = false; this.onRisen?.(this); }
     } else if (this.state === 'play') {
-      const g = groundHeight(this.x, this.z), fl = this.port.inQuay(this.x, this.z) ? Math.max(g, 0) : g;
-      this.floor += (fl - this.floor) * Math.min(1, dt * 4); y = this.floor;
+      // in open water it wades chest-deep (the sea floor is far too shallow for it otherwise); on land, its feet
+      const g = groundHeight(this.x, this.z), quay = this.port.inQuay(this.x, this.z), fl = quay ? Math.max(g, 0) : this.wet() ? WADE : g;
+      this.floor += (fl - this.floor) * Math.min(1, dt * (fl < this.floor ? 1.2 : 3)); y = this.floor;
     }
     this.root.position.y = y; this.root.rotation.x = lean;
     this.mixer.update(dt);
@@ -141,7 +144,7 @@ export class Kaiju {
       for (const S of this.sph) { S.q.copy(S.p); S.b.getWorldPosition(S.p); if (!S.init) { S.q.copy(S.p); S.init = true; } S.v.copy(S.p).sub(S.q).divideScalar(Math.max(dt, 1e-3)); }
       // a wake: while it wades, rings shed from its legs, closer together the faster it goes
       this.wakeT = (this.wakeT || 0) - dt;
-      if (this.wakeT <= 0 && this.speed > 2 && isWater(this.x, this.z) && this.floor < WATER_Y - 1) { this.wakeT = Math.max(0.12, 0.5 - this.speed / 120); const c = Math.cos(this.face), sn = Math.sin(this.face), side = (this.wk = -(this.wk || 1)) * 9; waterRipple(this.x + side * c + sn * 8, this.z - side * sn + c * 8, 0.35 + this.speed / 70); }
+      if (this.wakeT <= 0 && this.speed > 2 && this.wet()) { this.wakeT = Math.max(0.12, 0.5 - this.speed / 120); const c = Math.cos(this.face), sn = Math.sin(this.face), side = (this.wk = -(this.wk || 1)) * 9; waterRipple(this.x + side * c + sn * 8, this.z - side * sn + c * 8, 0.35 + this.speed / 70); }
     }
   }
   // camera for the rise: low on the water off its front quarter, a slow push in, looking up at it

@@ -635,19 +635,19 @@ function kaijuRise() {
 // ---------- kaiju mode: you are Crestback ----------
 // LMB punch and the held charged punch PUSH (a whole building goes over); running into things, the headbutt, the
 // tail and the stomp SMASH. F bites a container, car or tram and F again flings it. K hands back to the banana.
-const KBAR = [['Click', 'Push'], ['Hold', 'Charged push'], ['F', 'Bite'], ['E', 'Stomp'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['Right mouse', 'Roar'], ['1 2', 'Taunt'], ['K', 'Banana']].map(([k, n]) => `<span class="ab"><b>${k}</b> ${n}</span>`).join('');
+const KBAR = [['Click', 'Push'], ['Hold', 'Charged push'], ['F', 'Bite'], ['Space', 'Stomp'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['Right mouse', 'Roar'], ['1 2', 'Taunt'], ['K', 'Banana']].map(([k, n]) => `<span class="ab"><b>${k}</b> ${n}</span>`).join('');
 let kmode = false, kDown = 0, kSide = 0, kHeld = null, kSmashT = 0;
 const _kv = new THREE.Vector3(), _kd = new THREE.Vector3(), _kp = new THREE.Vector3();
 kaiju.onRisen = () => { if (started) kaijuEnter(); };
 function kaijuEnter() {
   if (!kaiju.ready || kaiju.state !== 'stand') return;
-  kaiju.enter(); kmode = true; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
+  kaiju.enter(); kmode = true; audio.background(true); hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
   yaw = kaiju.face; pitch = -0.12;
   toast('You are Crestback. Find the soccer and wreck it! (K: back to the banana)');
 }
 function kaijuExit() {
   if (kHeld) kThrow(true);
-  kaiju.exit(); kmode = false; hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
+  kaiju.exit(); kmode = false; audio.background(false); hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
 }
 function kDist(p) { return p.distanceTo(camera.position); }
 // smash: the hero's kind of damage, at kaiju scale
@@ -681,9 +681,19 @@ function kChargeStart() {
 }
 function kStomp() { kaiju.move('powerJumpStomp', [[1.4, (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 34, 2.4); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } }]]); }
 function kHeadbutt() { kaiju.move('headbutt', [[0.6, (K) => { const F = K.fwd(_kd).clone(); kSmash(K.local(0, 44, 30, _kp.clone()), 13, F, 1.5); kSmash(K.local(0, 28, 32, _kp.clone()), 12, F, 1.5); }]]); }
+// Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
+// carve along the tail's whole path; these extra hits also sweep low, under its arc.
+let kTailCool = 0;
 function kTail() {
-  const hit = (K) => { for (const n of ['Tail_10', 'Tail_07']) { const p = K.bonePos(n, _kp).clone(), d = p.clone().sub(_kv.set(K.x, p.y, K.z)).normalize(); kSmash(p, n === 'Tail_10' ? 13 : 10, d, 1.8); } };
-  kaiju.move('tailSwipe', [[0.55, hit], [0.7, hit], [0.85, hit], [1.0, hit]]);
+  if (kTailCool > 0) return toast('Tail recharging');
+  const hit = (K) => {
+    K.tailPow = 1.8;
+    for (const n of ['Tail_10', 'Tail_08', 'Tail_05']) {
+      const p = K.bonePos(n, _kp).clone(), d = p.clone().sub(_kv.set(K.x, p.y, K.z)).normalize(), r = n === 'Tail_05' ? 14 : 16;
+      kSmash(p, r, d, 2); const lo = p.clone(); lo.y = groundHeight(lo.x, lo.z) + r * 0.8; kSmash(lo, r, d, 2);
+    }
+  };
+  if (kaiju.move('tailSwipe', [[0.5, hit], [0.6, hit], [0.7, hit], [0.8, hit], [0.9, hit], [1.0, hit], [1.15, (K) => { K.tailPow = 1; }]])) kTailCool = 10;
 }
 function kRoar() {
   kaiju.move('roar', [[0.5, (K) => {
@@ -727,14 +737,14 @@ function kSphereHits(dt, x0, z0) {
     const dir = SWEEP.copy(S.v).divideScalar(sp || 1).clone(), gy = groundHeight(S.p.x, S.p.z);
     if (sp > 9 && S.cd <= 0) {
       // sweep from last frame's spot to this one in steps of about the sphere's radius (at most 8)
-      const L = S.p.distanceTo(S.q), n = Math.min(8, Math.max(1, Math.ceil(L / S.r)));
+      const R = S.n.startsWith('Tail') ? S.r * (kaiju.tailPow || 1) : S.r, L = S.p.distanceTo(S.q), n = Math.min(8, Math.max(1, Math.ceil(L / R)));
       for (let k = 1; k <= n; k++) {
         const p = _kp.copy(S.q).lerp(S.p, k / n);
-        if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * S.r, p.y, p.z + dir.z * S.r)) { city.heroActing = true; const c = city.smash(p, S.r * 1.15, dir, 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); } S.cd = 0.05; }
+        if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { city.heroActing = true; const c = city.smash(p, R * 0.95, dir, 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004); } S.cd = 0.06; }
       }
     } else if (TRUNK.has(S.n) && kaiju.speed > 0.5 && city.cellAt(S.p.x + kaiju.fwd(_kd).x * S.r, S.p.y, S.p.z + _kd.z * S.r)) {
       // low stuff (under its hips) it just walks through, crushing it; a real building stops a slow kaiju, which leans on it
-      if (city.hitB.H < 25 || kaiju.speed >= 9) { if (S.cd <= 0) { S.cd = 0.08; city.heroActing = true; city.smash(_kp.set(S.p.x + _kd.x * S.r, S.p.y, S.p.z + _kd.z * S.r), S.r * 1.2, _kd, 1); city.heroActing = false; } }
+      if (city.hitB.H < 25 || kaiju.speed >= 9) { if (S.cd <= 0) { S.cd = 0.08; city.heroActing = true; const c = city.smash(_kp.set(S.p.x + _kd.x * S.r, S.p.y, S.p.z + _kd.z * S.r), S.r, _kd, 1); if (c) kaiju.speed *= 1 - Math.min(0.2, c * 0.004); city.heroActing = false; } }
       else blocked = true;
     }
     if (S.p.y - gy < 45 && sp > 3) {
@@ -747,6 +757,7 @@ function kSphereHits(dt, x0, z0) {
   if (blocked) { kaiju.x = x0; kaiju.z = z0; kaiju.speed = Math.min(kaiju.speed, 1.5); kPush(kaiju.local(0, 25, 24, _kp).clone(), kaiju.fwd(_kd).clone(), 900 * dt); }
 }
 function stepKaiju(dt) {
+  kTailCool = Math.max(0, kTailCool - dt);
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
@@ -812,7 +823,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK' && started) { if (kaiju.state === 'hidden') kaijuRise(); else if (kaiju.state === 'stand') kaijuEnter(); else if (kmode) kaijuExit(); return; }
   if (kmode && started && !menuOpen) {
     keys.add(e.code); if (e.code === 'Space') e.preventDefault();
-    if (e.code === 'KeyE') kStomp(); if (e.code === 'KeyR') kHeadbutt(); if (e.code === 'KeyQ') kTail(); if (e.code === 'KeyF') kBite();
+    if (e.code === 'Space' && !e.repeat) kStomp(); if (e.code === 'KeyR') kHeadbutt(); if (e.code === 'KeyQ' && !e.repeat) kTail(); if (e.code === 'KeyF') kBite();
     if (e.code === 'Digit1') kaiju.move('dance'); if (e.code === 'Digit2') kaiju.move('peacock');
     if (e.code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
     return;
@@ -1158,9 +1169,10 @@ function hud(dt) {
   $('tabhint').classList.toggle('glow', afford > 0);
   const bar = kmode ? KBAR : UPG.filter((u) => ['grab', 'pound', 'heat', 'charge', 'meteor'].includes(u.id)).map((u) => `<span class="ab ${lv(u.id) ? '' : 'off'}"><b>${u.key}</b> ${u.name}</span>`).join('');
   if (bar !== hud.bar) { $('abar').innerHTML = bar; hud.bar = bar; }
-  const charging = lv('charge') && lmb && lmbT > 0.1;
+  const kc = !kmode ? -1 : kaiju.act?.holding ? (kaiju.act.charge || 0) / 1.5 : kTailCool > 0 ? 1 - kTailCool / 10 : -1; // (the kaiju's wind-up and the tail's recharge use the same bar)
+  const charging = kc >= 0 || (!kmode && lv('charge') && lmb && lmbT > 0.1);
   $('chargeWrap').classList.toggle('on', !!charging);
-  $('charge').style.width = charging ? Math.min(100, (lmbT / 1.2) * 100) + '%' : '0%';
+  $('charge').style.width = charging ? Math.min(100, (kc >= 0 ? kc : lmbT / 1.2) * 100) + '%' : '0%';
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
 }
 function renderMenu() {

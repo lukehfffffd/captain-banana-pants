@@ -131,6 +131,8 @@ export class Audio {
     const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(this.master); return p;
   }
   setVolume(v) { this.vol = v; this.eqSet(); }
+  // kaiju mode: the collapse bangs, booms, thunder and storm duck back and dull (as if heard from further off)
+  background(on) { this.bg = on ? 0.5 : 1; this.bgD = on ? 250 : 0; }
   frame(speed, rumble, beam, flow = 0, shards = 0) {
     if (!this.ctx) return;
     this.eqSet();
@@ -157,7 +159,7 @@ export class Audio {
     // thunder: fast attack, long release; rolls are a smoothed random walk
     { const dt = Math.min(0.1, t - (this.tLast || t)); this.tLast = t;
       // the full roar only once a pancake is in full flow; before that, a lower grind
-      const fl = Math.min(1, flow * P('rumble', 'flowK')), tgt = Math.min(P('rumble', 'max'), rumble * P('rumble', 'gain')) * (P('rumble', 'preFlow') + (1 - P('rumble', 'preFlow')) * fl);
+      const fl = Math.min(1, flow * P('rumble', 'flowK')), tgt = Math.min(P('rumble', 'max'), rumble * P('rumble', 'gain')) * (P('rumble', 'preFlow') + (1 - P('rumble', 'preFlow')) * fl) * (this.bg ?? 1);
       this.tLvl = tgt > this.tLvl ? this.tLvl + (tgt - this.tLvl) * Math.min(1, dt * 6) : this.tLvl * Math.exp(-dt / P('rumble', 'release'));
       const rr = P('rumble', 'rollRate');
       this.tRollV += ((Math.random() * 2 - 1) * 6 - this.tRollV * 2 - this.tRollW * 3) * dt * rr;
@@ -213,7 +215,7 @@ export class Audio {
     const k = Math.min(1, 0.35 + n * 0.12);
     if (P('hit', 'variant') > 0) { this.drywall(P('hit', 'variant'), k); return; }
     if (P('hit', 'legacy')) { this.burst(0.35, 700 + Math.random() * 900, 0.7 * k); this.thump(90, 40, 0.25, 0.6 * k); return; }
-    const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k;
+    const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k * (this.bg ?? 1);
     this.burst(P('hit', 'bodyDur') * r(), P('hit', 'bodyF') * r(), G, 'lowpass', P('hit', 'bodyQ'), undefined, 0, this.brown);
     const air = P('hit', 'airLo') + Math.random() * (P('hit', 'airHi') - P('hit', 'airLo')); // (a different treble edge on each smash)
     if (air > 0) this.burst(P('hit', 'airDur') * r(), P('hit', 'airF') * r(), G * air, 'lowpass', 0.7);
@@ -222,6 +224,7 @@ export class Audio {
   // one floor of a pancake giving way, heard from dist metres: a deep, soft-edged crunch of concrete rather than
   // a bang. Far away it arrives late (sound travels 343 m/s), duller and quieter.
   floorBeat(dist = 100, pan = 0) {
+    dist += this.bgD || 0; // (kaiju mode: the city's own crashes sit further back)
     if (!this.ctx) return;
     if (P('beat', 'legacy')) { this.hit(3); return; }
     const t = this.ctx.currentTime + P('beat', 'delay') * dist / 343, v = P('beat', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v;
@@ -237,7 +240,7 @@ export class Audio {
   // one bass bang inside the roar: rumbling low noise hit hard, with a dropping punch underneath, driven into grit
   boomHit(k = 1, t = this.ctx?.currentTime, pan = 0) {
     if (!this.bIn) return;
-    const c = this.ctx, r = () => 0.75 + Math.random() * 0.5, D = P('rumble', 'boomDur') * r(), G = P('rumble', 'booms') * k;
+    const c = this.ctx, r = () => 0.75 + Math.random() * 0.5, D = P('rumble', 'boomDur') * r(), G = P('rumble', 'booms') * k * (this.bg ?? 1);
     this.bDrive.gain.value = P('rumble', 'drive') * 0.25; this.bOut.gain.value = P('rumble', 'bang') / Math.max(1, P('rumble', 'drive') * 0.5); this.bWet.gain.value = P('rumble', 'space');
     // (a bang from one side leans half-way there: the drive and echo after it keep left and right apart)
     let into = this.bIn; if (pan && Math.abs(pan) > 0.05 && c.createStereoPanner) { into = c.createStereoPanner(); into.pan.value = Math.max(-1, Math.min(1, pan * 0.5)); into.connect(this.bIn); }
@@ -271,6 +274,7 @@ export class Audio {
     env.connect(g); src.start(t); src.stop(t + dur + 0.05);
   }
   creak(dist = 100, pan = 0) {
+    dist += this.bgD || 0; // (kaiju mode: the city's own crashes sit further back)
     if (!this.ctx) return;
     const now = performance.now(); if (now - (this.lastCreak || 0) < P('creak', 'gap')) return; this.lastCreak = now;
     const t = this.ctx.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 300), dur = P('creak', 'dur') * (0.7 + Math.random() * 0.6);
@@ -279,6 +283,7 @@ export class Audio {
     this.resonate(this.panTo(pan), buf, [[f, 1], [f * 1.9, 0.5], [f * 3.1, 0.25]], P('creak', 'q'), P('creak', 'gain') * (0.3 + 0.7 * far), t, dur, 0.35);
   }
   strain(k = 1, dist = 100, hang = 1.5, pan = 0) {
+    dist += this.bgD || 0; // (kaiju mode: the city's own crashes sit further back)
     if (!this.ctx) return;
     const now = performance.now(); if (now - (this.lastStrain || 0) < P('strain', 'gap')) return; this.lastStrain = now;
     const t = this.ctx.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 300), dur = Math.max(P('strain', 'dur'), hang) * (0.8 + Math.random() * 0.4);
@@ -358,6 +363,7 @@ export class Audio {
     }
   }
   crack(k = 1, dist = 100, pan = 0) {
+    dist += this.bgD || 0; // (kaiju mode: the city's own crashes sit further back)
     if (!this.ctx) return;
     const now = performance.now(); if (now - (this.lastCrack || 0) < P('crack', 'gap')) return; this.lastCrack = now;
     const c = this.ctx, t = c.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 400), dull = 0.35 + 0.65 * far;
@@ -374,6 +380,7 @@ export class Audio {
     if (P('crack', 'boom') > 0) this.boomHit(P('crack', 'boom') * G * 0.4, t, pan);
   }
   clap(k = 1, dist = 100, pan = 0) {
+    dist += this.bgD || 0; // (kaiju mode: the city's own crashes sit further back)
     if (!this.ctx) return;
     const now = performance.now(); if (now - (this.lastClap || 0) < P('clap', 'gap')) return; this.lastClap = now;
     const c = this.ctx, t = c.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 400), dull = 0.35 + 0.65 * far;
@@ -384,6 +391,7 @@ export class Audio {
     this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.3 * G); // (and the thunder swells)
   }
   debris(dist = 100, pan = 0) {
+    dist += this.bgD || 0; // (kaiju mode: the city's own crashes sit further back)
     if (!this.ctx) return;
     const now = performance.now();
     if (now - (this.lastDeb || 0) < P('debris', 'gap')) return;

@@ -582,9 +582,9 @@ export function makeWaterMaterial() {
     float w = 5. + age * 5., env = exp(-x * x / (2. * w * w)) * R.w * exp(-age * .4) * 30. / (30. + d);
     float ph = x * .33, s = cos(ph) * env;
     rg += dv / d * s;
-    foam += max(0., sin(ph)) * env * smoothstep(3.5, .5, age) * .8 + R.w * exp(-d * d / (400. * R.w)) * smoothstep(5., 0., age) * .35;
+    foam += max(0., sin(ph)) * env * smoothstep(4.5, .5, age) * 1.3 + R.w * exp(-d * d / (400. * R.w)) * smoothstep(5., 0., age) * .35;
   }
-  wn = normalize(wn + vec3(rg.x, 0., rg.y) * .7);
+  wn = normalize(wn + vec3(rg.x, 0., rg.y) * 1.6);
   foam = clamp(foam * (.75 + .5 * vnoise(vWW.xz * .35 + uTime * .3)), 0., .85);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .92), foam); roughnessFactor = mix(roughnessFactor, .8, foam);
   normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`);
