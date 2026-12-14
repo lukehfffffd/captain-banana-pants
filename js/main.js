@@ -722,7 +722,7 @@ function kHeadbutt() { kaiju.move('headbutt', [[0.65, (K) => { const F = K.fwd(_
 // Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
 // carve along the tail's whole path; these extra hits also sweep low, under its arc.
 let kTailCool = 0;
-const PUSH_MOVES = new Set(['chargeUpPunch']);
+const PUSH_MOVES = new Set(['chargeUpPunch', 'roar']); // (moves whose body lunge must not smash: the charged push, and the roar, which flays with its waves)
 const TAIL_R = { Tail_02: 8, Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 }; // (sweep radii: a thin cut, like the heat vision's)
 function kTail() {
   if (kTailCool > 0) return toast('Tail recharging');
@@ -746,10 +746,13 @@ function roarWave(p, F, s, dmg) { const m = new THREE.Mesh(roarGeo, roarMat.clon
 const ROAR_STEPS = [45, 90, 160, 240, 320];
 // (damage samples span the whole 30-degree cone the wave is drawn in)
 function roarHit(w, z) {
-  const F = w.F, s = w.s, R = _kv.set(F.z, 0, -F.x), at = (x, y) => { const q = w.p.clone().addScaledVector(F, z).addScaledVector(R, x); q.y = groundHeight(q.x, q.z) + y; return q; };
+  const F = w.F, s = w.s, R = _kv.set(F.z, 0, -F.x).clone(), at = (x, y) => { const q = w.p.clone().addScaledVector(F, z).addScaledVector(R, x); q.y = groundHeight(q.x, q.z) + y; return q; };
+  // strip: along 9 rays across the cone (3 bearings x 3 heights) find the first facade within 110 m and peel a
+  // shallow layer off it (6 m), so the roar flays fronts rather than cutting through structure
+  const strip = (s) => { for (const b of [-0.45, 0, 0.45]) { const d = F.clone().addScaledVector(R, b).normalize(); for (const y of [20, 42, 64]) for (let r = 16; r <= 110; r += 4) { const q = w.p.clone().addScaledVector(d, r); q.y = groundHeight(q.x, q.z) + y; if (city.cellAt(q.x, q.y, q.z)) { kSmash(q.addScaledVector(d, 2), 6 * s, d, 0.5); break; } } } };
   const glass = (r, ch) => { for (const x of [-0.5, -0.25, 0, 0.25, 0.5]) { const q = at(x * z, 40); for (const y of [18, 45, 80]) if (city.cellAt(q.x, groundHeight(q.x, q.z) + y, q.z) && city.hitB) city.reveal(city.hitB); city.shatter(q, r, F, ch * s); } };
-  if (z === 45 && s > 0.7) { for (const x of [-0.45, 0, 0.45]) for (const y of [22, 45, 68]) kSmash(at(x * z, y), 13 * s, F, s); }
-  else if (z === 90) { if (s > 0.8) for (const x of [-0.4, 0, 0.4]) kSmash(at(x * z, 40), 8, F, 0.6); glass(34, 0.9); const q = at(0, 1); traffic.hit(q, 30 * s, F); wrecks.hit(q, 30 * s, F); }
+  if (z === 45 && s > 0.6) strip(s);
+  else if (z === 90) { glass(34, 0.9); const q = at(0, 1); traffic.hit(q, 30 * s, F); wrecks.hit(q, 30 * s, F); }
   else if (z > 90) glass(34 + z * 0.07, [0, 0, 0.6, 0.4, 0.25][ROAR_STEPS.indexOf(z)]);
 }
 function updateRoarWaves(dt) {
@@ -847,7 +850,8 @@ function stepKaiju(dt) {
   kSphereHits(dt, x0, z0);
   // the banana rides along unseen (sound and the rest of the game measure from H.pos)
   kaiju.local(0, 40, 0, H.pos); H.vel.set(0, 0, 0);
-  if (kHeld) { const j = kaiju.bonePos('Jaw', _kp); kHeld.pos.copy(j); kHeld.pos.y -= 2; kHeld.quat.setFromAxisAngle(_kv.set(0, 1, 0), kaiju.face + Math.PI / 2); }
+  if (kHeld) { const j = kaiju.bonePos('Jaw', _kp); kHeld.pos.copy(j).addScaledVector(kaiju.fwd(_kd), 13); kHeld.pos.y -= 2; // (13 m ahead of the jaw bone: out in the teeth, not inside the head)
+    kHeld.quat.setFromAxisAngle(_kv.set(0, 1, 0), kaiju.face + Math.PI / 2); }
 }
 function kaijuCamera(dt) {
   camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
@@ -909,7 +913,7 @@ addEventListener('keydown', (e) => {
   if (kmode && started && !menuOpen) {
     keys.add(e.code); if (e.code === 'Space') e.preventDefault();
     if (e.code === 'Space' && !e.repeat) kStomp(); if (e.code === 'KeyE' && !e.repeat) kRoar(); if (e.code === 'KeyR') kHeadbutt(); if (e.code === 'KeyQ' && !e.repeat) kTail(); if (e.code === 'KeyF') kBite();
-    if (e.code === 'Digit1') kaiju.move('dance'); if (e.code === 'Digit2') kaiju.move('peacock');
+    if (e.code === 'Digit1' || e.code === 'Digit2') { if (kaiju.act?.name === 'dance' || kaiju.act?.name === 'peacock') kaiju.act = null; kaiju.move(e.code === 'Digit1' ? 'dance' : 'peacock'); } // (a new taunt cuts off the one playing)
     if (e.code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
     return;
   }
