@@ -710,7 +710,7 @@ function kHeadbutt() { kaiju.move('headbutt', [[0.6, (K) => { const F = K.fwd(_k
 // Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
 // carve along the tail's whole path; these extra hits also sweep low, under its arc.
 let kTailCool = 0;
-const TAIL_R = { Tail_02: 8, Tail_05: 6.5, Tail_08: 5, Tail_10: 4.5 }; // (sweep radii: a thin cut, like the heat vision's)
+const TAIL_R = { Tail_02: 8, Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 }; // (sweep radii: a thin cut, like the heat vision's)
 function kTail() {
   if (kTailCool > 0) return toast('Tail recharging');
   // the swing itself does the damage, through the tail's bone spheres (kSphereHits), thinned to a narrow cut: about
@@ -793,14 +793,14 @@ function kSphereHits(dt, x0, z0) {
   for (const S of kaiju.sph) {
     const sp = S.v.length(); S.cd -= dt;
     if (sp < 2.5 && !TRUNK.has(S.n)) continue;
-    if (kaiju.tailOn && S.n !== 'Tail_08' && S.n !== 'Tail_10') continue; // (the swipe spins the whole body, so every bone sweeps a ring; only the outer tail cuts, a ring ~2 blocks wide at ~55-65 m, or the rest guts a whole disc)
+    if (kaiju.tailOn && S.n !== 'Tail_05' && S.n !== 'Tail_08' && S.n !== 'Tail_10') continue; // (the swipe spins the whole body, so every bone sweeps a ring; only the outer tail cuts, a ring ~2 blocks wide at ~55-65 m, or the rest guts a whole disc)
     const dir = SWEEP.copy(S.v).divideScalar(sp || 1).clone(), gy = groundHeight(S.p.x, S.p.z);
     if (sp > 9 && (S.cd <= 0 || (kaiju.tailOn && TAIL_R[S.n]))) { // (a swinging tail sweeps every frame: no gaps in its cut)
       // sweep from last frame's spot to this one in steps of about the sphere's radius (at most 8)
       const R = TAIL_R[S.n] || S.r, L = S.p.distanceTo(S.q), n = Math.min(8, Math.max(1, Math.ceil(L / R)));
       for (let k = 1; k <= n; k++) {
         const p = _kp.copy(S.q).lerp(S.p, k / n);
-        if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { const kk = kDrag(); city.heroActing = true; const c = city.smash(p, R * 0.95, dir, 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; } S.cd = 0.06; }
+        if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { const kk = kDrag(); city.heroActing = true; const c = city.smash(p, R * 0.95, dir, kaiju.tailOn ? 2 : 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; } S.cd = 0.06; }
       }
     } else if (TRUNK.has(S.n) && kaiju.speed > 0.5 && city.cellAt(S.p.x + kaiju.fwd(_kd).x * S.r, S.p.y, S.p.z + _kd.z * S.r)) {
       // walking into anything smashes it (pushing is for the mouse: click and hold)
