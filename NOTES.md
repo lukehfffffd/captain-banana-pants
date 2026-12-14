@@ -162,6 +162,7 @@
 - v6.21: Cinder walk clip capped at 1.3x (was up to 2x, read as a run); no gallop hold after a run (straight back to the walk clip).
 - v6.22: Crestback attack-roar scream: no vibrato or 37 Hz ring-mod warble; starts at its top (2.4 kHz), holds 0.2 s, slides straight down to 900 Hz by 1.8 s.
 - v6.23: Cinder always runs (no walk). Space on a wall with the camera facing the wall: a ~45 m hop straight up it, gripping again (the leap off is only when the camera looks away from the wall).
+- v6.24: Kaiju vs kaiju. Both fight at once: the one you are not is AI (stepAI: closes in, punches, headbutts, tail, charged push, Crestback stomps, Cinder leaps and dives, leaps off walls at you; taunts when you are out). Blows land on the other's body spheres (kHit, once per move): smash = 22 m/s knockback + lean; charged push = 50-150 m slide by charge; tail = launched 100-200 m (jump to dodge it); Cinder's dive on Crestback = max push. Flung kaiju smash buildings they fly through, steer nothing till they land. 10 blows = asleep 20 s (lies on its side), then wakes. Bodies push apart (kVersus). A building Cinder clings to or stands on: toughness x3, smashes reaching it at 0.69 radius (1/3 volume), pushes 1/3. Banana flying into a kaiju at 45+ m/s bowls it over for 3 s (a hit). Tail cooldown per kaiju. Logic cost ~0.3-0.8 ms/frame headless.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

@@ -35,6 +35,7 @@ export class Kaiju {
   constructor(scene, fx, port, audio, cfg = CREST) {
     this.cfg = cfg; this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
     this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false; this.jumpT = -1;
+    this.kb = new THREE.Vector3(); this.tiltX = this.tiltZ = this.roll = this.lift = this.kbY = 0; this.hitsTaken = 0; this.flungT = 0; this.tailCool = 0;
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root);
   }
   // fetch the model only when it is first needed (it is ~4 MB)
@@ -73,7 +74,7 @@ export class Kaiju {
   // ---------- playable ----------
   // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
   enter() { this.jumpT = -1; this.tailOn = false; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.dive = false; if (this.mode2 !== 'wall') this.play('idle', 0.4); }
-  exit() { this.jumpT = -1; this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; if (this.mode2 === 'wall') this.play('wallHold', 0.3); else this.play('idle', 0.5); }
+  exit() { this.sleepT = 0; this.wakeTo = null; this.jumpT = -1; this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; if (this.mode2 === 'wall') this.play('wallHold', 0.3); else this.play('idle', 0.5); }
   get airborne() { return this.jumpT >= 0 || this.mode2 === 'air'; }
   // (the climber, standing idle somewhere when the other kaiju appears)
   async appear(x, z, yaw = 0) {
@@ -92,6 +93,7 @@ export class Kaiju {
   }
   release() { if (this.act?.holding) { this.act.holding = false; const a = this.act.a; a.timeScale = this.act.relSpeed ?? this.act.speed; if (a.time < this.act.holdAt) a.time = this.act.holdAt; } }
   control(dt, mx, mz, run, faceYaw = this.face, f = 0, r = 0) {
+    if (this.lift > 0 || this.flungT > 0) { mx = mz = 0; } // (flung: no steering till it lands)
     if (this.cfg.climber && this.mode2 !== 'ground') return this.mode2 === 'wall' ? this.ctlWall(dt, f, r) : this.ctlAir(dt, mx, mz);
     const A = this.act;
     if (A) {
@@ -147,7 +149,7 @@ export class Kaiju {
   // heading, if that points away). Keep Space held and it lands softly (or grips a wall); let go and it dives
   // for a ground pound (let go in the first 0.3 s: a full jump, then the dive from the top of it)
   jumpPress(camYaw) {
-    if (this.state !== 'play' || this.act) return false;
+    if (this.state !== 'play' || this.act || this.lift > 0 || this.flungT > 0) return false;
     this.vel = this.vel || new THREE.Vector3();
     if (this.mode2 === 'ground') {
       const sp = this.speed > 2 ? this.speed + 30 : 0; this.vel.set(Math.sin(this.mdir) * sp, 0, Math.cos(this.mdir) * sp); this.vy = 100; // (apex ~45 m; a moving take-off adds 30 m/s ahead)
@@ -178,7 +180,7 @@ export class Kaiju {
     if (this.wjT > 0 && (this.wjT -= dt) <= 0) this.jumpPose();
     if (this.cur === this.acts.jump && this.cur.time > 0.75 && this.vy > -10) this.cur.timeScale = 0; else if (this.cur === this.acts.jump) this.cur.timeScale = 1.6; // (tucked until it drops)
     this.noGrip = Math.max(0, (this.noGrip || 0) - dt);
-    if (!A && !this.dive && this.noGrip <= 0 && this.state === 'play' && this.catchWall(hs > 3 ? this.mdir : this.face)) return;
+    if (!A && !this.dive && this.noGrip <= 0 && this.flungT <= 0 && this.state === 'play' && this.catchWall(hs > 3 ? this.mdir : this.face)) return;
     // landing: on a roof or the ground
     const top = this.topBelow(this.x, this.z, this.y + 2);
     if (this.y <= top) {
@@ -322,7 +324,17 @@ export class Kaiju {
       }
       y += this.jumpY;
     }
-    this.root.rotation.order = 'YXZ'; this.root.position.y = y; this.root.rotation.x = lean; this.root.rotation.z = 0;
+    // kaiju vs kaiju (main.js kStruck): a blow's knockback carries it along the ground (in the air, the climber's
+    // own flight carries it); it leans away from the blow and springs back; asleep, it lies on its side
+    if (this.state === 'play' || this.state === 'sleep') {
+      // knocked into the air (kbY): it flies on its arc, barely slowing, and thuds down
+      if (this.kbY || this.lift > 0) { this.lift += this.kbY * dt; this.kbY -= G * dt; if (this.lift <= 0) { this.lift = 0; if (this.kbY < -20) this.onThud?.(this); this.kbY = 0; } }
+      const k = this.kb; if (k.lengthSq() > 0.01) { if (!(this.cfg.climber && this.mode2 !== 'ground')) { this.x += k.x * dt; this.z += k.z * dt; this.root.position.x = this.x; this.root.position.z = this.z; } k.multiplyScalar(Math.exp(-(this.lift > 0 ? 0.2 : 1.6) * dt)); }
+      const e = Math.exp(-2.5 * dt); this.tiltX *= e; this.tiltZ *= e; this.flungT -= dt;
+      if (this.state === 'sleep' && (this.sleepT -= dt) <= 0) { this.state = this.wakeTo || 'play'; if (!this.wakeTo) { this.hitsTaken = 0; this.onWake?.(this); } this.wakeTo = null; }
+    }
+    this.roll += ((this.state === 'sleep' ? 1.4 : 0) - this.roll) * Math.min(1, dt * 2.5);
+    this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.roll * 5 + this.lift; this.root.rotation.x = lean + this.tiltX; this.root.rotation.z = this.tiltZ + this.roll;
     this.mixer.update(dt);
     if (this.state === 'play') {
       this.root.updateMatrixWorld();
