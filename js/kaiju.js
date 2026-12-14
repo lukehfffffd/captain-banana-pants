@@ -5,7 +5,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WATER_Y, groundHeight, isWater } from './world.js';
-import { waterRipple } from './materials.js';
+import { waterRipple, U } from './materials.js';
+// at night the city lights them (faked: no light reaches only the kaiju): a warm sodium uplight from the streets,
+// strongest on what faces down, and a cool rim on the silhouette against the sky. Scaled by U.night.
+const cityGlow = (mats) => { for (const m of [mats].flat()) { if (!m || m.userData.glow) continue; m.userData.glow = true;
+  m.onBeforeCompile = (sh) => { sh.uniforms.uNight = U.night;
+    sh.fragmentShader = 'uniform float uNight;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      { vec3 nw = inverseTransformDirection(normal, viewMatrix); float up = 0.55 + 0.45 * max(0.0, -nw.y) + 0.15 * (1.0 - abs(nw.y));
+        float rim = pow(1.0 - max(0.0, dot(normal, normalize(vViewPosition))), 2.5);
+        outgoingLight += uNight * (diffuseColor.rgb * vec3(1.0, 0.62, 0.32) * up * 0.55 + vec3(0.30, 0.42, 0.75) * rim * 0.22); }
+      #include <opaque_fragment>`); }; m.needsUpdate = true; } };
 
 const G = 110; // the climber's gravity (m/s²): well over real, so a 45 m jump takes ~1.8 s, not 6
 const REACH = 27.4; // root to wall while clinging: where Cinder's hands and feet sit in the wall clips
@@ -60,7 +69,7 @@ export class Kaiju {
       return new GLTFLoader(mgr).loadAsync(`assets/${F}.json`);
     }).then((g) => {
       const m = g.scene;
-      this.bone = {}; this.rest = {}; m.traverse((o) => { if (o.isBone) this.rest[o.name] = o.position.clone(); if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone[this.cfg.B.HEAD];
+      this.bone = {}; this.rest = {}; m.traverse((o) => { if (o.isBone) this.rest[o.name] = o.position.clone(); if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; cityGlow(o.material); } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone[this.cfg.B.HEAD];
       // the body as spheres on bones (radius in metres): what it hits the city, the port and the traffic with
       this.ragInit();
       this.sph = this.cfg.sph.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
