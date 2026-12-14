@@ -1,5 +1,5 @@
 // audio.js: everything synthesised with Web Audio, started on the first click
-// Tunable sound parameters: [value, min, max, step]. The sound lab (js/soundlab.js, the ` key) edits these live
+// Tunable sound parameters: [value, min, max, step]. The sound lab (soundlab/, a standalone page) edits these live
 // and keeps them in localStorage; pasting them back here makes them the defaults.
 export const SND = {
   // the whole mix: a gentle dip where ears are most sensitive (and where harshness hurts), and a soft top cut

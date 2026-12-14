@@ -1232,7 +1232,7 @@ function smashAt(p, r, dir, fxl = 2, ry = r) {
     city.shatter(p, r * 1.8, dir, 0.25);
     fx.debris.push(p, r * 3, 14);
     frags.blast(p, r * 3, 10);
-    audio.hit(Math.min(6, n * 0.5)); lastSmashMs = performance.now(); // (no glass sound on smashes; this just marks when you last hit something, for the passing-glass tinkle) shake = Math.max(shake, Math.min(0.5, 0.1 + n * 0.02));
+    audio.hit(Math.min(6, n * 0.5)); lastSmashMs = performance.now(); // (no glass sound on smashes; this just marks when you last hit something, for the passing-glass tinkle)
   }
   return n;
 }

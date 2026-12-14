@@ -182,6 +182,7 @@
 - v6.41: night city glow on kaiju (kaiju.js cityGlow, onBeforeCompile on their materials): + U.night x (albedo x sodium orange x uplight weight 0.55 + cool rim 0.22). Fake, no real light.
 - v6.42: night glow cut to 10% (uplight 0.055, rim 0.022): subtle.
 - v6.43: efficiency pass. HUD text written 10x/s and only on change (main.js CPU 3.2%→1.9% of a fight frame). Tree trunks cast no shadow (−54k shadow tris). Wave patch (72k tris) hidden when no water within 440 m. Shader warm-up of the rarer building-material variants at load and at each K switch (mid-fight compiles 6→1; costs ~0.3 s background CPU at the switch). Tried a furniture distance cut: dropped, structure.js lod() already does it at 130 m.
+- v6.44: tidy. Removed js/soundlab.js (unused by the game; soundlab/ keeps its own copy) and sh.png from the repo; deleted the dead smash-shake code left inside a comment (main.js). No behaviour change.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
