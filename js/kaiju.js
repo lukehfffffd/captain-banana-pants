@@ -5,18 +5,20 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WATER_Y, groundHeight, isWater } from './world.js';
+import { waterRipple } from './materials.js';
 
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const HEIGHT = 74, DEPTH = 95; // (how far under the floor it starts)
+const SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9], ['Hip_L', 11], ['Hip_R', 11], ['Pelvis', 15], ['Chest', 16], ['Neck', 11], ['Skull', 10],
+  ['Elbow_L', 7], ['Elbow_R', 7], ['Wrist_L', 7], ['Wrist_R', 7], ['Tail_02', 10], ['Tail_05', 8], ['Tail_08', 7], ['Tail_10', 6]];
+const WALK = 26, RUN = 50; // m/s
 
 export class Kaiju {
   constructor(scene, fx, port, audio) {
     this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
     this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false;
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root);
-    this.foam = new THREE.Mesh(new THREE.RingGeometry(16, 40, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe8f0f0, transparent: true, opacity: 0, depthWrite: false }));
-    this.foam.renderOrder = 2; this.foam.visible = false; scene.add(this.foam);
   }
   // fetch the model only when it is first needed (it is ~4 MB)
   load() {
@@ -31,6 +33,8 @@ export class Kaiju {
     }).then((g) => {
       const m = g.scene;
       this.bone = {}; m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone.Skull;
+      // the body as spheres on bones (radius in metres): what it hits the city, the port and the traffic with
+      this.sph = SPH.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
       this.acts = {}; for (const c of g.animations) this.acts[c.name] = this.mixer.clipAction(c);
       this.acts.roar.setLoop(THREE.LoopOnce, 1); this.acts.roar.clampWhenFinished = true;
@@ -71,15 +75,15 @@ export class Kaiju {
     }
     // steering: turn toward the wanted heading, slowly; it walks where it faces
     const want = Math.hypot(mx, mz) > 0.1, slow = A ? 0.25 : 1;
-    if (want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 0.75 : 1.2) * dt * slow; this.face += Math.max(-tr, Math.min(tr, d)); }
-    const top = want ? (run ? 22 : 9) * slow : 0;
-    this.speed += Math.max(-8 * dt, Math.min((run ? 5 : 4) * dt, top - this.speed));
+    if (want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 1.1 : 1.7) * dt * slow; this.face += Math.max(-tr, Math.min(tr, d)); }
+    const top = want ? (run ? RUN : WALK) * slow : 0;
+    this.speed += Math.max(-22 * dt, Math.min((run ? 16 : 12) * dt, top - this.speed));
     this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (!this.act) {
       if (this.speed < 0.8) this.play('idle', 0.4);
-      else if (this.speed < 13) this.play('walk', 0.4, Math.max(0.5, this.speed / 8));
-      else this.play('run', 0.4, this.speed / 20);
+      else if (this.speed < WALK + 4) this.play('walk', 0.4, Math.min(1.7, Math.max(0.6, this.speed / 15)));
+      else this.play('run', 0.4, Math.min(1.8, this.speed / 30));
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
       if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
@@ -119,10 +123,11 @@ export class Kaiju {
       const r = sstep((t - 2.5) / 8.5), str = sstep((t - 7) / 2.5);
       y = this.floor - DEPTH * (1 - r); lean = 0.5 * (1 - str);
       if (t < 3.5 && Math.random() < dt * 30) this.spray(2, 30, 4); // (the boil)
+      if (t < 4.5 && Math.random() < dt * 2.5) waterRipple(this.x + (Math.random() - 0.5) * 50, this.z + (Math.random() - 0.5) * 50, 0.5 + t * 0.12);
       if (this.surged < 1 && t > 0.3) { this.surged = 1; this.port.surge(this.x, this.z, 0.3); this.onRumble?.(this); }
-      if (this.surged < 2 && t > 4.6) { this.surged = 2; this.port.surge(this.x, this.z, 1.3); this.spray(45, 28, 22); this.fx.ring(_v.set(this.x, WATER_Y, this.z), 170, 2.2, 0xd8e8f0); this.onBreach?.(this); }
+      if (this.surged < 2 && t > 4.6) { this.surged = 2; this.port.surge(this.x, this.z, 1.3); this.spray(45, 28, 22); waterRipple(this.x, this.z, 3); waterRipple(this.x, this.z, 2, 0.7); waterRipple(this.x + 15, this.z - 10, 1.5, 1.6); this.onBreach?.(this); }
       if (t > 4.5 && t < 12) this.stream(Math.round(dt * 90));
-      if (!this.roared && t > 9) { this.roared = true; this.play('roar', 0.5, 0.8); this.onRoar?.(this); this.port.surge(this.x, this.z, 0.5); }
+      if (!this.roared && t > 9) { this.roared = true; this.play('roar', 0.5, 0.8); this.onRoar?.(this); this.port.surge(this.x, this.z, 0.5); waterRipple(this.x, this.z, 1.2); }
       if (this.roared && t > 12.4) this.play('idle', 0.8);
       if (t > 14) { this.state = 'stand'; this.cine = false; this.onRisen?.(this); }
     } else if (this.state === 'play') {
@@ -131,9 +136,13 @@ export class Kaiju {
     }
     this.root.position.y = y; this.root.rotation.x = lean;
     this.mixer.update(dt);
-    const wet = isWater(this.x, this.z) && this.floor < WATER_Y - 1;
-    this.foamA = Math.max(0, Math.min(1, (this.foamA || 0) + (wet && t > 4.5 ? dt : -dt) * 0.6)); const fo = this.foamA; this.foam.visible = fo > 0;
-    this.foam.position.set(this.x, WATER_Y + 0.15, this.z); this.foam.material.opacity = 0.5 * fo; this.foam.scale.setScalar(1 + Math.sin(t * 1.3) * 0.06);
+    if (this.state === 'play') {
+      this.root.updateMatrixWorld();
+      for (const S of this.sph) { S.q.copy(S.p); S.b.getWorldPosition(S.p); if (!S.init) { S.q.copy(S.p); S.init = true; } S.v.copy(S.p).sub(S.q).divideScalar(Math.max(dt, 1e-3)); }
+      // a wake: while it wades, rings shed from its legs, closer together the faster it goes
+      this.wakeT = (this.wakeT || 0) - dt;
+      if (this.wakeT <= 0 && this.speed > 2 && isWater(this.x, this.z) && this.floor < WATER_Y - 1) { this.wakeT = Math.max(0.12, 0.5 - this.speed / 120); const c = Math.cos(this.face), sn = Math.sin(this.face), side = (this.wk = -(this.wk || 1)) * 9; waterRipple(this.x + side * c + sn * 8, this.z - side * sn + c * 8, 0.35 + this.speed / 70); }
+    }
   }
   // camera for the rise: low on the water off its front quarter, a slow push in, looking up at it
   camera(cam) {

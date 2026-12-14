@@ -5,6 +5,8 @@ import { LANES, PARKS, PORT_PARKS, PROMENADE } from './world.js';
 export const U = { night: { value: 0 }, day: { value: 1 }, time: { value: 0 }, dmg: { value: null },
   // ground-pound ripples (x, z, start time, amplitude) and craters (x, z, radius, depth)
   rip: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) },
+  // water ripples (x, z, start time, amplitude): rings that run out across the water with a foam crest
+  wrip: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -99, 0)) },
   cr: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 1, 0)) },
   // rubble mounds left by pancaked buildings: ma = (x, z, half width, half depth), mb = (height, yaw, start time, -)
   ma: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 1)) },
@@ -559,10 +561,10 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
 export function makeWaterMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0x1b3640, roughness: 0.07, metalness: 0.0, envMapIntensity: 1.3 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = U.time;
+    s.uniforms.uTime = U.time; s.uniforms.uWRip = U.wrip;
     patchVertex(s, 'varying vec3 vWW;', 'vWW = (modelMatrix * vec4(position,1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWW; uniform float uTime;\n${GLSL_UTIL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWW; uniform float uTime; uniform vec4 uWRip[16];\n${GLSL_UTIL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   vec2 q = vWW.xz*.08;
   float e = .25;
@@ -570,7 +572,29 @@ export function makeWaterMaterial() {
   float hx = vnoise(q + vec2(e,0.) + vec2(uTime*.12, uTime*.05)) + .5*vnoise((q+vec2(e,0.))*2.7 - vec2(uTime*.2, -uTime*.07));
   float hz = vnoise(q + vec2(0.,e) + vec2(uTime*.12, uTime*.05)) + .5*vnoise((q+vec2(0.,e))*2.7 - vec2(uTime*.2, -uTime*.07));
   vec3 wn = normalize(vec3((h0-hx)*.9, 1., (h0-hz)*.9));
+  // ripples: a packet of rings running outward at 24 m/s, stretching and fading as it goes; a white crest while
+  // young, and a churned patch at the centre of a big one
+  vec2 rg = vec2(0.); float foam = 0.;
+  for (int i = 0; i < 16; i++) {
+    vec4 R = uWRip[i]; float age = uTime - R.z;
+    if (age < 0. || age > 9. || R.w <= 0.) continue;
+    vec2 dv = vWW.xz - R.xy; float d = length(dv) + .01, x = d - age * 24.;
+    float w = 5. + age * 5., env = exp(-x * x / (2. * w * w)) * R.w * exp(-age * .4) * 30. / (30. + d);
+    float ph = x * .33, s = cos(ph) * env;
+    rg += dv / d * s;
+    foam += max(0., sin(ph)) * env * smoothstep(3.5, .5, age) * .8 + R.w * exp(-d * d / (400. * R.w)) * smoothstep(5., 0., age) * .35;
+  }
+  wn = normalize(wn + vec3(rg.x, 0., rg.y) * .7);
+  foam = clamp(foam * (.75 + .5 * vnoise(vWW.xz * .35 + uTime * .3)), 0., .85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .92), foam); roughnessFactor = mix(roughnessFactor, .8, foam);
   normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`);
   };
   return m;
+}
+
+// start a water ripple in whichever of the 16 slots holds the most faded one; amp ~0.3 a step, 1 a splash, 3 huge
+export function waterRipple(x, z, amp = 1, delay = 0) {
+  const t = U.time.value; let best = null, bs = 1e9;
+  for (const v of U.wrip.value) { const age = t - v.z, st = age > 9 ? 0 : age < 0 ? v.w : v.w * Math.exp(-age * 0.4); if (st < bs) { bs = st; best = v; } }
+  if (bs < amp) best.set(x, z, t + delay, amp);
 }

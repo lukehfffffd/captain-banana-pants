@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HARBOUR, WATER_Y, groundHeight, isWater } from './world.js';
+import { waterRipple } from './materials.js';
 
 const CL = 12.2, CH = 2.6, CW = 2.44; // a 40 ft box
 const COLS = [0xa8382c, 0x2f5d8a, 0x2f7a4a, 0xc9792c, 0x8a8f94, 0xd8cfbd, 0x7a3e2b, 0x1f6f78, 0xc9a227, 0x5a3f7a];
@@ -412,7 +413,7 @@ export class Port {
       S.rollV += 0.55 * k * Math.sign(_v.z || 1) * (0.4 + 0.6 * Math.abs(_v.z)); S.pitchV += 0.12 * k * _v.x; S.heaveV += 2.5 * k;
       if (S.anchored) S.drift.add(_v.set(S.g.position.x - x, 0, S.g.position.z - z).normalize().multiplyScalar(4 * k));
     }
-    this.fx.ring(P, 120 * strength, 1.6, 0xd8e8f0);
+    waterRipple(x, z, Math.min(3, strength * 1.5));
   }
   splash(p, big) {
     const f = this.fx.dust;
