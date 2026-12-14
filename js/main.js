@@ -75,6 +75,22 @@ const mats = {
 const fx = new FX(scene);
 const { specs } = genCity();
 const city = new City(scene, mats, fx, specs);
+// shader warm-up: the building materials' rarer variants (torn edges, ceilings, falling sections) would otherwise
+// compile at first use, a stall mid-fight. Compiled up front (in the background where the browser can), and again
+// each time the kaiju cutout is switched on or off (that switch recompiles the city's materials anyway).
+const warmScene = new THREE.Scene();
+{ const geo = new THREE.BoxGeometry(1, 1, 1), blk = mats.block({ value: new THREE.Vector4(0, 0, 1, 0) });
+  // (as the city uses them: facades and the shell without per-box colours, everything else with them)
+  for (const [key, m] of [...Object.entries(mats), ...Object.entries(blk)]) if (m && m.isMaterial) {
+    const im = new THREE.InstancedMesh(geo, m, 1); if (!/^(panel|shell)/.test(key)) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+    im.castShadow = im.receiveShadow = true; warmScene.add(im);
+  } }
+// (compiled against the render target the scene is drawn into: its colour space is part of each shader's key)
+const warmUp = () => {
+  const prev = renderer.getRenderTarget(); renderer.setRenderTarget(rt);
+  try { (renderer.compileAsync ? renderer.compileAsync(warmScene, camera, scene) : Promise.resolve(renderer.compile(warmScene, camera, scene))).catch(() => {}); } catch (e) { /* (a warm-up only) */ }
+  renderer.setRenderTarget(prev);
+};
 const wrecks = new Wrecks(scene, city);
 const traffic = new Traffic(scene, wrecks.mat, wrecks);
 wrecks.onCarve = (p, r, v) => traffic.hit(p, r, v, 0.5); // a flying wreck knocks half the cars it meets
@@ -179,8 +195,15 @@ let wavePatch = null;
   wavePatch = new THREE.Mesh(new THREE.PlaneGeometry(800, 800, 190, 190).rotateX(-Math.PI / 2), makeWaterMaterial(true));
   wavePatch.position.y = WATER_Y; wavePatch.visible = false; wavePatch.frustumCulled = false; wavePatch.receiveShadow = true; scene.add(wavePatch);
 }
+// is there any water under the patch? (sampled every 40 m over its 800 m, re-checked each 50 m the kaiju moves)
+function wetNear(x, z) {
+  const key = Math.round(x / 50) * 100003 + Math.round(z / 50); if (wetNear.key === key) return wetNear.v;
+  let v = false; for (let i = -440; i <= 440 && !v; i += 40) for (let j = -440; j <= 440; j += 40) if (isWater(x + i, z + j)) { v = true; break; }
+  wetNear.key = key; return (wetNear.v = v);
+}
 function updateWavePatch() {
-  const on = kaiju.state !== 'hidden' && kaiju.ready;
+  // (a 72k-triangle grid: on land with no water under it, it would only be drawn for nothing)
+  const on = kaiju.state !== 'hidden' && kaiju.ready && wetNear(kaiju.x, kaiju.z);
   wavePatch.visible = on; U.patch.value.w = on ? 1 : 0; if (!on) return;
   const st = 800 / 190, x = Math.round(kaiju.x / st) * st, z = Math.round(kaiju.z / st) * st;
   wavePatch.position.x = x; wavePatch.position.z = z; U.patch.value.set(x, z, 400, 1);
@@ -225,7 +248,7 @@ const scatter = genScatter();
     trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m);
     crowns.setColorAt(i, c.setHSL(0.22 + Math.random() * 0.08, 0.45, 0.22 + Math.random() * 0.1));
   });
-  for (const o of [trunks, crowns]) { o.castShadow = true; o.receiveShadow = true; scene.add(o); }
+  for (const o of [trunks, crowns]) { o.castShadow = o === crowns; o.receiveShadow = true; scene.add(o); } // (a trunk's shadow falls under its crown's: not worth drawing)
   // street lamps along grid streets
   const lamps = [];
   for (const x of [-800, -600, -400, -200, 0, 200, 400, 600, 800]) for (let z = -630; z < 410; z += 30) for (const s of [-1, 1]) lamps.push([x + s * 16, z + 15]);
@@ -696,7 +719,7 @@ kaiju.onRisen = () => { if (started) kaijuEnter(); };
 function kaijuEnter() {
   kaiju = crest;
   if (!kaiju.ready || !['stand', 'play', 'sleep'].includes(kaiju.state)) return;
-  if (kaiju.state === 'stand') kaiju.enter(); else { kaiju.act = null; kaiju.roam = null; } kmode = true; audio.background(true); setCutout(true); kLift = 0; wrecks.velScale = 0.34; port.velScale = 0.5; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
+  if (kaiju.state === 'stand') kaiju.enter(); else { kaiju.act = null; kaiju.roam = null; } kmode = true; audio.background(true); setCutout(true); warmUp(); kLift = 0; wrecks.velScale = 0.34; port.velScale = 0.5; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
   if (cinder.ready && cinder.state === 'stand') cinder.enter();
   yaw = kaiju.face; pitch = -0.12;
   toast('You are Crestback. Find the soccer and wreck it! (K: back to the banana)');
@@ -704,7 +727,7 @@ function kaijuEnter() {
 function kaijuExit() {
   if (kHeld) kThrow(true);
   for (const K of [crest, cinder]) if (K.state === 'play' || K.state === 'sleep') K.exit();
-  kmode = false; kaiju = crest; wrecks.velScale = 1; port.velScale = 1; audio.background(false); setCutout(false); hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
+  kmode = false; kaiju = crest; wrecks.velScale = 1; port.velScale = 1; audio.background(false); setCutout(false); warmUp(); hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
 }
 // K, in kaiju mode: Crestback hands over to Cinder (where he stands), Cinder back to the banana
 function kaijuSwitch(K) {
@@ -1453,26 +1476,32 @@ const fmtT = (t) => (t >= 1e6 ? (t / 1e6).toFixed(2) + ' Mt' : t >= 1e4 ? (t / 1
 let toastT = 0;
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); toastT = 2.2; }
 let lastAfford = 0;
+// (a text write re-lays out the page even when the text is the same: write only what changed)
+const _ht = {}; const setT = (id, s) => { if (_ht[id] !== s) { _ht[id] = s; $(id).textContent = s; } };
 function hud(dt) {
   { const c = kaiju.cine; if (c !== hud.cine) { hud.cine = c; $('hud').style.opacity = c ? 0 : ""; } } // (the cutscene plays clean)
-  $('tonnes').textContent = fmtT(city.tonnes);
-  $('wallet').textContent = fmtT(wallet());
-  $('lev').textContent = city.levelled;
-  $('pct').textContent = ((city.cells / city.totalCells) * 100).toFixed(2) + '%';
-  $('clock').textContent = sky.timeString();
-  { const v = kmode ? kaiju.speed : H.vel.length(); $('spd').textContent = Math.round(v * 3.6) + ' km/h · ' + Math.round(v) + ' m/s'; $('fps').textContent = Math.round(1000 / rawMs) + ' fps'; } // (testing readouts: in kaiju mode, the kaiju's speed)
-  $('alt').textContent = Math.round(H.pos.y - groundHeight(H.pos.x, H.pos.z)) + ' m';
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
+  // the bar: every frame, it moves
+  const kc = !kmode ? -1 : kaiju.act?.holding ? Math.min(1, (kaiju.act.charge || 0) / 1.0) : kaiju.tailCool > 0 ? 1 - kaiju.tailCool / 10 : -1; // (the kaiju's wind-up and the tail's recharge use the same bar)
+  const charging = kc >= 0 || (!kmode && lv('charge') && lmb && lmbT > 0.1);
+  if (charging !== hud.chg) { hud.chg = charging; $('chargeWrap').classList.toggle('on', !!charging); }
+  { const w = charging ? Math.min(100, (kc >= 0 ? kc : lmbT / 1.2) * 100).toFixed(1) + '%' : '0%'; if (w !== hud.w) { hud.w = w; $('charge').style.width = w; } }
+  // the readouts: ten times a second is plenty
+  if ((hud.t = (hud.t || 0) - dt) > 0) return; hud.t = 0.1;
+  setT('tonnes', fmtT(city.tonnes));
+  setT('wallet', fmtT(wallet()));
+  setT('lev', String(city.levelled));
+  setT('pct', ((city.cells / city.totalCells) * 100).toFixed(2) + '%');
+  setT('clock', sky.timeString());
+  // (testing readouts: in kaiju mode, the kaiju's speed)
+  { const v = kmode ? kaiju.speed : H.vel.length(); setT('spd', Math.round(v * 3.6) + ' km/h · ' + Math.round(v) + ' m/s'); setT('fps', Math.round(1000 / rawMs) + ' fps'); }
+  setT('alt', Math.round(H.pos.y - groundHeight(H.pos.x, H.pos.z)) + ' m');
   const afford = UPG.filter((u) => lv(u.id) < u.costs.length && u.costs[lv(u.id)] <= wallet()).length;
   if (afford > lastAfford) toast('Upgrade ready. Press Tab.');
   lastAfford = afford;
-  $('tabhint').classList.toggle('glow', afford > 0);
+  if ((afford > 0) !== hud.gl) { hud.gl = afford > 0; $('tabhint').classList.toggle('glow', hud.gl); }
   const bar = kmode ? (kaiju === cinder ? GBAR : KBAR) : UPG.filter((u) => ['grab', 'pound', 'heat', 'charge', 'meteor'].includes(u.id)).map((u) => `<span class="ab ${lv(u.id) ? '' : 'off'}"><b>${u.key}</b> ${u.name}</span>`).join('');
   if (bar !== hud.bar) { $('abar').innerHTML = bar; hud.bar = bar; }
-  const kc = !kmode ? -1 : kaiju.act?.holding ? Math.min(1, (kaiju.act.charge || 0) / 1.0) : kaiju.tailCool > 0 ? 1 - kaiju.tailCool / 10 : -1; // (the kaiju's wind-up and the tail's recharge use the same bar)
-  const charging = kc >= 0 || (!kmode && lv('charge') && lmb && lmbT > 0.1);
-  $('chargeWrap').classList.toggle('on', !!charging);
-  $('charge').style.width = charging ? Math.min(100, (kc >= 0 ? kc : lmbT / 1.2) * 100) + '%' : '0%';
-  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
 }
 function renderMenu() {
   $('mwallet').textContent = fmtT(wallet());
@@ -1624,6 +1653,7 @@ function frame(now) {
   hud(dt);
   composer.render();
 }
+warmUp();
 requestAnimationFrame(frame);
 // the AI kaiju's damage sounds muffled: the city's crack/clap/collapse sounds from wreckage nearer an AI kaiju than
 // to you (any kaiju, as the banana) go through the muffle too
@@ -1640,4 +1670,4 @@ requestAnimationFrame(frame);
   const wrap = (key, at) => { const f = city[key]; if (!f) return; city[key] = (...a) => { const p = at(...a), m = p && aiNear(p.x, p.z); if (m && !kmode && key !== 'onChunk' && Math.random() < 0.6) return; if (m) audio.muffleOn(kmode ? 0.75 : 0.4); try { return f(...a); } finally { if (m) audio.muffleOff(); } }; };
   wrap('onCreak', (b) => ({ x: b.x0 + b.W / 2, z: b.z0 + b.D / 2 })); wrap('onCrack', (p) => p); wrap('onClap', (p) => p); wrap('onFloorBeat', (c) => c.pos); wrap('onChunk', (c) => c.pos);
 }
-window.__game = { kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { renderer, kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
