@@ -660,7 +660,7 @@ function kaijuRise() {
 // ---------- kaiju mode: you are Crestback ----------
 // LMB punch and the held charged punch PUSH (a whole building goes over); running into things, the headbutt, the
 // tail and the stomp SMASH. F bites a container, car or tram and F again flings it. K hands back to the banana.
-const KBAR = [['Click', 'Push'], ['Hold', 'Charged push'], ['F', 'Bite'], ['Space', 'Jump & stomp'], ['E', 'Roar'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['1 2', 'Taunt'], ['K', 'Banana']].map(([k, n]) => `<span class="ab"><b>${k}</b> ${n}</span>`).join('');
+const KBAR = [['Click', 'Punch'], ['Hold', 'Charged push'], ['F', 'Bite'], ['Space', 'Jump & stomp'], ['E', 'Roar'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['1 2', 'Taunt'], ['K', 'Banana']].map(([k, n]) => `<span class="ab"><b>${k}</b> ${n}</span>`).join('');
 let kLift = 0;
 let kmode = false, kDown = 0, kSide = 0, kHeld = null, kSmashT = 0;
 const _kv = new THREE.Vector3(), _kd = new THREE.Vector3(), _kp = new THREE.Vector3();
@@ -693,10 +693,18 @@ function kPush(p, dir, force) {
   if (r === 'over') { audio.strain(1.5, d, 2.5, pn); shake = Math.max(shake, 0.6); }
   return r;
 }
+// click: punches chain left-right. A click once the current fist has landed (0.5 s into the clip) cuts its
+// follow-through and throws the other; a click before that is queued (one deep) and thrown the moment it lands.
+let kPunchQ = false;
+const isPunch = (A) => A && (A.name === 'smashLeft' || A.name === 'smashRight');
 function kPunch() {
+  const A = kaiju.act;
+  if (isPunch(A)) { if (A.a.time < 0.5) { kPunchQ = true; return; } kaiju.act = null; }
+  kPunchQ = false;
   const s = (kSide ^= 1) ? 1 : -1, F = kaiju.fwd(_kd).clone();
-  // the swing reaches furthest forward at ~0.5 s (hand ~37 m up, 46 m ahead): push where the hand is, then a little beyond
-  kaiju.move(s > 0 ? 'smashLeft' : 'smashRight', [[0.5, (K) => { const h = K.bonePos(s > 0 ? 'Wrist_L' : 'Wrist_R', _kp).clone(); if (kPush(h, F, 450) === null) kPush(h.addScaledVector(F, 10), F, 450); }]]);
+  // a smash: the swing reaches furthest forward at ~0.5 s (hand ~37 m up, 46 m ahead); the body's own spheres carve as
+  // it lunges, and the fist lands a hard hit where it is and just beyond
+  kaiju.move(s > 0 ? 'smashLeft' : 'smashRight', [[0.5, (K) => { const h = K.bonePos(s > 0 ? 'Wrist_L' : 'Wrist_R', _kp).clone(); kSmash(h, 12, F, 1); kSmash(h.addScaledVector(F, 12), 10, F, 1); }]], 1.3);
 }
 function kChargeStart() {
   const F = new THREE.Vector3();
@@ -704,14 +712,15 @@ function kChargeStart() {
     K.fwd(F); const c = Math.min(1, (A.charge || 0) / 1.5), force = 1500 + 7000 * c;
     let hit = null; for (const z of [30, 40, 50]) for (const y of [35, 55]) if (hit === null) hit = kPush(K.local(-10, y, z, _kp), F, force);
     const g = K.local(-9, 0, 28, _kp.clone()); g.y = groundHeight(g.x, g.z) + 1; shockwave(g, 14 + 14 * c, 1 + c);
-  }]], 1, 2.3);
+  }]], 2.4, 2.3); // (the wind-up plays 2.4x: arms up and holding in under a second)
+  if (kaiju.act?.name === 'chargeUpPunch') kaiju.act.relSpeed = 1.2;
 }
 function kStomp() { if (kaiju.move('powerJumpStomp', [[1.4, (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 31, 2.15); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } }]])) { kaiju.act.free = true; kaiju.act.D = 1.55; } } // full steering through the jump; walks straight on after landing
 function kHeadbutt() { kaiju.move('headbutt', [[0.65, (K) => { const F = K.fwd(_kd).clone(); kSmash(K.local(0, 44, 30, _kp.clone()), 13, F, 1.5); kSmash(K.local(0, 28, 32, _kp.clone()), 12, F, 1.5); }]]); }
 // Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
 // carve along the tail's whole path; these extra hits also sweep low, under its arc.
 let kTailCool = 0;
-const PUSH_MOVES = new Set(['smashLeft', 'smashRight', 'chargeUpPunch']);
+const PUSH_MOVES = new Set(['chargeUpPunch']);
 const TAIL_R = { Tail_02: 8, Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 }; // (sweep radii: a thin cut, like the heat vision's)
 function kTail() {
   if (kTailCool > 0) return toast('Tail recharging');
@@ -825,7 +834,8 @@ function stepKaiju(dt) {
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
-  if (lmb && !kaiju.act && performance.now() - kDown > 300) kChargeStart();
+  if (lmb && !kaiju.act && performance.now() - kDown > 180) kChargeStart();
+  if (kPunchQ && (!kaiju.act || (isPunch(kaiju.act) && kaiju.act.a.time >= 0.5))) kPunch(); // (the queued punch)
   const x0 = kaiju.x, z0 = kaiju.z;
   kaiju.control(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'), yaw);
   // the body meets the world as spheres on its bones (legs, knees, hips, torso, head, arms, tail). A sphere moving

@@ -67,7 +67,7 @@ export class Kaiju {
     this.act = { name, a, D: a.getClip().duration, hits: hits.map(([t, fn]) => ({ t, fn, done: false })), holdAt, holding: !!holdAt, speed };
     return true;
   }
-  release() { if (this.act?.holding) { this.act.holding = false; const a = this.act.a; a.timeScale = this.act.speed; if (a.time < this.act.holdAt) a.time = this.act.holdAt; } }
+  release() { if (this.act?.holding) { this.act.holding = false; const a = this.act.a; a.timeScale = this.act.relSpeed ?? this.act.speed; if (a.time < this.act.holdAt) a.time = this.act.holdAt; } }
   control(dt, mx, mz, run, faceYaw = this.face) {
     const A = this.act;
     if (A) {

@@ -145,6 +145,7 @@
 - v6.04: new Crestback model (K2: 38k tris, same skeleton; new walk 1.08 s, gallop 0.61 s, strafeLeft/Right 1.24 s; longer smashes). Fresh locomotion: walk 100 km/h, gallop 300 km/h (clip paces measured from the planted foot: 26.6, 80, strafe 10.7 m/s), strafe 16, back 13 m/s; clip chosen by path angle to facing (side >~49 deg, back, fwd; gallop above 46 m/s), timeScale = speed / pace. Removed: leg stretch (L), hip twist, lean/bob/bank (in git at v6.03 if wanted back). Smash push now at the wrist at 0.5 s; headbutt 0.65 s.
 - v6.05: a gallop slowed by a building keeps galloping (clip down to 0.3x) for up to 1.5 s before standing up to a walk (gHold).
 - v6.06: click/hold are push-only: during smashLeft/Right and chargeUpPunch only the legs (Ankle, Knee spheres) smash; the K2 punch clip throws chest, head, arms and tail fast enough to smash (4 punches: 5.7 kt to 1.9 kt).
+- v6.07: click is a punch (smash): fist kSmash 12 + 10 m beyond at the wrist at 0.5 s, body spheres carve too; punches chain L/R (a click after the hit cuts the follow-through, one queued click before it), clip at 1.3x: a punch every ~0.4 s. Hold: charge starts after 180 ms (was 300) and the wind-up plays 2.4x (arms up and holding in ~1 s, was ~2.6 s), strike at 1.2x. Only the charged push is push-only now.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
