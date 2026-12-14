@@ -15,12 +15,13 @@ const WADE = WATER_Y - 30; // (its feet, standing in open water: about half of i
 const SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9], ['Hip_L', 11], ['Hip_R', 11], ['Pelvis', 15], ['Chest', 16], ['Neck', 11], ['Skull', 10],
   ['Elbow_L', 7], ['Elbow_R', 7], ['Wrist_L', 7], ['Wrist_R', 7], ['Tail_02', 10], ['Tail_05', 8], ['Tail_08', 7], ['Tail_10', 6]];
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
+const STRIDE = 1.3; // long legs: fore-aft stretch of the clip's foot motion
 const WALK = 72, RUN = 105; // m/s (buildings slow it down: see main.js kSphereHits)
 
 export class Kaiju {
   constructor(scene, fx, port, audio) {
     this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
-    this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false;
+    this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false; this.longLegs = true;
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root);
   }
   // fetch the model only when it is first needed (it is ~4 MB)
@@ -35,7 +36,7 @@ export class Kaiju {
       return new GLTFLoader(mgr).loadAsync('assets/crestback.json');
     }).then((g) => {
       const m = g.scene;
-      this.bone = {}; m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone.Skull;
+      this.bone = {}; this.rest = {}; m.traverse((o) => { if (o.isBone) this.rest[o.name] = o.position.clone(); if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone.Skull;
       // the body as spheres on bones (radius in metres): what it hits the city, the port and the traffic with
       this.sph = SPH.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
@@ -44,6 +45,7 @@ export class Kaiju {
       this.ready = true;
     }).catch((e) => { this.loading = null; throw e; }));
   }
+  stride() { return this.longLegs ? STRIDE : 1; } // (a longer step covers more ground: the clip runs slower for the same speed)
   play(name, fade = 0.4, speed = 1, force = false) {
     const a = this.acts?.[name]; if (!a) return;
     if (a === this.cur && !force) { a.timeScale = speed; return; }
@@ -96,8 +98,8 @@ export class Kaiju {
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (!this.act) {
       if (this.speed < 0.8) this.play('idle', 0.4);
-      else if (this.speed < WALK + 4 || this.legBack) this.play('walk', 0.25, Math.min(2.5, Math.max(0.8, this.speed / 26)) * (this.legBack ? -1 : 1));
-      else this.play('run', 0.25, Math.min(2.7, this.speed / 38));
+      else if (this.speed < WALK + 4 || this.legBack) this.play('walk', 0.25, Math.min(2.5, Math.max(0.8, this.speed / (26 * this.stride()))) * (this.legBack ? -1 : 1));
+      else this.play('run', 0.25, Math.min(2.7, this.speed / (38 * this.stride())));
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
       if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
@@ -112,6 +114,23 @@ export class Kaiju {
       b.parent.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_up, -this.legYaw * 0.5);
       b.quaternion.premultiply(_q3.copy(_q1).invert().multiply(_q2).multiply(_q1)); b.updateMatrixWorld(true);
     }
+  }
+  // long legs (L toggles, for comparison with the model as made). The rig moves knee, hock and ankle by translation
+  // (a deep zig-zag: hip at 22 m, knee 8 m forward, hock 11 m back). After the clip poses them, each joint's rest
+  // offset is made longer and straighter (vertical x1.4, fore-aft x0.65) and the clip's motion about it is stretched
+  // fore-aft by STRIDE (a longer reach per step); the pelvis rises by what the legs gained, so the feet still land.
+  stretchLegs() {
+    const P = this.bone.Pelvis; if (!P) return;
+    if (!this.legRest) { this.legRest = []; for (const s of ['L', 'R']) for (const n of ['Knee_', 'Hock_', 'Ankle_']) { const b = this.bone[n + s]; if (b) this.legRest.push([b, this.rest[b.name]]); } }
+    this.lg = [[P, P.position.clone()]];
+    let rise = 0;
+    for (const [b, r] of this.legRest) {
+      this.lg.push([b, b.position.clone()]);
+      const dx = b.position.x - r.x, dy = b.position.y - r.y, dz = b.position.z - r.z;
+      b.position.set(r.x + dx, r.y * 1.4 + dy * 1.15, r.z * 0.65 + dz * STRIDE);
+      rise -= r.y * 0.4;
+    }
+    P.position.y += rise / 2; // (two legs, one pelvis)
   }
   wet() { return isWater(this.x, this.z) && !this.port.inQuay(this.x, this.z) && groundHeight(this.x, this.z) < WATER_Y - 1; }
   head(out = _v) { if (!this.skull) return out.set(this.x, HEIGHT, this.z); this.root.updateMatrixWorld(); return this.skull.getWorldPosition(out); }
@@ -170,7 +189,9 @@ export class Kaiju {
     if (this.state === 'play') { const v = Math.min(1, this.speed / RUN), c = this.cur?.time ?? 0, D = this.cur?.getClip().duration || 1; lean = 0.2 * v * v; this.bank += ((-this.turnW * 0.09 * v) - this.bank) * Math.min(1, dt * 5); y -= Math.abs(Math.sin(c / D * Math.PI * 2)) * 1.6 * v; }
     this.root.rotation.order = 'YXZ'; this.root.position.y = y; this.root.rotation.x = lean; this.root.rotation.z = this.state === 'play' ? this.bank : 0;
     if (this.tw) { for (const [b, q] of this.tw) b.quaternion.copy(q); this.tw = null; } // (undo last frame's twist: a clip may not key these bones)
+    if (this.lg) { for (const [b, v] of this.lg) b.position.copy(v); this.lg = null; } // (and last frame's leg stretch)
     this.mixer.update(dt);
+    if (this.longLegs) this.stretchLegs();
     if (this.state === 'play' && Math.abs(this.legYaw) > 0.01) this.twist();
     if (this.state === 'play') {
       this.root.updateMatrixWorld();

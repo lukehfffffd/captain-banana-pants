@@ -701,7 +701,7 @@ function kChargeStart() {
   const F = new THREE.Vector3();
   kaiju.move('chargeUpPunch', [[2.85, (K, A) => {
     K.fwd(F); const c = Math.min(1, (A.charge || 0) / 1.5), force = 1500 + 7000 * c;
-    let hit = null; for (const z of [30, 40, 50]) for (const y of [20, 40]) if (hit === null) hit = kPush(K.local(-10, y, z, _kp), F, force);
+    let hit = null; for (const z of [30, 40, 50]) for (const y of [35, 55]) if (hit === null) hit = kPush(K.local(-10, y, z, _kp), F, force);
     const g = K.local(-9, 0, 28, _kp.clone()); g.y = groundHeight(g.x, g.z) + 1; shockwave(g, 14 + 14 * c, 1 + c);
   }]], 1, 2.3);
 }
@@ -893,6 +893,7 @@ addEventListener('keydown', (e) => {
   if (kmode && started && !menuOpen) {
     keys.add(e.code); if (e.code === 'Space') e.preventDefault();
     if (e.code === 'Space' && !e.repeat) kStomp(); if (e.code === 'KeyE' && !e.repeat) kRoar(); if (e.code === 'KeyR') kHeadbutt(); if (e.code === 'KeyQ' && !e.repeat) kTail(); if (e.code === 'KeyF') kBite();
+    if (e.code === 'KeyL' && !e.repeat) { kaiju.longLegs = !kaiju.longLegs; toast(kaiju.longLegs ? 'Long legs' : 'Legs as modelled'); }
     if (e.code === 'Digit1') kaiju.move('dance'); if (e.code === 'Digit2') kaiju.move('peacock');
     if (e.code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
     return;
