@@ -7,18 +7,33 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WATER_Y, groundHeight, isWater } from './world.js';
 import { waterRipple } from './materials.js';
 
+const G = 40; // the climber's gravity (m/s²): kaiju-scale jumps read better a little floaty
+const REACH = 27.4; // root to wall while clinging: where Cinder's hands and feet sit in the wall clips
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const HEIGHT = 74, DEPTH = 95; // (how far under the floor it starts)
 const JUMP = 45; // (jump height: its shoulders)
 const WADE = WATER_Y - 30; // (its feet, standing in open water: about half of it under)
-const SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9], ['Hip_L', 11], ['Hip_R', 11], ['Pelvis', 15], ['Chest', 16], ['Neck', 11], ['Skull', 10],
+const CREST_SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9], ['Hip_L', 11], ['Hip_R', 11], ['Pelvis', 15], ['Chest', 16], ['Neck', 11], ['Skull', 10],
   ['Elbow_L', 7], ['Elbow_R', 7], ['Wrist_L', 7], ['Wrist_R', 7], ['Tail_02', 10], ['Tail_05', 8], ['Tail_08', 7], ['Tail_10', 6]];
-const WALK = 27.8, RUN = 83.3, STRAFE = 16, BACK = 13; // m/s: walk 100 km/h, gallop 300 km/h (the clips' own paces: 26.6 and 80) // m/s (buildings slow it down: see main.js kSphereHits)
+// each character: its files, body spheres, bone names main.js asks for, speeds (m/s) and its clips' natural paces
+// (the planted foot's speed, measured). Crestback: walk 100 km/h, gallop 300 (paces 26.6 and 80).
+export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: { WL: 'Wrist_L', WR: 'Wrist_R', JAW: 'Jaw', HEAD: 'Skull', AL: 'Ankle_L', AR: 'Ankle_R', LEG: ['Ankle', 'Knee'], TRUNK: ['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], TAIL: { Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 } },
+  walk: 27.8, run: 83.3, strafe: 16, back: 13, pace: { walk: 26.6, run: 80, strafe: 10.7 }, gallopAt: 46,
+  // move timings (clip seconds): fist furthest forward, charge wind-up top and strike, headbutt, bite, fling; held item offset (ahead, up) from the jaw
+  T: { punch: 0.5, punchSpeed: 1.3, holdAt: 2.3, strike: 2.85, windSpeed: 3.2, relSpeed: 1.2, head: 0.65, bite: 0.55, fling: 0.45, hold: [13, -2] } };
+// Cinder, the gecko (assets/cinder.*: 74 m to the casque, upright, 20 clips incl. wall catch/hold/climb 4 ways/wall jump):
+// walk 80 km/h, run 250, climb 100 any way. No strafe clips: it turns to face where it goes.
+export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMove: true, turn: 5,
+  sph: [['FootL', 6], ['FootR', 6], ['KneeL', 8], ['KneeR', 8], ['ThighL', 9], ['ThighR', 9], ['Pelvis', 12], ['Spine', 12], ['ShoulderL', 9], ['ShoulderR', 9], ['Casque', 10],
+    ['ElbowL', 6], ['ElbowR', 6], ['WristL', 6], ['WristR', 6], ['Tail02', 9], ['Tail05', 7], ['Tail08', 6], ['Tail11', 5]],
+  B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 7, Tail08: 6.5, Tail11: 5.5 } },
+  walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5,
+  T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12, -8] } };
 
 export class Kaiju {
-  constructor(scene, fx, port, audio) {
-    this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
+  constructor(scene, fx, port, audio, cfg = CREST) {
+    this.cfg = cfg; this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
     this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false; this.jumpT = -1;
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root);
   }
@@ -27,19 +42,20 @@ export class Kaiju {
     if (this.loading) return this.loading;
     // (the geometry buffer ships as base64 text, since the artifact host serves no raw binary; it is decoded here
     // and handed to the loader in place of crestback.bin)
-    return (this.loading = fetch('assets/crestback-buf.txt').then((r) => r.text()).then((t) => {
+    const F = this.cfg.file;
+    return (this.loading = fetch(`assets/${F}-buf.txt`).then((r) => r.text()).then((t) => {
       const s = atob(t.replace(/\s+/g, '')), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
       const blob = URL.createObjectURL(new Blob([u])), mgr = new THREE.LoadingManager();
-      mgr.setURLModifier((url) => (url.endsWith('crestback.bin') ? blob : url));
-      return new GLTFLoader(mgr).loadAsync('assets/crestback.json');
+      mgr.setURLModifier((url) => (url.endsWith(F + '.bin') ? blob : url));
+      return new GLTFLoader(mgr).loadAsync(`assets/${F}.json`);
     }).then((g) => {
       const m = g.scene;
-      this.bone = {}; this.rest = {}; m.traverse((o) => { if (o.isBone) this.rest[o.name] = o.position.clone(); if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone.Skull;
+      this.bone = {}; this.rest = {}; m.traverse((o) => { if (o.isBone) this.rest[o.name] = o.position.clone(); if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone[this.cfg.B.HEAD];
       // the body as spheres on bones (radius in metres): what it hits the city, the port and the traffic with
-      this.sph = SPH.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
+      this.sph = this.cfg.sph.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
       this.acts = {}; for (const c of g.animations) this.acts[c.name] = this.mixer.clipAction(c);
-      this.acts.roar.setLoop(THREE.LoopOnce, 1); this.acts.roar.clampWhenFinished = true;
+      if (this.acts.roar) { this.acts.roar.setLoop(THREE.LoopOnce, 1); this.acts.roar.clampWhenFinished = true; }
       this.ready = true;
     }).catch((e) => { this.loading = null; throw e; }));
   }
@@ -56,19 +72,27 @@ export class Kaiju {
 
   // ---------- playable ----------
   // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
-  enter() { this.jumpT = -1; this.tailOn = false; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
-  exit() { this.jumpT = -1; this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
+  enter() { this.jumpT = -1; this.tailOn = false; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.dive = false; if (this.mode2 !== 'wall') this.play('idle', 0.4); }
+  exit() { this.jumpT = -1; this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; if (this.mode2 === 'wall') this.play('wallHold', 0.3); else this.play('idle', 0.5); }
+  get airborne() { return this.jumpT >= 0 || this.mode2 === 'air'; }
+  // (the climber, standing idle somewhere when the other kaiju appears)
+  async appear(x, z, yaw = 0) {
+    await this.load();
+    this.x = x; this.z = z; this.yaw = this.face = yaw; this.y = this.floor = groundHeight(x, z); this.mode2 = 'ground';
+    this.state = 'stand'; this.root.visible = true; this.root.position.set(x, this.floor, z); this.root.rotation.set(0, yaw, 0); this.cur = null; this.play('idle', 0);
+  }
   // a one-shot move. hits: [[animTime, fn], ...] fire once as the clip passes them; holdAt: the clip pauses there
   // while this.act.holding is true (the charged punch's wind-up)
   move(name, hits = [], speed = 1, holdAt = 0) {
-    if (this.state !== 'play' || this.act) return false;
+    if (this.state !== 'play' || this.act || this.mode2 === 'wall') return false;
     const a = this.acts[name]; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
     this.play(name, 0.15, speed, true);
     this.act = { name, a, D: a.getClip().duration, hits: hits.map(([t, fn]) => ({ t, fn, done: false })), holdAt, holding: !!holdAt, speed };
     return true;
   }
   release() { if (this.act?.holding) { this.act.holding = false; const a = this.act.a; a.timeScale = this.act.relSpeed ?? this.act.speed; if (a.time < this.act.holdAt) a.time = this.act.holdAt; } }
-  control(dt, mx, mz, run, faceYaw = this.face) {
+  control(dt, mx, mz, run, faceYaw = this.face, f = 0, r = 0) {
+    if (this.cfg.climber && this.mode2 !== 'ground') return this.mode2 === 'wall' ? this.ctlWall(dt, f, r) : this.ctlAir(dt, mx, mz);
     const A = this.act;
     if (A) {
       const a = A.a; if (A.holding) { A.charge = (A.charge || 0) + dt / (this.bTime || 1); if (a.time >= A.holdAt) { a.time = A.holdAt; a.timeScale = 0; } } // (charge counts from the press, in real time even in bullet time)
@@ -77,34 +101,152 @@ export class Kaiju {
     }
     // steering: the body turns to the camera's heading; the path (mdir) swings round faster, so a strafe starts at once
     const want = Math.hypot(mx, mz) > 0.1, slow = A && !A.free ? 0.55 : 1;
+    const C = this.cfg; if (C.turnToMove && want) faceYaw = Math.atan2(mx, mz); // (the gecko turns to where it goes: no strafe clips)
     if (want) {
-      let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 2.0 : 2.8) * dt * Math.max(0.6, slow); this.face += Math.max(-tr, Math.min(tr, d));
+      let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (C.turn || (run ? 2.0 : 2.8)) * dt * Math.max(0.6, slow); this.face += Math.max(-tr, Math.min(tr, d));
       let m = Math.atan2(mx, mz) - this.mdir; m = Math.atan2(Math.sin(m), Math.cos(m)); const mr = 6 * dt; this.mdir += Math.max(-mr, Math.min(mr, m));
     } else this.mdir = this.speed < 1 ? this.face : this.mdir;
     // gait from the path's angle to the facing: ahead (walk / gallop), sideways (the strafe clips) or back (walk reversed)
     const a = Math.atan2(Math.sin(this.mdir - this.face), Math.cos(this.mdir - this.face)), ca = Math.cos(a);
     const mode = Math.abs(Math.sin(a)) > 0.75 ? 'side' : ca < 0 ? 'back' : 'fwd';
-    const top = !want ? 0 : (mode === 'side' ? STRAFE : mode === 'back' ? BACK : run ? RUN : WALK) * slow;
-    const acc = top > WALK + 1 ? 75 : 40;
+    const top = !want ? 0 : (mode === 'side' ? C.strafe : mode === 'back' ? C.back : run ? C.run : C.walk) * slow;
+    const acc = top > C.walk + 1 ? 75 : 40;
     this.speed += Math.max(-70 * dt, Math.min(acc * dt, top - this.speed));
     this.x += Math.sin(this.mdir) * this.speed * dt; this.z += Math.cos(this.mdir) * this.speed * dt;
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
-    if (!this.act) {
+    this.landT = (this.landT || 0) - dt; this.graceT = (this.graceT || 0) - dt; // (graceT: just landed or mounted, its body settling doesn't smash)
+    if (!this.act && this.landT <= 0) {
       // each clip plays at the rate that keeps its planted foot still on the ground (natural speeds measured from the
       // clips: walk 26.6, gallop 80, strafe 10.7 m/s); the gallop takes over from the walk above 45 m/s
       const v = this.speed, cl = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
       if (v < 0.8) this.play('idle', 0.4);
-      else if (mode === 'side') this.play(a > 0 ? 'strafeLeft' : 'strafeRight', 0.25, cl(v / 10.7, 0.6, 1.8));
-      else if (mode === 'back') this.play('walk', 0.3, -cl(v / 26.6, 0.5, 1.6));
+      else if (mode === 'side') this.play(a > 0 ? 'strafeLeft' : 'strafeRight', 0.25, cl(v / C.pace.strafe, 0.6, 1.8));
+      else if (mode === 'back') this.play('walk', 0.3, -cl(v / C.pace.walk, 0.5, 1.6));
       else {
         // a gallop slowed by a building keeps galloping, slower and slower, for up to 1.5 s before it stands up to a walk
-        if (v >= 46) this.gHold = 1.5; else this.gHold = Math.max(0, (this.gHold || 0) - dt);
-        if (v >= 46 || (this.cur === this.acts.run && this.gHold > 0 && v > 4)) this.play('run', 0.3, cl(v / 80, 0.3, 1.5));
-        else this.play('walk', 0.4, cl(v / 26.6, 0.5, 1.8));
+        if (v >= C.gallopAt) this.gHold = 1.5; else this.gHold = Math.max(0, (this.gHold || 0) - dt);
+        if (v >= C.gallopAt || (this.cur === this.acts.run && this.gHold > 0 && v > 4)) this.play('run', 0.3, cl(v / C.pace.run, 0.3, C.hiRate || 1.5));
+        else this.play('walk', 0.4, cl(v / C.pace.walk, 0.5, C.hiRate || 1.8));
       }
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
-      if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
+      if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? C.B.AR : C.B.AL); } }
+    }
+  }
+  // ---------- the climber (Cinder) ----------
+  // the top of whatever stands under (x, z) at or below height y: a roof, a ledge, or the ground
+  topBelow(x, z, y) {
+    const c = this.city, g = groundHeight(x, z);
+    for (let h = y; h > g + 1; h -= 2) if (c.cellAt(x, h, z)) { while (h < y + 2 && c.cellAt(x, h + 0.5, z)) h += 0.5; return h + 0.5; }
+    return g;
+  }
+  fall() { this.mode2 = 'air'; this.vy = 0; this.vel = (this.vel || new THREE.Vector3()).set(Math.sin(this.mdir) * this.speed, 0, Math.cos(this.mdir) * this.speed); this.jumpPose(); }
+  jumpPose() { const a = this.acts.jump; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('jump', 0.15, 1.1, true); }
+  // Space: from the ground a jump (keeps its run speed), off a wall a leap away from it (or along the camera's
+  // heading, if that points away), in the air a dive that lands as a ground pound
+  jumpPress(camYaw) {
+    if (this.state !== 'play' || this.act) return false;
+    this.vel = this.vel || new THREE.Vector3();
+    if (this.mode2 === 'ground') {
+      this.vel.set(Math.sin(this.mdir) * this.speed, 0, Math.cos(this.mdir) * this.speed); this.vy = 60; // (apex ~45 m)
+    } else if (this.mode2 === 'wall') {
+      const n = this.wall.n, cx = Math.sin(camYaw), cz = Math.cos(camYaw), d = cx * n.x + cz * n.z;
+      const dx = d > 0.3 ? cx : n.x, dz = d > 0.3 ? cz : n.z; // (aim with the camera when it looks away from the wall)
+      this.vel.set(dx * 50, 0, dz * 50); this.vy = 40; this.x += n.x * 3; this.z += n.z * 3; this.wall = null; this.noGrip = 0.35;
+      const w = this.acts.wallJump; w.setLoop(THREE.LoopOnce, 1); w.clampWhenFinished = true; this.play('wallJump', 0.1, 1.6, true); this.wjT = 0.3;
+    } else if (!this.dive) { this.dive = true; this.vy = Math.min(this.vy, -35); const a = this.acts.powerJumpStomp; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('powerJumpStomp', 0.1, 0, true); a.time = 0.9; return true; }
+    else return false;
+    this.mode2 = 'air'; this.dive = false; if (!this.wjT) this.jumpPose();
+    return true;
+  }
+  ctlAir(dt, mx, mz) {
+    const A = this.act;
+    if (A) { const a = A.a; if (A.holding) { A.charge = (A.charge || 0) + dt / (this.bTime || 1); if (a.time >= A.holdAt) { a.time = A.holdAt; a.timeScale = 0; } }
+      for (const h of A.hits) if (!h.done && a.time >= h.t) { h.done = true; h.fn(this, A); }
+      if (!A.holding && a.time >= A.D - 0.02) { this.act = null; this.jumpPose(); this.acts.jump.time = 0.8; } }
+    // a held charge hangs it in the air (the bullet time is in main.js); otherwise it falls, a dive three times as hard
+    if (A?.holding) { this.vy *= Math.exp(-5 * dt); this.vel.multiplyScalar(Math.exp(-3 * dt)); } else this.vy -= G * dt * (this.dive ? 3 : 1);
+    this.vel.x += mx * 18 * dt; this.vel.z += mz * 18 * dt; // (a little steering in the air)
+    this.x += this.vel.x * dt; this.z += this.vel.z * dt; this.y += this.vy * dt;
+    const hs = Math.hypot(this.vel.x, this.vel.z); this.speed = hs;
+    if (hs > 3) { this.mdir = Math.atan2(this.vel.x, this.vel.z); if (!A) { let d = this.mdir - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = 5 * dt; this.face += Math.max(-tr, Math.min(tr, d)); } }
+    this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
+    if (this.wjT > 0 && (this.wjT -= dt) <= 0) this.jumpPose();
+    if (this.cur === this.acts.jump && this.cur.time > 0.75 && this.vy > -10) this.cur.timeScale = 0; else if (this.cur === this.acts.jump) this.cur.timeScale = 1.1; // (tucked until it drops)
+    this.noGrip = Math.max(0, (this.noGrip || 0) - dt);
+    if (!A && !this.dive && this.noGrip <= 0 && this.state === 'play' && this.catchWall(hs > 3 ? this.mdir : this.face)) return;
+    // landing: on a roof or the ground
+    const top = this.topBelow(this.x, this.z, this.y + 2);
+    if (this.y <= top) {
+      const hard = -this.vy; this.y = this.floor = top; this.mode2 = 'ground'; this.vy = 0; this.graceT = 0.6;
+      if (this.act) { this.act = null; }
+      this.speed = this.dive ? 0 : Math.min(hs, this.cfg.run);
+      const l = this.acts.land; l.setLoop(THREE.LoopOnce, 1); l.clampWhenFinished = false; this.play('land', 0.08, 1, true); this.landT = 0.35;
+      if (this.dive) { this.dive = false; this.onPound?.(this, hard); } else if (hard > 25) this.onLand?.(this);
+    }
+  }
+  // in the air, a wall ahead within reach: grip it (the building takes no damage). The face it grips is the side
+  // of the building's footprint most squarely in its way.
+  catchWall(dir) {
+    const c = this.city, F = _v.set(Math.sin(dir), 0, Math.cos(dir));
+    let b = null;
+    for (const d of [REACH - 8, REACH, REACH + 5]) for (const h of [25, 45]) if (!b && c.cellAt(this.x + F.x * d, this.y + h, this.z + F.z * d)) b = c.hitB;
+    if (!b) return false;
+    const ax = _w.set(b.c, 0, -b.s), dx = F.dot(ax), dz = F.x * b.s + F.z * b.c; // (its local x and z axes, in the world)
+    const n = Math.abs(dx) > Math.abs(dz) ? new THREE.Vector3(-Math.sign(dx) * b.c, 0, Math.sign(dx) * b.s) : new THREE.Vector3(-Math.sign(dz) * b.s, 0, -Math.sign(dz) * b.c);
+    // how far the surface is, straight in along -n
+    let s = -1; for (let d = 0; d <= REACH + 14 && s < 0; d += 1) for (const h of [25, 45]) if (s < 0 && c.cellAt(this.x - n.x * d, this.y + h, this.z - n.z * d)) s = d;
+    if (s < 0) return false;
+    this.x -= n.x * (s - REACH); this.z -= n.z * (s - REACH);
+    this.mode2 = 'wall'; this.wall = { b, n }; this.vy = 0; this.vel.set(0, 0, 0); this.speed = 0; this.dive = false;
+    this.face = this.mdir = Math.atan2(-n.x, -n.z); this.root.rotation.y = this.face; this.root.position.x = this.x; this.root.position.z = this.z;
+    const a = this.acts.wallCatch; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; this.play('wallCatch', 0.08, 1, true); this.catchT = 0.38;
+    this.onCatch?.(this);
+    return true;
+  }
+  // on a wall: W/S climb, A/D sideways, round corners; over the top onto the roof, down to the street
+  ctlWall(dt, f, r) {
+    const c = this.city, n = this.wall.n, v = this.cfg.climb;
+    const lx = Math.cos(this.face), lz = -Math.sin(this.face); // (its left)
+    const grip = (x, y, z, h) => c.cellAt(x - n.x * (REACH + 2), y + h, z - n.z * (REACH + 2));
+    let up = f, side = r; const m = Math.hypot(up, side); if (m > 1) { up /= m; side /= m; }
+    if (this.catchT > 0) { this.catchT -= dt; up = side = 0; }
+    const ny = this.y + up * v * dt, nx = this.x + lx * side * v * dt, nz = this.z + lz * side * v * dt, g = groundHeight(nx, nz);
+    const lo = grip(nx, ny, nz, 10), mid = grip(nx, ny, nz, 35), hi = grip(nx, ny, nz, 58);
+    let moved = false;
+    if (up < -0.1 && ny <= g + 0.5) { // (down to the street)
+      this.mode2 = 'ground'; this.y = this.floor = g; this.x += n.x * 4; this.z += n.z * 4; this.wall = null; this.speed = 0; this.play('idle', 0.3); return;
+    }
+    if (up > 0.1 && !hi && (mid || lo)) { // (hands over the parapet: up onto the roof)
+      // the ledge: the top of the face just in from its edge
+      const ex = this.x - n.x * (REACH + 3), ez = this.z - n.z * (REACH + 3), top = this.topBelow(ex, ez, this.y + 64);
+      // a taller part set back behind it: step up onto the ledge and grip that face instead
+      let s = -1; for (let d = REACH + 3; d <= REACH + 60 && s < 0; d += 1) if (c.cellAt(this.x - n.x * d, top + 30, this.z - n.z * d) || c.cellAt(this.x - n.x * d, top + 50, this.z - n.z * d)) s = d;
+      if (s >= 0) { this.y = top; this.x -= n.x * (s - REACH); this.z -= n.z * (s - REACH); this.speed = v; this.onMount?.(this); return; }
+      const ix = this.x - n.x * (REACH + 14), iz = this.z - n.z * (REACH + 14);
+      this.mode2 = 'ground'; this.x = ix; this.z = iz; this.y = this.floor = this.topBelow(ix, iz, top + 2); this.wall = null; this.speed = 0; this.graceT = 0.8; this.onMount?.(this);
+      const l = this.acts.land; l.setLoop(THREE.LoopOnce, 1); this.play('land', 0.15, 1.2, true); this.landT = 0.3; return;
+    }
+    if (lo || mid || hi) { this.x = nx; this.y = ny; this.z = nz; moved = up || side; }
+    else if (Math.abs(side) > 0.1) {
+      // past a corner: swing round onto the next face (its normal is the way it was heading)
+      const sd = Math.sign(side), nn = new THREE.Vector3(lx * sd, 0, lz * sd);
+      const wx = this.x - n.x * (REACH + 4), wz = this.z - n.z * (REACH + 4); // (just inside the old face, at the corner)
+      const rx = wx + nn.x * REACH, rz = wz + nn.z * REACH;
+      if (c.cellAt(rx - nn.x * (REACH + 2), this.y + 35, rz - nn.z * (REACH + 2)) || c.cellAt(rx - nn.x * (REACH + 2), this.y + 10, rz - nn.z * (REACH + 2))) {
+        this.x = rx; this.z = rz; this.wall.n = nn; this.face = this.mdir = Math.atan2(-nn.x, -nn.z); moved = true;
+      }
+    }
+    // the wall gone from under its hands (smashed, or the building fell): it drops
+    if (!grip(this.x, this.y, this.z, 10) && !grip(this.x, this.y, this.z, 35) && !grip(this.x, this.y, this.z, 58)) { this.wall = null; this.speed = 0; this.mdir = this.face; this.fall(); return; }
+    this.speed = moved ? v : 0;
+    this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
+    if (this.catchT <= 0) {
+      const P = this.cfg.pace, cl = (x) => Math.max(0.5, Math.min(2, x));
+      if (!moved) this.play('wallHold', 0.25);
+      else if (Math.abs(up) >= Math.abs(side)) this.play(up > 0 ? 'climb' : 'climbDown', 0.2, cl(Math.abs(up) * v / P.climb));
+      else this.play(side > 0 ? 'climbLeft' : 'climbRight', 0.2, cl(Math.abs(side) * v / P.climbSide));
+      if (moved) { const C = this.cur, D = C.getClip().duration, ph = Math.floor(C.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onGrip?.(this); } }
     }
   }
   wet() { return isWater(this.x, this.z) && !this.port.inQuay(this.x, this.z) && groundHeight(this.x, this.z) < WATER_Y - 1; }
@@ -151,10 +293,17 @@ export class Kaiju {
       if (!this.roared && t > 3.4) { this.roared = true; this.play('roar', 0.5, 0.8); this.onRoar?.(this); this.port.surge(this.x, this.z, 0.5); waterRipple(this.x, this.z, 1.2); }
       if (this.roared && t > 6.4) this.play('idle', 0.8);
       if (t > 7.2) { this.state = 'stand'; this.cine = false; this.onRisen?.(this); }
+    } else if (this.cfg.climber && this.mode2 !== 'ground') {
+      y = this.y; if (this.state !== 'play' && this.mode2 === 'air') this.ctlAir(dt, 0, 0); // (left mid-air: it still falls)
     } else if (this.state === 'play') {
       // in open water it wades chest-deep (the sea floor is far too shallow for it otherwise); on land, its feet
       const g = groundHeight(this.x, this.z), quay = this.port.inQuay(this.x, this.z), fl = quay ? Math.max(g, 0) : this.wet() ? WADE : g;
-      this.floor += (fl - this.floor) * Math.min(1, dt * (fl < this.floor ? 1.2 : 3)); y = this.floor;
+      if (this.cfg.climber && this.floor > g + 10) {
+        // on a roof: it walks on whatever is under it; walk off the edge (or smash the roof away) and it falls
+        const top = this.topBelow(this.x, this.z, this.floor + 3);
+        if (top < this.floor - 4) { this.fall(); } else this.floor = top;
+      } else this.floor += (fl - this.floor) * Math.min(1, dt * (fl < this.floor ? 1.2 : 3));
+      y = this.floor; this.y = y;
       // the jump (Space): the stomp clip, slowed, carried up to shoulder height on an arc and slammed down at 1.4 s
       // the jump arc runs on its own clock (jumpT, in stomp-clip seconds), so a move started in the air (the charged
       // push) carries on along it. While a charge is held it rises on to the top and hangs there until released.
