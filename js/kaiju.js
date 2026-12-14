@@ -14,6 +14,7 @@ const JUMP = 45; // (jump height: its shoulders)
 const WADE = WATER_Y - 30; // (its feet, standing in open water: about half of it under)
 const SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9], ['Hip_L', 11], ['Hip_R', 11], ['Pelvis', 15], ['Chest', 16], ['Neck', 11], ['Skull', 10],
   ['Elbow_L', 7], ['Elbow_R', 7], ['Wrist_L', 7], ['Wrist_R', 7], ['Tail_02', 10], ['Tail_05', 8], ['Tail_08', 7], ['Tail_10', 6]];
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 const WALK = 72, RUN = 105; // m/s (buildings slow it down: see main.js kSphereHits)
 
 export class Kaiju {
@@ -56,8 +57,8 @@ export class Kaiju {
 
   // ---------- playable ----------
   // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
-  enter() { this.turnW = 0; this.bank = 0; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
-  exit() { this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
+  enter() { this.turnW = 0; this.legYaw = 0; this.legBack = false; this.bank = 0; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
+  exit() { this.legYaw = 0; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
   // a one-shot move. hits: [[animTime, fn], ...] fire once as the clip passes them; holdAt: the clip pauses there
   // while this.act.holding is true (the charged punch's wind-up)
   move(name, hits = [], speed = 1, holdAt = 0) {
@@ -85,16 +86,31 @@ export class Kaiju {
     const side = Math.abs(Math.sin(this.mdir - this.face)), back = Math.cos(this.mdir - this.face) < -0.3;
     const top = want ? (run && !back ? RUN : WALK) * slow * (1 - 0.4 * side) * (back ? 0.5 : 1) : 0;
     this.speed += Math.max(-70 * dt, Math.min((run ? 75 : 60) * dt, top - this.speed));
+    // legs: the hips turn toward the way it is actually going (up to 75 deg); going backward, they face ahead and the
+    // walk runs in reverse. update() twists the chest back round to the camera's heading.
+    { const a = Math.atan2(Math.sin(this.mdir - this.face), Math.cos(this.mdir - this.face)); this.legBack = this.speed > 3 && Math.abs(a) > 1.9;
+      const tgt = this.speed < 3 ? 0 : Math.max(-1.3, Math.min(1.3, this.legBack ? Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI)) : a));
+      this.legYaw += (tgt - this.legYaw) * Math.min(1, dt * 6); }
     this.turnW += ((Math.atan2(Math.sin(this.face - f0), Math.cos(this.face - f0)) / Math.max(dt, 1e-3)) - this.turnW) * Math.min(1, dt * 6);
     this.x += Math.sin(this.mdir) * this.speed * dt; this.z += Math.cos(this.mdir) * this.speed * dt;
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (!this.act) {
       if (this.speed < 0.8) this.play('idle', 0.4);
-      else if (this.speed < WALK + 4) this.play('walk', 0.25, Math.min(2.5, Math.max(0.8, this.speed / 26)));
+      else if (this.speed < WALK + 4 || this.legBack) this.play('walk', 0.25, Math.min(2.5, Math.max(0.8, this.speed / 26)) * (this.legBack ? -1 : 1));
       else this.play('run', 0.25, Math.min(2.7, this.speed / 38));
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
       if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
+    }
+  }
+  // the strafe: the whole body turns legYaw toward the path (so the legs step along it), then the spine and chest
+  // turn back by half of it each, about the world's up axis, so the chest and head keep facing ahead
+  twist() {
+    this.root.rotation.y = this.face + this.legYaw; this.root.updateMatrixWorld();
+    for (const n of ['Spine', 'Chest']) {
+      const b = this.bone[n]; if (!b) continue; (this.tw ||= []).push([b, b.quaternion.clone()]);
+      b.parent.getWorldQuaternion(_q1); _q2.setFromAxisAngle(_up, -this.legYaw * 0.5);
+      b.quaternion.premultiply(_q3.copy(_q1).invert().multiply(_q2).multiply(_q1)); b.updateMatrixWorld(true);
     }
   }
   wet() { return isWater(this.x, this.z) && !this.port.inQuay(this.x, this.z) && groundHeight(this.x, this.z) < WATER_Y - 1; }
@@ -153,7 +169,9 @@ export class Kaiju {
     // at speed it hunches forward like a thing hunting, banks into turns and bobs on each footfall (a predator, not a waddle)
     if (this.state === 'play') { const v = Math.min(1, this.speed / RUN), c = this.cur?.time ?? 0, D = this.cur?.getClip().duration || 1; lean = 0.2 * v * v; this.bank += ((-this.turnW * 0.09 * v) - this.bank) * Math.min(1, dt * 5); y -= Math.abs(Math.sin(c / D * Math.PI * 2)) * 1.6 * v; }
     this.root.rotation.order = 'YXZ'; this.root.position.y = y; this.root.rotation.x = lean; this.root.rotation.z = this.state === 'play' ? this.bank : 0;
+    if (this.tw) { for (const [b, q] of this.tw) b.quaternion.copy(q); this.tw = null; } // (undo last frame's twist: a clip may not key these bones)
     this.mixer.update(dt);
+    if (this.state === 'play' && Math.abs(this.legYaw) > 0.01) this.twist();
     if (this.state === 'play') {
       this.root.updateMatrixWorld();
       for (const S of this.sph) { S.q.copy(S.p); S.b.getWorldPosition(S.p); if (!S.init) { S.q.copy(S.p); S.init = true; } S.v.copy(S.p).sub(S.q).divideScalar(Math.max(dt, 1e-3)); }

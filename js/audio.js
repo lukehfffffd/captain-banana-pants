@@ -119,9 +119,12 @@ export class Audio {
   }
   eqSet() {
     if (!this.eqDip) return;
-    this.eqDip.frequency.value = P('master', 'dipF'); this.eqDip.gain.value = P('master', 'dip'); this.eqDip.Q.value = P('master', 'dipQ');
-    this.eqTop.frequency.value = P('master', 'top');
-    const g = this.vol * Math.pow(10, P('master', 'trim') / 20); this.master.gain.value = g; if (this.sBus) this.sBus.gain.value = g;
+    // kaiju mode: a wide, deep cut at 2.8 kHz (the band that rings in the ears), the top rolled off at 5 kHz and the
+    // whole sum 3 dB down, so a city falling reads as weight, not a wall of hiss and crack
+    const K = this.kEQ;
+    this.eqDip.frequency.value = K ? 2800 : P('master', 'dipF'); this.eqDip.gain.value = K ? -10 : P('master', 'dip'); this.eqDip.Q.value = K ? 0.6 : P('master', 'dipQ');
+    this.eqTop.frequency.value = K ? 5000 : P('master', 'top');
+    const g = this.vol * Math.pow(10, (P('master', 'trim') - (K ? 3 : 0)) / 20); this.master.gain.value = g; if (this.sBus) this.sBus.gain.value = g;
     this.lim.threshold.value = P('master', 'limit');
   }
   // where a sound sits left-right (-1..1): its own equal-power panner into the mix. Only the upper parts of a sound
@@ -132,7 +135,7 @@ export class Audio {
   }
   setVolume(v) { this.vol = v; this.eqSet(); }
   // kaiju mode: the collapse bangs, booms, thunder and storm duck back and dull (as if heard from further off)
-  background(on) { this.bg = on ? 0.5 : 1; this.bgD = on ? 250 : 0; this.bgK = on ? 1 / 3 : 1; } // bgK: floors and collapses, a third again
+  background(on) { this.bg = on ? 0.3 : 1; this.bgD = on ? 250 : 0; this.bgK = on ? 0.2 : 1; this.kEQ = on; this.eqSet(); } // bgK: floors and collapses, lower again
   frame(speed, rumble, beam, flow = 0, shards = 0) {
     if (!this.ctx) return;
     this.eqSet();

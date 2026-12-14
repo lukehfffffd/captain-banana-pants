@@ -710,24 +710,57 @@ function kHeadbutt() { kaiju.move('headbutt', [[0.6, (K) => { const F = K.fwd(_k
 // Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
 // carve along the tail's whole path; these extra hits also sweep low, under its arc.
 let kTailCool = 0;
+const TAIL_R = { Tail_02: 8, Tail_05: 6.5, Tail_08: 5, Tail_10: 4.5 }; // (sweep radii: a thin cut, like the heat vision's)
 function kTail() {
   if (kTailCool > 0) return toast('Tail recharging');
-  const hit = (K) => {
-    K.tailPow = 1.8;
-    for (const n of ['Tail_10', 'Tail_08', 'Tail_05']) {
-      const p = K.bonePos(n, _kp).clone(), d = p.clone().sub(_kv.set(K.x, p.y, K.z)).normalize(), r = n === 'Tail_05' ? 14 : 16;
-      kSmash(p, r, d, 2); const lo = p.clone(); lo.y = groundHeight(lo.x, lo.z) + r * 0.8; kSmash(lo, r, d, 2);
-    }
-  };
-  if (kaiju.move('tailSwipe', [[0.5, hit], [0.6, hit], [0.7, hit], [0.8, hit], [0.9, hit], [1.0, hit], [1.15, (K) => { K.tailPow = 1; }]])) kTailCool = 10;
+  // the swing itself does the damage, through the tail's bone spheres (kSphereHits), thinned to a narrow cut: about
+  // two blocks wide near the hips, one at the tip (TAIL_R). No extra hits above or below its path.
+  if (kaiju.move('tailSwipe', [[0.45, (K) => { K.tailOn = true; }], [1.15, (K) => { K.tailOn = false; }]])) kTailCool = 10;
 }
+// E: the roar. Shells of rippling air spread from the mouth in a 35-degree cone at ~190 m/s, and the damage rides
+// with them: the first wave smashes and shoves what stands right in front, later ones only break glass, wider and
+// thinner as they go (out to ~330 m)
+const roarWaves = [];
+const roarMat = new THREE.ShaderMaterial({
+  uniforms: { uA: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vE; void main() { vec4 w = modelMatrix * vec4(position, 1.); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); vE = uv.y; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: 'uniform float uA; varying vec3 vN; varying vec3 vV; varying float vE; void main() { float rim = pow(1. - abs(dot(vN, vV)), 2.5); float edge = smoothstep(0., .25, 1. - vE); gl_FragColor = vec4(vec3(.88, .94, 1.), clamp((rim * 1.8 + .1) * edge * uA, 0., .85)); }',
+});
+const roarGeo = new THREE.SphereGeometry(1, 28, 8, 0, Math.PI * 2, 0, 0.61).rotateX(Math.PI / 2); // a cap round +z
+// each wave carries its strength s (the roar's swell when it left the mouth); some carry damage, applied as the wave
+// front passes each distance. Strong waves near the start smash and shove; the rest only break glass.
+function roarWave(p, F, s, dmg) { const m = new THREE.Mesh(roarGeo, roarMat.clone()); m.position.copy(p); m.lookAt(p.clone().add(F)); m.frustumCulled = false; scene.add(m); roarWaves.push({ m, t: 0, s, p: p.clone(), F: F.clone(), dmg, step: 0 }); }
+const ROAR_STEPS = [45, 90, 160, 240, 320];
+function roarHit(w, z) {
+  const F = w.F, s = w.s, R = _kv.set(F.z, 0, -F.x), at = (x, y) => { const q = w.p.clone().addScaledVector(F, z).addScaledVector(R, x); q.y = groundHeight(q.x, q.z) + y; return q; };
+  const glass = (r, ch) => { for (const x of [-1, 0, 1]) { const q = at(x * z * 0.35, 40); for (const y of [18, 45, 80]) if (city.cellAt(q.x, groundHeight(q.x, q.z) + y, q.z) && city.hitB) city.reveal(city.hitB); city.shatter(q, r, F, ch * s); } };
+  if (z === 45 && s > 0.7) { for (const y of [22, 45]) kSmash(at(0, y), 13 * s, F, s); kPush(at(0, 30).addScaledVector(F, 15), F, 2600 * s); }
+  else if (z === 90) { if (s > 0.8) kSmash(at(0, 40), 8, F, 0.6); glass(34, 0.9); const q = at(0, 1); traffic.hit(q, 30 * s, F); wrecks.hit(q, 30 * s, F); }
+  else if (z > 90) glass(34 + z * 0.07, [0, 0, 0.6, 0.4, 0.25][ROAR_STEPS.indexOf(z)]);
+}
+function updateRoarWaves(dt) {
+  for (let k = roarWaves.length - 1; k >= 0; k--) {
+    const w = roarWaves[k]; w.t += dt;
+    const r = 6 + w.t * 190; w.m.scale.setScalar(r); w.m.material.uniforms.uA.value = Math.max(0, 1 - r / 340) * w.s;
+    if (w.dmg) while (w.step < ROAR_STEPS.length && r >= ROAR_STEPS[w.step]) roarHit(w, ROAR_STEPS[w.step++]);
+    if (r > 340) { scene.remove(w.m); w.m.material.dispose(); roarWaves.splice(k, 1); }
+  }
+}
+// the swell over the clip (clip seconds): mouth opening from 0.4, full by 1.0, held to 1.7, gone by 2.2
+const roarS = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, roarEnv = (t) => Math.min(roarS((t - 0.4) / 0.6), 1 - roarS((t - 1.7) / 0.5));
 function kRoar() {
-  kaiju.move('roar', [[0.5, (K) => {
-    const h = K.head(); audio.roar(kDist(h), panOf(h.x, h.z)); shake = Math.max(shake, 0.8);
-    const F = K.fwd(_kd).clone();
-    for (const z of [50, 100, 150, 200]) { const p = K.local(0, 25, z, _kp); city.shatter(p, 22 + z * 0.15, F, 0.7); traffic.hit(p.setY(groundHeight(p.x, p.z) + 1), 20, F); wrecks.hit(p, 20, F); }
-    port.surge(K.x + F.x * 120, K.z + F.z * 120, 0.5);
-  }]], 0.9);
+  const hits = [[0.45, (K) => { const h = K.head(); audio.roar(kDist(h), panOf(h.x, h.z)); }]];
+  let n = 0;
+  for (let t = 0.45; t < 2.2; t += 0.14, n++) {
+    const e = roarEnv(t), dmg = n % 3 === 1; // (every third wave carries damage: the cost stays bounded)
+    hits.push([t, (K) => {
+      const F = K.fwd(_kd).clone(), m = K.bonePos('Jaw', _kp).clone().addScaledVector(F, 6);
+      roarWave(m, F, 0.25 + 0.75 * e, dmg && e > 0.3); shake = Math.max(shake, 0.25 + 0.6 * e);
+      if (e > 0.95 && !K.roarSurge) { K.roarSurge = true; port.surge(K.x + F.x * 120, K.z + F.z * 120, 0.5); }
+    }]);
+  }
+  hits.push([2.3, (K) => { K.roarSurge = false; }]);
+  kaiju.move('roar', hits, 0.9);
 }
 function kBite() {
   if (kHeld) return kThrow();
@@ -761,9 +794,9 @@ function kSphereHits(dt, x0, z0) {
     const sp = S.v.length(); S.cd -= dt;
     if (sp < 2.5 && !TRUNK.has(S.n)) continue;
     const dir = SWEEP.copy(S.v).divideScalar(sp || 1).clone(), gy = groundHeight(S.p.x, S.p.z);
-    if (sp > 9 && S.cd <= 0) {
+    if (sp > 9 && (S.cd <= 0 || (kaiju.tailOn && TAIL_R[S.n]))) { // (a swinging tail sweeps every frame: no gaps in its cut)
       // sweep from last frame's spot to this one in steps of about the sphere's radius (at most 8)
-      const R = S.n.startsWith('Tail') ? S.r * (kaiju.tailPow || 1) : S.r, L = S.p.distanceTo(S.q), n = Math.min(8, Math.max(1, Math.ceil(L / R)));
+      const R = TAIL_R[S.n] || S.r, L = S.p.distanceTo(S.q), n = Math.min(8, Math.max(1, Math.ceil(L / R)));
       for (let k = 1; k <= n; k++) {
         const p = _kp.copy(S.q).lerp(S.p, k / n);
         if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { const kk = kDrag(); city.heroActing = true; const c = city.smash(p, R * 0.95, dir, 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; } S.cd = 0.06; }
@@ -1299,7 +1332,7 @@ function frame(now) {
     frags.update(dt);
     wrecks.update(dt);
     port.update(dt);
-    kaiju.update(dt, camera.position); updateWavePatch();
+    kaiju.update(dt, camera.position); updateWavePatch(); updateRoarWaves(dt);
     { const hh = port.hullHit(H.pos, H.vel, 1.2); if (hh > 6) { shake = Math.max(shake, Math.min(0.7, hh / 120)); audio.clap(Math.min(1.2, hh / 90), 4, 0); fx.sparks(H.pos, 10, 1, 0.75, 0.4, 16, 0.6); } } // (a hull: solid steel, it rolls away from you)
     { const pn = port.heroHit(H.pos, H.vel, smashR() + 0.8); if (pn) { H.vel.multiplyScalar(Math.pow(0.85, Math.min(pn, 4))); shake = Math.max(shake, 0.25); audio.debris(5, 0); } } // (heavy steel: you push it, and it pushes back)
     traffic.update(dt);
@@ -1359,4 +1392,4 @@ function frame(now) {
   composer.render();
 }
 requestAnimationFrame(frame);
-window.__game = { waterRipple, port, kaiju, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { waterRipple, port, kaiju, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
