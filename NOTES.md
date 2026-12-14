@@ -152,6 +152,7 @@
 - v6.11: roar: scream leads (formants to 1.2, high harmonics 0.55 easing to 0.14 from 0.35 s); wave cone narrowed to 30 deg and damage spread across it (glass at 5 lateral samples, -0.5z..0.5z; the 45 m smash at 3 lateral x 3 heights; the 90 m smash at 3) so the damage matches the drawn waves.
 - v6.12: the charge counts from the press (not from the top of the wind-up), in real time even in bullet time; full at 1.0 s (was 1.5); wind-up plays 3.2x.
 - v6.13: roar flays: no body-sphere damage during the roar (its lunge had been ~90% of the destruction: chest/pelvis/head sweeps), and the close damage is a strip: 9 rays (3 bearings x 3 heights) find the first facade within 110 m and peel 6 m off it; glass across the cone further out (test vs a tower: 2.2 kt, was ~20 kt). Taunts (1, 2) cut each other off. Bite: held item 13 m ahead of the jaw bone.
+- v6.14: roar scream: a dedicated bright voice (2 saws 480->900->700->420 Hz on the shared vibrato, tanh rasp, highpass 500, bandpasses 1900/3200), up front and gone by ~1.6 s, routed straight to the limiter (bypassing the wet lowpass chain and the kaiju-mode EQ that cut its band); first-second HF energy x2.1, no clipping.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
