@@ -10,10 +10,11 @@ import { waterRipple } from './materials.js';
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const HEIGHT = 74, DEPTH = 95; // (how far under the floor it starts)
+const JUMP = 45; // (jump height: its shoulders)
 const WADE = WATER_Y - 30; // (its feet, standing in open water: about half of it under)
 const SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9], ['Hip_L', 11], ['Hip_R', 11], ['Pelvis', 15], ['Chest', 16], ['Neck', 11], ['Skull', 10],
   ['Elbow_L', 7], ['Elbow_R', 7], ['Wrist_L', 7], ['Wrist_R', 7], ['Tail_02', 10], ['Tail_05', 8], ['Tail_08', 7], ['Tail_10', 6]];
-const WALK = 39, RUN = 75; // m/s (buildings slow it down: see main.js kSphereHits)
+const WALK = 60, RUN = 85; // m/s (buildings slow it down: see main.js kSphereHits)
 
 export class Kaiju {
   constructor(scene, fx, port, audio) {
@@ -78,13 +79,13 @@ export class Kaiju {
     const want = Math.hypot(mx, mz) > 0.1, slow = A ? 0.25 : 1;
     if (want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 1.1 : 1.7) * dt * slow; this.face += Math.max(-tr, Math.min(tr, d)); }
     const top = want ? (run ? RUN : WALK) * slow : 0;
-    this.speed += Math.max(-30 * dt, Math.min((run ? 24 : 18) * dt, top - this.speed));
+    this.speed += Math.max(-36 * dt, Math.min((run ? 30 : 26) * dt, top - this.speed));
     this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (!this.act) {
       if (this.speed < 0.8) this.play('idle', 0.4);
-      else if (this.speed < WALK + 4) this.play('walk', 0.4, Math.min(1.8, Math.max(0.6, this.speed / 20)));
-      else this.play('run', 0.4, Math.min(2, this.speed / 38));
+      else if (this.speed < WALK + 4) this.play('walk', 0.4, Math.min(2, Math.max(0.6, this.speed / 28)));
+      else this.play('run', 0.4, Math.min(2.2, this.speed / 40));
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
       if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
@@ -136,6 +137,10 @@ export class Kaiju {
       // in open water it wades chest-deep (the sea floor is far too shallow for it otherwise); on land, its feet
       const g = groundHeight(this.x, this.z), quay = this.port.inQuay(this.x, this.z), fl = quay ? Math.max(g, 0) : this.wet() ? WADE : g;
       this.floor += (fl - this.floor) * Math.min(1, dt * (fl < this.floor ? 1.2 : 3)); y = this.floor;
+      // the jump (Space): the stomp clip, slowed, carried up to shoulder height on an arc and slammed down at 1.4 s
+      const A = this.act; this.jumpY = 0;
+      if (A?.name === 'powerJumpStomp') { const u = (A.a.time - 0.5) / 0.9; if (u > 0 && u < 1) this.jumpY = JUMP * Math.sin(Math.PI * u) ** 0.8; }
+      y += this.jumpY;
     }
     this.root.position.y = y; this.root.rotation.x = lean;
     this.mixer.update(dt);

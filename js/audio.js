@@ -400,22 +400,46 @@ export class Audio {
     this.burst(P('debris', 'dur') * (0.7 + Math.random() * 0.6), P('debris', 'f') * (0.6 + 0.4 * far) * (0.8 + Math.random() * 0.4), G, 'lowpass', 0.7, undefined, 0.005, this.brown, this.panTo(pan * 0.7));
     this.thump(P('debris', 'thumpF') * (0.8 + Math.random() * 0.4), 30, 0.2, P('debris', 'thump') * G);
   }
-  // the kaiju's roar: two detuned saws, a fast tremolo for grit, through a lowpass that opens and closes; breath noise on top
-  roar(dist = 200, pan = 0, dur = 3.2) {
+  // the kaiju's roar, in three layers through one wet resonator:
+  //  a trumpeting scream (two detuned saws ~300-520 Hz, vibrato, vowel formants) that leads and fades first;
+  //  a guttural growl under it (saws at 50-80 Hz, a fast rough tremolo);
+  //  breath noise. All of it runs through a short feedback delay (a hollow, throat-and-tube ring) and a lowpass that
+  //  wobbles slowly, which gives the gurgling, underwater edge.
+  roar(dist = 200, pan = 0, dur = 3.6) {
     if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime + dist / 343 * 0.5, far = 1 / (1 + dist / 600), G = 0.55 * (0.3 + 0.7 * far), dst = this.panTo(pan * 0.6);
-    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2.5;
-    f.frequency.setValueAtTime(250, t); f.frequency.exponentialRampToValueAtTime(1300 * (0.5 + 0.5 * far), t + 0.6); f.frequency.exponentialRampToValueAtTime(320, t + dur);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(G, t + 0.35); g.gain.setValueAtTime(G, t + dur * 0.65); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const trem = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(); trem.gain.value = 0.7; lfo.frequency.value = 27; lg.gain.value = 0.3; lfo.connect(lg); lg.connect(trem.gain);
-    for (const k of [1, 1.013, 0.497]) {
+    const c = this.ctx, t = c.currentTime + dist / 343 * 0.5, far = 1 / (1 + dist / 600), G = 0.6 * (0.3 + 0.7 * far), dst = this.panTo(pan * 0.6);
+    const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(G, t + 0.12); out.gain.setValueAtTime(G, t + dur * 0.5); out.gain.setTargetAtTime(0.0001, t + dur * 0.5, dur * 0.17);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 3; lp.frequency.value = 2600 * (0.45 + 0.55 * far);
+    const wob = c.createOscillator(), wg = c.createGain(); wob.frequency.value = 4.2; wg.gain.value = 900 * (0.45 + 0.55 * far); wob.connect(wg); wg.connect(lp.frequency);
+    const bus = c.createGain(), dl = c.createDelay(0.1), fb = c.createGain(), fbf = c.createBiquadFilter();
+    dl.delayTime.value = 0.019; fb.gain.value = 0.58; fbf.type = 'lowpass'; fbf.frequency.value = 1700;
+    bus.connect(lp); bus.connect(dl); dl.connect(fbf); fbf.connect(fb); fb.connect(dl); fbf.connect(lp);
+    lp.connect(out); out.connect(dst);
+    // the scream
+    const sc = c.createGain(); sc.gain.setValueAtTime(0.0001, t); sc.gain.exponentialRampToValueAtTime(0.5, t + 0.1); sc.gain.exponentialRampToValueAtTime(0.18, t + 1.4); sc.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.8);
+    const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = 6.5; vg.gain.value = 14; vib.connect(vg);
+    for (const [k, F] of [[1, 900], [1.009, 1700]]) {
       const o = c.createOscillator(); o.type = 'sawtooth';
-      o.frequency.setValueAtTime(52 * k, t); o.frequency.exponentialRampToValueAtTime(74 * k, t + 0.7); o.frequency.exponentialRampToValueAtTime(46 * k, t + dur);
+      o.frequency.setValueAtTime(300 * k, t); o.frequency.exponentialRampToValueAtTime(520 * k, t + 0.35); o.frequency.exponentialRampToValueAtTime(360 * k, t + 1.6); o.frequency.exponentialRampToValueAtTime(240 * k, t + dur);
+      vg.connect(o.frequency);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = F; f.Q.value = 3.5;
+      o.connect(f); f.connect(sc); o.start(t); o.stop(t + dur + 0.1);
+    }
+    sc.connect(bus);
+    // the growl
+    const gr = c.createGain(); gr.gain.setValueAtTime(0.0001, t); gr.gain.exponentialRampToValueAtTime(0.9, t + 0.4); gr.gain.setValueAtTime(0.9, t + dur * 0.6); gr.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const trem = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(); trem.gain.value = 0.6; lfo.frequency.value = 29; lg.gain.value = 0.4; lfo.connect(lg); lg.connect(trem.gain);
+    const gf = c.createBiquadFilter(); gf.type = 'lowpass'; gf.frequency.value = 520; gf.Q.value = 1.5;
+    for (const k of [1, 1.015, 2.01]) {
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(50 * k, t); o.frequency.exponentialRampToValueAtTime(78 * k, t + 0.6); o.frequency.exponentialRampToValueAtTime(44 * k, t + dur);
       o.connect(trem); o.start(t); o.stop(t + dur + 0.1);
     }
-    trem.connect(f); f.connect(g); g.connect(dst); lfo.start(t); lfo.stop(t + dur + 0.1);
-    this.burst(dur * 0.9, 700, G * 0.6, 'bandpass', 0.8, t, 0.4, this.noise, dst);
-    this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.4 * far);
+    trem.connect(gf); gf.connect(gr); gr.connect(bus);
+    for (const o of [vib, wob, lfo]) { o.start(t); o.stop(t + dur + 0.1); }
+    // breath
+    this.burst(dur * 0.85, 1300, G * 0.35, 'bandpass', 0.7, t, 0.2, this.noise, dst);
+    this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.3 * far);
   }
   // something huge breaking the surface: a soft low whoomp, a broad wash of water, a long hiss of falling spray
   splash(k = 1, dist = 200, pan = 0) {

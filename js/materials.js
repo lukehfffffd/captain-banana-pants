@@ -6,6 +6,8 @@ export const U = { night: { value: 0 }, day: { value: 1 }, time: { value: 0 }, d
   // ground-pound ripples (x, z, start time, amplitude) and craters (x, z, radius, depth)
   rip: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) },
   // water ripples (x, z, start time, amplitude): rings that run out across the water with a foam crest
+  // kaiju-mode see-through: the kaiju's place on screen (ndc x, y), its view depth, its radius (ndc y); aspect; buffer size
+  cut: { value: new THREE.Vector4(0, 0, 0, 0) }, cutAsp: { value: 1 }, cutRes: { value: new THREE.Vector2(1, 1) },
   wrip: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -99, 0)) },
   cr: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 1, 0)) },
   // rubble mounds left by pancaked buildings: ma = (x, z, half width, half depth), mb = (height, yaw, start time, -)
@@ -203,6 +205,32 @@ const BUCKLE_V = `
 #else
   #include <project_vertex>
 #endif`;
+// Kaiju mode: buildings between the camera and the kaiju get a dithered hole round it (a stipple that thins toward
+// the rim), so it stays in view among towers. Compiled in only while the kaiju is played (setCutout), so the banana
+// game keeps its discard-free concrete; the materials made meanwhile (falling sections) pick it up from CUT.on.
+export const CUT = { on: false, mats: new Set() };
+function cutout(m, s) {
+  s.uniforms.uCut = U.cut; s.uniforms.uCutAsp = U.cutAsp; s.uniforms.uCutRes = U.cutRes;
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\n#ifdef CUT\nuniform vec4 uCut; uniform float uCutAsp; uniform vec2 uCutRes;\n#endif')
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+#ifdef CUT
+  if (uCut.w > 0. && -vViewPosition.z < uCut.z) {
+    vec2 q = gl_FragCoord.xy / uCutRes * 2. - 1.;
+    float d = length(vec2((q.x - uCut.x) * uCutAsp, q.y - uCut.y)) / uCut.w;
+    float k = smoothstep(1., .6, d), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    if (n < k * .92) discard;
+  }
+#endif`);
+}
+function cutReg(m) { CUT.mats.add(m); if (CUT.on) m.defines.CUT = ''; m.addEventListener('dispose', () => CUT.mats.delete(m)); }
+// a plain material (building furniture) that should vanish in the hole too
+export function withCutout(m) { cutReg(m); const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { prev?.call(m, s, r); cutout(m, s); }; return m; }
+export function setCutout(on) {
+  if (CUT.on === on) return; CUT.on = on;
+  for (const m of CUT.mats) { if (on) m.defines.CUT = ''; else delete m.defines.CUT; m.needsUpdate = true; }
+  if (!on) U.cut.value.w = 0;
+}
 function buckle(m, s) {
   if (!m.userData.uBk) return;
   s.uniforms.uBk = m.userData.uBk;
@@ -221,6 +249,7 @@ export function makeFacadeMaterial(shell, uBk, fake, torn) {
   if (uBk) { m.defines.BUCKLE = ''; m.userData.uBk = uBk; }
   if (torn && !shell) m.defines.TORN = '';
   if (!shell && !fake) m.alphaToCoverage = true;
+  cutReg(m);
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = U.night; s.uniforms.uDay = U.day;
     patchVertex(s, `attribute vec4 aSA; attribute vec4 aSB; attribute vec3 aDim; attribute vec4 aOff;\n${FAC_VARS}\n#ifdef TORN\n${TORN_VDECL}\n#endif`, `
@@ -250,7 +279,7 @@ ${TORN_FBODY}
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = fR;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = fM;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fE;');
-    buckle(m, s);
+    buckle(m, s); cutout(m, s);
   };
   return m;
 }
@@ -264,6 +293,7 @@ export function makeConcrete(color, slab, uBk, torn) {
   m.defines = slab ? { CEIL: '' } : {};
   if (torn) m.defines.TORN = '';
   if (uBk) { m.defines.BUCKLE = ''; m.userData.uBk = uBk; }
+  cutReg(m);
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = U.night;
     patchVertex(s, 'varying vec3 vLoc; varying vec3 vLN;\n#ifdef TORN\n' + TORN_VDECL + '\n#endif', 'vLoc = (instanceMatrix * vec4(position,1.0)).xyz; vLN = normal;\n#ifdef TORN\n' + TORN_VBODY + '\n#endif');
@@ -292,7 +322,7 @@ export function makeConcrete(color, slab, uBk, torn) {
 #endif
   diffuseColor.rgb *= 1. - .6*tSoot;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += cE;');
-    buckle(m, s);
+    buckle(m, s); cutout(m, s);
   };
   return m;
 }
