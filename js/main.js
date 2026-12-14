@@ -160,6 +160,7 @@ function updateGroundPatch(cam) {
   groundHole.value.set(cx - PATCH, cz - PATCH, cx + PATCH, cz + PATCH);
 }
 // river and harbour water
+let wavePatch = null;
 {
   const wm = makeWaterMaterial();
   const pts = [], idx = [];
@@ -173,6 +174,16 @@ function updateGroundPatch(cam) {
   const sea = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), wm); sea.position.y = WATER_Y - 0.02; scene.add(sea);
   const hg = new THREE.PlaneGeometry(HARBOUR[1] - HARBOUR[0] + 20, HARBOUR[3] - HARBOUR[2] + 20).rotateX(-Math.PI / 2);
   const h = new THREE.Mesh(hg, wm); h.position.set((HARBOUR[0] + HARBOUR[1]) / 2, WATER_Y + 0.02, (HARBOUR[2] + HARBOUR[3]) / 2); scene.add(h);
+  // the wave patch: an 800 m grid that follows the kaiju while it is about, so its waves really rise and fall
+  // (the flat water steps aside under it: see makeWaterMaterial)
+  wavePatch = new THREE.Mesh(new THREE.PlaneGeometry(800, 800, 190, 190).rotateX(-Math.PI / 2), makeWaterMaterial(true));
+  wavePatch.position.y = WATER_Y; wavePatch.visible = false; wavePatch.frustumCulled = false; wavePatch.receiveShadow = true; scene.add(wavePatch);
+}
+function updateWavePatch() {
+  const on = kaiju.state !== 'hidden' && kaiju.ready;
+  wavePatch.visible = on; U.patch.value.w = on ? 1 : 0; if (!on) return;
+  const st = 800 / 190, x = Math.round(kaiju.x / st) * st, z = Math.round(kaiju.z / st) * st;
+  wavePatch.position.x = x; wavePatch.position.z = z; U.patch.value.set(x, z, 400, 1);
 }
 // bridges
 {
@@ -788,10 +799,10 @@ function kaijuCamera(dt) {
   camera.lookAt(_w.copy(camera.position).add(camF));
   if (sk > 0) { camera.rotateX(Math.sin(shakeT * 31) * sk * 0.03); camera.rotateZ(Math.sin(shakeT * 43 + 1) * sk * 0.012); }
   if (Math.abs(camera.fov - 62) > 0.05) { camera.fov = 62; camera.updateProjectionMatrix(); }
-  // the see-through hole: where the kaiju is on screen and how big (its chest, ~45 m round), for the building shaders
-  camera.updateMatrixWorld(); const c = _w.set(kaiju.x, kaiju.root.position.y + 35, kaiju.z), vd = c.clone().applyMatrix4(camera.matrixWorldInverse).z * -1;
-  c.project(camera); renderer.getDrawingBufferSize(U.cutRes.value); U.cutAsp.value = camera.aspect;
-  U.cut.value.set(c.x, c.y, vd - 30, vd > 1 ? Math.min(1.2, 48 / (vd * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))) : 0);
+  // the see-through hole: the kaiju's chest in view space and the hole's radius there (~48 m), for the building shaders
+  camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  const c = _w.set(kaiju.x, kaiju.root.position.y + 35, kaiju.z).applyMatrix4(camera.matrixWorldInverse);
+  U.cut.value.set(c.x, c.y, c.z, 48);
 }
 port.onSplash = (p, big) => { if (big) waterRipple(p.x, p.z, 0.5); const d = p.distanceTo(H.pos); if (d < 600) audio.debris(d, panOf(p.x, p.z)); if (big && d < 900) audio.crack(0.25, d, panOf(p.x, p.z)); };
 city.onCreak = (b) => { const d = Math.hypot(b.x0 + b.W / 2 - H.pos.x, b.z0 + b.D / 2 - H.pos.z); if (d < 700) { const pn = panOf(b.x0 + b.W / 2, b.z0 + b.D / 2); if (Math.random() < 0.35) audio.strain(0.5, d, 1.2, pn); else audio.creak(d, pn); } };
@@ -1272,7 +1283,7 @@ function frame(now) {
     frags.update(dt);
     wrecks.update(dt);
     port.update(dt);
-    kaiju.update(dt, camera.position);
+    kaiju.update(dt, camera.position); updateWavePatch();
     { const hh = port.hullHit(H.pos, H.vel, 1.2); if (hh > 6) { shake = Math.max(shake, Math.min(0.7, hh / 120)); audio.clap(Math.min(1.2, hh / 90), 4, 0); fx.sparks(H.pos, 10, 1, 0.75, 0.4, 16, 0.6); } } // (a hull: solid steel, it rolls away from you)
     { const pn = port.heroHit(H.pos, H.vel, smashR() + 0.8); if (pn) { H.vel.multiplyScalar(Math.pow(0.85, Math.min(pn, 4))); shake = Math.max(shake, 0.25); audio.debris(5, 0); } } // (heavy steel: you push it, and it pushes back)
     traffic.update(dt);

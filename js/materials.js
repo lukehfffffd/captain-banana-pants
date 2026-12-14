@@ -6,8 +6,9 @@ export const U = { night: { value: 0 }, day: { value: 1 }, time: { value: 0 }, d
   // ground-pound ripples (x, z, start time, amplitude) and craters (x, z, radius, depth)
   rip: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) },
   // water ripples (x, z, start time, amplitude): rings that run out across the water with a foam crest
-  // kaiju-mode see-through: the kaiju's place on screen (ndc x, y), its view depth, its radius (ndc y); aspect; buffer size
-  cut: { value: new THREE.Vector4(0, 0, 0, 0) }, cutAsp: { value: 1 }, cutRes: { value: new THREE.Vector2(1, 1) },
+  // kaiju-mode see-through: the kaiju's chest in view space (xyz) and the hole's radius there (w, 0 = off)
+  patch: { value: new THREE.Vector4(0, 0, 400, 0) }, // the wave patch: centre x, z, half size, on
+  cut: { value: new THREE.Vector4(0, 0, 0, 0) },
   wrip: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -99, 0)) },
   cr: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 1, 0)) },
   // rubble mounds left by pancaked buildings: ma = (x, z, half width, half depth), mb = (height, yaw, start time, -)
@@ -210,15 +211,17 @@ const BUCKLE_V = `
 // game keeps its discard-free concrete; the materials made meanwhile (falling sections) pick it up from CUT.on.
 export const CUT = { on: false, mats: new Set() };
 function cutout(m, s) {
-  s.uniforms.uCut = U.cut; s.uniforms.uCutAsp = U.cutAsp; s.uniforms.uCutRes = U.cutRes;
+  s.uniforms.uCut = U.cut;
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\n#ifdef CUT\nuniform vec4 uCut; uniform float uCutAsp; uniform vec2 uCutRes;\n#endif')
+    .replace('#include <common>', '#include <common>\n#ifdef CUT\nuniform vec4 uCut;\n#endif')
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 #ifdef CUT
-  if (uCut.w > 0. && -vViewPosition.z < uCut.z) {
-    vec2 q = gl_FragCoord.xy / uCutRes * 2. - 1.;
-    float d = length(vec2((q.x - uCut.x) * uCutAsp, q.y - uCut.y)) / uCut.w;
-    float k = smoothstep(1., .6, d), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  if (uCut.w > 0.) {
+    // a cone from the camera to the kaiju's chest (view space: camera at the origin, uCut.xyz the chest). Only the
+    // camera-side part of the line (t < ~.65) is cut: buildings near, beside or beyond the kaiju stay solid
+    vec3 P = -vViewPosition; float t = dot(P, uCut.xyz) / dot(uCut.xyz, uCut.xyz);
+    float d = length(P - t * uCut.xyz) / (uCut.w * max(t, .05));
+    float k = smoothstep(1., .6, d) * smoothstep(.75, .55, t) * step(0., t), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
     if (n < k * .92) discard;
   }
 #endif`);
@@ -588,13 +591,51 @@ void ground(vec2 p, out vec3 col, out float rough, out vec3 E){
   return m;
 }
 
-export function makeWaterMaterial() {
+// Kaiju-scale waves. WAVE_GLSL is shared by the flat water (normals and foam only) and the wave patch (a fine grid
+// that follows the kaiju and really rises and falls). Each ripple is a packet of crests running out at 24 m/s,
+// ~31 m apart, up to 3.5 m per unit of amplitude (a breach is 3: crests over 10 m), stretching and fading as it goes.
+// wmask() is the water's own outline (river, harbour, sea: world.js), so waves die out at the shore.
+const WAVE_GLSL = `
+uniform float uTime; uniform vec4 uWRip[16]; uniform vec4 uPatch;
+float wmask(vec2 p) {
+  float rz = 520. + 150. * (1. - cos((p.x - 50.) / 700.));
+  float r = 1. - smoothstep(28., 46., abs(p.y - rz));
+  float hb = min(min(p.x + 1900., -1260. - p.x), min(p.y - 140., 900. - p.y)), h = smoothstep(4., 26., hb);
+  float sd = min(p.y - (rz + 48.), -720. + max(0., p.y - 640.) * .55 - p.x), s = smoothstep(0., 24., sd);
+  return max(r, max(h, s));
+}
+float waves(vec2 p, out vec2 g, out float foam) {
+  float h = 0.; g = vec2(0.); foam = 0.;
+  for (int i = 0; i < 16; i++) {
+    vec4 R = uWRip[i]; float age = uTime - R.z;
+    if (age < 0. || age > 14. || R.w <= 0.) continue;
+    vec2 dv = p - R.xy; float d = length(dv) + .01, x = d - age * 24.;
+    float w = 8. + age * 5., env = exp(-x * x / (2. * w * w)) * R.w * exp(-age * .25) * 60. / (60. + d) * 3.5;
+    float ph = x * .2;
+    h += cos(ph) * env; g -= dv / d * sin(ph) * .2 * env;
+    foam += (max(0., cos(ph + .6)) * env * .12 * smoothstep(5., .5, age) + R.w * exp(-d * d / (300. * R.w)) * smoothstep(4., 0., age) * .08);
+  }
+  float m = wmask(p); g *= m; foam *= m; return h * m;
+}`;
+export function makeWaterMaterial(patch = false) {
   const m = new THREE.MeshStandardMaterial({ color: 0x1b3640, roughness: 0.07, metalness: 0.0, envMapIntensity: 1.3 });
+  if (patch) m.defines = { WAVES: '' };
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = U.time; s.uniforms.uWRip = U.wrip;
-    patchVertex(s, 'varying vec3 vWW;', 'vWW = (modelMatrix * vec4(position,1.0)).xyz;');
+    s.uniforms.uTime = U.time; s.uniforms.uWRip = U.wrip; s.uniforms.uPatch = U.patch;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWW;\n#ifdef WAVES\n${WAVE_GLSL}\n#endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  vWW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#ifdef WAVES
+  { vec2 g; float f; float e = 1. - smoothstep(.7, 1., max(abs(vWW.x - uPatch.x), abs(vWW.z - uPatch.y)) / uPatch.z);
+    float h = max(waves(vWW.xz, g, f) * e, -4.5); transformed.y += h; vWW.y += h; } // (troughs stop short of the harbour floor)
+#endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWW; uniform float uTime; uniform vec4 uWRip[16];\n${GLSL_UTIL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWW;\n${WAVE_GLSL}\n${GLSL_UTIL}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+#ifndef WAVES
+  if (uPatch.w > 0. && max(abs(vWW.x - uPatch.x), abs(vWW.z - uPatch.y)) < uPatch.z - 1.) discard; // (the wave patch is here)
+#endif`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   vec2 q = vWW.xz*.08;
   float e = .25;
@@ -602,20 +643,13 @@ export function makeWaterMaterial() {
   float hx = vnoise(q + vec2(e,0.) + vec2(uTime*.12, uTime*.05)) + .5*vnoise((q+vec2(e,0.))*2.7 - vec2(uTime*.2, -uTime*.07));
   float hz = vnoise(q + vec2(0.,e) + vec2(uTime*.12, uTime*.05)) + .5*vnoise((q+vec2(0.,e))*2.7 - vec2(uTime*.2, -uTime*.07));
   vec3 wn = normalize(vec3((h0-hx)*.9, 1., (h0-hz)*.9));
-  // ripples: a packet of rings running outward at 24 m/s, stretching and fading as it goes; a white crest while
-  // young, and a churned patch at the centre of a big one
-  vec2 rg = vec2(0.); float foam = 0.;
-  for (int i = 0; i < 16; i++) {
-    vec4 R = uWRip[i]; float age = uTime - R.z;
-    if (age < 0. || age > 9. || R.w <= 0.) continue;
-    vec2 dv = vWW.xz - R.xy; float d = length(dv) + .01, x = d - age * 24.;
-    float w = 5. + age * 5., env = exp(-x * x / (2. * w * w)) * R.w * exp(-age * .4) * 30. / (30. + d);
-    float ph = x * .33, s = cos(ph) * env;
-    rg += dv / d * s;
-    foam += max(0., sin(ph)) * env * smoothstep(4.5, .5, age) * 1.3 + R.w * exp(-d * d / (400. * R.w)) * smoothstep(5., 0., age) * .35;
-  }
-  wn = normalize(wn + vec3(rg.x, 0., rg.y) * 1.6);
-  foam = clamp(foam * (.75 + .5 * vnoise(vWW.xz * .35 + uTime * .3)), 0., .85);
+  vec2 g; float foam; float wh = waves(vWW.xz, g, foam);
+#ifdef WAVES
+  float pe = 1. - smoothstep(.7, 1., max(abs(vWW.x - uPatch.x), abs(vWW.z - uPatch.y)) / uPatch.z); g *= pe; foam *= pe;
+  foam += smoothstep(8., 14., wh * pe) * .1; // (whitecaps on the tallest crests)
+#endif
+  wn = normalize(wn + vec3(-g.x, 0., -g.y) * 1.2);
+  foam = clamp(foam * (.2 + 1.4 * smoothstep(.45, .8, vnoise(vWW.xz * .22 + uTime * .35))), 0., .6);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .92), foam); roughnessFactor = mix(roughnessFactor, .8, foam);
   normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`);
   };
@@ -625,6 +659,6 @@ export function makeWaterMaterial() {
 // start a water ripple in whichever of the 16 slots holds the most faded one; amp ~0.3 a step, 1 a splash, 3 huge
 export function waterRipple(x, z, amp = 1, delay = 0) {
   const t = U.time.value; let best = null, bs = 1e9;
-  for (const v of U.wrip.value) { const age = t - v.z, st = age > 9 ? 0 : age < 0 ? v.w : v.w * Math.exp(-age * 0.4); if (st < bs) { bs = st; best = v; } }
+  for (const v of U.wrip.value) { const age = t - v.z, st = age > 14 ? 0 : age < 0 ? v.w : v.w * Math.exp(-age * 0.25); if (st < bs) { bs = st; best = v; } }
   if (bs < amp) best.set(x, z, t + delay, amp);
 }
