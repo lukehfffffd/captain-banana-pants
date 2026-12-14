@@ -883,7 +883,7 @@ const kDrag = () => (city.hitB && city.hitB.H < 24 ? 0.15 : 1);
 // charged push, Cinder's dive landing on it) flings it 90-210 m/s (~60-130 m), through whatever buildings are in the way. Every
 // blow counts: at ten it lies down and sleeps for 20 s.
 const other = (K) => (K === crest ? cinder : crest); let kAI = false; // (kAI: the AI's turn, while `kaiju` points at it)
-const BODY_R = (K) => (K.cfg.climber ? 14 : 20);
+const BODY_R = (K) => (K.cfg.climber ? 18 : 27); // (wide enough that chests and arms don't sink into each other)
 function kHit(A, p, r, dir, kind, power = 1) {
   const B = other(A); if (!kmode || B.state !== 'play' || !B.sph || (A.act && A.act.hitK)) return false;
   let hit = false; for (const S of B.sph) if (S.p.distanceToSquared(p) < (r + S.r) ** 2) { hit = true; break; }
@@ -970,7 +970,7 @@ function stepAI(K, dt) {
     else if (K.cfg.climber && K.mode2 === 'wall') { if (ai.cd <= 0) { ai.cd = 0.8; K.jumpPress(a); } } // (leaps at you if you're away from its wall; otherwise hops up)
     else if (K.cfg.climber && K.mode2 === 'air') { mx = dx / d; mz = dz / d; if (K.held && d < 30 && K.vy < 20) K.jumpRelease(); } // (over you: dive)
     else {
-      if (d > 48) { mx = dx / d; mz = dz / d; }
+      if (d > 50) { mx = dx / d; mz = dz / d; }
       if (K.cfg.climber && d > 90 && d < 230 && ai.cd <= 0 && !K.act && R < 0.04) { ai.cd = 2; K.jumpPress(a); }
       else if (d < 62 && ai.cd <= 0 && !K.act) {
         let df = a - K.face; df = Math.atan2(Math.sin(df), Math.cos(df));
