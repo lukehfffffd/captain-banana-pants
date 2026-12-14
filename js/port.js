@@ -25,6 +25,7 @@ function bar(A, B, w) { const g = new THREE.BoxGeometry(w, w, A.distanceTo(B)); 
 
 export class Port {
   constructor(scene, fx) {
+    this.velScale = 1;
     this.scene = scene; this.fx = fx; this.onSplash = null;
     const tex = ribTexture();
     this.cMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.25 });
@@ -287,7 +288,7 @@ export class Port {
   kick(out, p, c, vel, k) {
     const sp = vel.length(); _s.set(c.x - p.x, 0, c.z - p.z); if (_s.lengthSq() < 1e-4) _s.set(vel.x, 0, vel.z); _s.normalize();
     out.copy(vel).multiplyScalar(0.55 * k).addScaledVector(_s, (3 + sp * 0.08) * k); out.y = Math.max(out.y, (1.5 + sp * 0.05) * k);
-    if (out.length() > 45) out.setLength(45); return out;
+    if (out.length() > 45) out.setLength(45); return out.multiplyScalar(this.velScale); // (kaiju mode: 0.5, a box kicked at kaiju scale should tumble, not fly off)
   }
   // anything moving through the port (the hero, a thrown box, a tail swat) shoves the boxes it touches: the box
   // hit goes with it, the boxes stacked above it drop; loose boxes get shoved again; a ship it meets rocks.

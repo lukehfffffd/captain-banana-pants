@@ -669,13 +669,13 @@ const _kv = new THREE.Vector3(), _kd = new THREE.Vector3(), _kp = new THREE.Vect
 kaiju.onRisen = () => { if (started) kaijuEnter(); };
 function kaijuEnter() {
   if (!kaiju.ready || kaiju.state !== 'stand') return;
-  kaiju.enter(); kmode = true; audio.background(true); setCutout(true); kLift = 0; wrecks.velScale = 0.34; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
+  kaiju.enter(); kmode = true; audio.background(true); setCutout(true); kLift = 0; wrecks.velScale = 0.34; port.velScale = 0.5; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
   yaw = kaiju.face; pitch = -0.12;
   toast('You are Crestback. Find the soccer and wreck it! (K: back to the banana)');
 }
 function kaijuExit() {
   if (kHeld) kThrow(true);
-  kaiju.exit(); kmode = false; wrecks.velScale = 1; audio.background(false); setCutout(false); hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
+  kaiju.exit(); kmode = false; wrecks.velScale = 1; port.velScale = 1; audio.background(false); setCutout(false); hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
 }
 function kDist(p) { return p.distanceTo(camera.position); }
 // smash: the hero's kind of damage, at kaiju scale
