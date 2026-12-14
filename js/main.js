@@ -766,7 +766,7 @@ function updateRoarWaves(dt) {
 // the swell over the clip (clip seconds): mouth opening from 0.4, full by 1.0, held to 1.7, gone by 2.2
 const roarS = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, roarEnv = (t) => Math.min(roarS((t - 0.4) / 0.6), 1 - roarS((t - 1.7) / 0.5));
 function kRoar() {
-  const hits = [[0.45, (K) => { const h = K.head(); audio.roar(kDist(h), panOf(h.x, h.z)); }]];
+  const hits = [[0.45, (K) => { const h = K.head(); audio.roar(kDist(h), panOf(h.x, h.z), 3.6, true); }]]; // (the attack roar screams)
   let n = 0;
   for (let t = 0.45; t < 2.2; t += 0.14, n++) {
     const e = roarEnv(t), dmg = n % 3 === 1; // (every third wave carries damage: the cost stays bounded)

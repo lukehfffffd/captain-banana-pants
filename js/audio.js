@@ -408,7 +408,7 @@ export class Audio {
   // noise joins the same bus. The bright part runs through vowel formants whose level falls as the roar goes on
   // (a scream sinking into a growl), the low part through a lowpass. All of it then rings in a short feedback delay
   // (a throat-and-tube hollow) and a slowly wobbling lowpass: the wet, underwater edge.
-  roar(dist = 200, pan = 0, dur = 3.6) {
+  roar(dist = 200, pan = 0, dur = 3.6, scream = false) {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime + dist / 343 * 0.5, far = 1 / (1 + dist / 600), G = 0.6 * (0.3 + 0.7 * far), dst = this.panTo(pan * 0.6), T = t + dur;
     const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(G, t + 0.15); out.gain.setValueAtTime(G, t + dur * 0.5); out.gain.setTargetAtTime(0.0001, t + dur * 0.5, dur * 0.17);
@@ -438,17 +438,14 @@ export class Audio {
     const bo = c.createGain(); bo.gain.setValueAtTime(0.0001, t); bo.gain.exponentialRampToValueAtTime(0.8, t + 0.35); bo.gain.setValueAtTime(0.8, t + dur * 0.6); bo.gain.setTargetAtTime(0.0001, t + dur * 0.6, dur * 0.14);
     src.connect(body); body.connect(bo); bo.connect(bus);
     for (const o of [vib, wob, lfo]) { o.start(t); o.stop(T + 0.1); }
-    // the scream: its own bright, rasping voice (~480 -> 900 -> 420 Hz, on the same vibrato), up front and gone by
-    // ~1.6 s. It skips the dark wet chain and the kaiju-mode EQ (both cut exactly its band) and joins the mix at the
-    // limiter, at the player's volume
-    { const sg = c.createGain(), sE = Math.min(1.7, dur * 0.5), shp = c.createWaveShaper(), cv = new Float32Array(256);
-      for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; cv[i] = Math.tanh(2.2 * x); } shp.curve = cv;
-      sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(0.6 * G * this.vol, t + 0.08); sg.gain.setValueAtTime(0.6 * G * this.vol, t + 0.3); sg.gain.exponentialRampToValueAtTime(0.0001, t + sE);
-      const b1 = c.createBiquadFilter(), b2 = c.createBiquadFilter(), hp = c.createBiquadFilter(); b1.type = b2.type = 'bandpass'; b1.frequency.value = 1900; b1.Q.value = 1.6; b2.frequency.value = 3200; b2.Q.value = 2.5; hp.type = 'highpass'; hp.frequency.value = 500;
-      const m = c.createGain(); m.gain.value = 0.5;
-      for (const k of [1, 1.007]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(480 * k, t); o.frequency.exponentialRampToValueAtTime(900 * k, t + 0.3); o.frequency.exponentialRampToValueAtTime(700 * k, t + 0.9); o.frequency.exponentialRampToValueAtTime(420 * k, t + sE); vg.connect(o.detune); o.connect(m); o.start(t); o.stop(t + sE + 0.05); }
-      m.connect(shp); shp.connect(hp); hp.connect(b1); hp.connect(b2); b1.connect(sg); b2.connect(sg);
-      const sp = c.createStereoPanner ? c.createStereoPanner() : null; if (sp) { sp.pan.value = Math.max(-1, Math.min(1, pan * 0.6)); sg.connect(sp); sp.connect(this.sum); } else sg.connect(this.sum); }
+    // the attack scream (E only): a horror shriek that starts high and falls (~1400 -> 300 Hz over 1.3 s), on the same
+    // vibrato, into the same wet bus as the rest, so it is one throat: the scream leads and sinks into the growl
+    if (scream) {
+      const sg = c.createGain(), sE = 1.3; sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(0.75, t + 0.06); sg.gain.setTargetAtTime(0.0001, t + 0.35, 0.32);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1; bp.frequency.setValueAtTime(1500, t); bp.frequency.exponentialRampToValueAtTime(500, t + sE);
+      for (const k of [1, 1.006, 2.003]) { const o = c.createOscillator(); o.type = k > 1.5 ? 'triangle' : 'sawtooth'; o.frequency.setValueAtTime(1400 * k, t); o.frequency.exponentialRampToValueAtTime(300 * k, t + sE); vg.connect(o.detune); const og = c.createGain(); og.gain.value = k > 1.5 ? 0.3 : 0.5; o.connect(og); og.connect(bp); o.start(t); o.stop(t + sE + 0.6); }
+      bp.connect(sg); sg.connect(bus);
+    }
     this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.3 * far);
   }
   // something huge breaking the surface: a soft low whoomp, a broad wash of water, a long hiss of falling spray
