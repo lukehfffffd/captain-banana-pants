@@ -435,16 +435,25 @@ export class Audio {
     vo.connect(bus);
     // the dark half: the same voice, lowpassed, holding on longer
     const body = c.createBiquadFilter(); body.type = 'lowpass'; body.frequency.value = 480; body.Q.value = 1.2;
-    const bo = c.createGain(); bo.gain.setValueAtTime(0.0001, t); if (scream) { bo.gain.exponentialRampToValueAtTime(0.25, t + 0.3); bo.gain.exponentialRampToValueAtTime(0.8, t + 1.1); } else bo.gain.exponentialRampToValueAtTime(0.8, t + 0.35); // (with the scream, the growl swells in under it as it falls) bo.gain.setValueAtTime(0.8, t + dur * 0.6); bo.gain.setTargetAtTime(0.0001, t + dur * 0.6, dur * 0.14);
+    const bo = c.createGain(); bo.gain.setValueAtTime(0.0001, t); bo.gain.exponentialRampToValueAtTime(0.8, t + 0.35); bo.gain.setValueAtTime(0.8, t + dur * 0.6); bo.gain.setTargetAtTime(0.0001, t + dur * 0.6, dur * 0.14);
     src.connect(body); body.connect(bo); bo.connect(bus);
     for (const o of [vib, wob, lfo]) { o.start(t); o.stop(T + 0.1); }
-    // the attack scream (E only): a horror shriek held high (~1700-1900 Hz for 0.8 s) then falling to ~320 Hz by 1.7 s, on the same
-    // vibrato, into the same wet bus as the rest, so it is one throat: the scream leads and sinks into the growl
+    // the attack shriek (E only), a wraith's on top of the roar: breathy noise rung through narrow resonances (2.2,
+    // 3.4, 5 kHz) and a thin pair of high saws with a fast, uneven waver, ring-modulated at 37 Hz so it never settles
+    // into a clean note. It climbs (1.7 -> 2.4 kHz), wavers, then slides down (to ~900 Hz) and is gone by ~1.8 s.
+    // Dry to the limiter (the wet chain's lowpass and the kaiju EQ would cut exactly its band), a little into the wet bus.
     if (scream) {
-      const sg = c.createGain(), sE = 1.7; sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(0.8, t + 0.06); sg.gain.setValueAtTime(0.8, t + 0.85); sg.gain.setTargetAtTime(0.0001, t + 0.9, 0.35);
-      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1; bp.frequency.setValueAtTime(1800, t); bp.frequency.setValueAtTime(1800, t + 0.8); bp.frequency.exponentialRampToValueAtTime(500, t + sE);
-      for (const k of [1, 1.006, 2.003]) { const o = c.createOscillator(); o.type = k > 1.5 ? 'triangle' : 'sawtooth'; o.frequency.setValueAtTime(1700 * k, t); o.frequency.exponentialRampToValueAtTime(1900 * k, t + 0.15); o.frequency.exponentialRampToValueAtTime(1750 * k, t + 0.8); o.frequency.exponentialRampToValueAtTime(320 * k, t + sE); vg.connect(o.detune); const og = c.createGain(); og.gain.value = k > 1.5 ? 0.3 : 0.5; o.connect(og); og.connect(bp); o.start(t); o.stop(t + sE + 0.6); }
-      bp.connect(sg); sg.connect(bus);
+      const sE = 1.8, P0 = (k, a) => { a.setValueAtTime(1700 * k, t); a.exponentialRampToValueAtTime(2400 * k, t + 0.25); a.setValueAtTime(2400 * k, t + 0.4); a.exponentialRampToValueAtTime(2150 * k, t + 1.0); a.exponentialRampToValueAtTime(900 * k, t + sE); };
+      const wg = c.createGain(), A0 = 0.5 * G * (this.vol ?? 1); wg.gain.setValueAtTime(0.0001, t); wg.gain.exponentialRampToValueAtTime(A0, t + 0.05); wg.gain.setValueAtTime(A0, t + 1.0); wg.gain.setTargetAtTime(0.0001, t + 1.05, 0.25);
+      const wv = c.createOscillator(), wvg = c.createGain(), wv2 = c.createOscillator(), wv2g = c.createGain(); wv.frequency.value = 9.3; wvg.gain.value = 55; wv2.frequency.value = 13.7; wv2g.gain.value = 30; wv.connect(wvg); wv2.connect(wv2g);
+      const rm = c.createGain(), rmo = c.createOscillator(), rmg = c.createGain(); rm.gain.value = 0.55; rmo.frequency.value = 37; rmg.gain.value = 0.45; rmo.connect(rmg); rmg.connect(rm.gain);
+      for (const k of [1, 1.013]) { const o = c.createOscillator(); o.type = 'sawtooth'; P0(k, o.frequency); wvg.connect(o.detune); wv2g.connect(o.detune); const og = c.createGain(); og.gain.value = 0.16; o.connect(og); og.connect(rm); o.start(t); o.stop(t + sE + 0.8); }
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900; rm.connect(hp); hp.connect(wg);
+      const nz = c.createBufferSource(); nz.buffer = this.noise; nz.loop = true; nz.start(t); nz.stop(t + sE + 0.8);
+      for (const [m, q, g] of [[1.3, 14, 1], [2, 16, 0.7], [2.95, 18, 0.45]]) { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; P0(m, f.frequency); wvg.connect(f.detune); const fg = c.createGain(); fg.gain.value = g * 2.2; nz.connect(f); f.connect(fg); fg.connect(wg); }
+      for (const o of [wv, wv2, rmo]) { o.start(t); o.stop(t + sE + 0.8); }
+      const sp = c.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan * 0.6)); wg.connect(sp); sp.connect(this.sum);
+      const wet = c.createGain(); wet.gain.value = 0.35; wg.connect(wet); wet.connect(dl);
     }
     this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.3 * far);
   }

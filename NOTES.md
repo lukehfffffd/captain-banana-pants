@@ -155,6 +155,7 @@
 - v6.14: roar scream: a dedicated bright voice (2 saws 480->900->700->420 Hz on the shared vibrato, tanh rasp, highpass 500, bandpasses 1900/3200), up front and gone by ~1.6 s, routed straight to the limiter (bypassing the wet lowpass chain and the kaiju-mode EQ that cut its band); first-second HF energy x2.1, no clipping.
 - v6.15: scream reworked: E-roar only (roar(..., scream=true)), a horror shriek falling 1400 -> 300 Hz over 1.3 s (saw pair + octave triangle, bandpass gliding 1500 -> 500), on the shared vibrato and into the same wet bus (no bypass voice); the rise roar has none.
 - v6.16: scream held high (1700 -> 1900 -> 1750 Hz for 0.8 s, bandpass 1800) then falling to 320 Hz by 1.7 s; with the scream, the growl body swells in under it (0.25 at 0.3 s, 0.8 at 1.1 s) so the scream hands over to the roar.
+- v6.17: E-roar scream replaced by a wraith shriek on top of the original roar (growl timing restored): breathy noise through narrow resonances (Q 14-18 at 1.3/2/2.95x pitch) + a thin high saw pair with an uneven 9.3/13.7 Hz waver, ring-modulated at 37 Hz; pitch 1.7 -> 2.4 kHz, wavers to 1 s, slides to 900 Hz by 1.8 s; dry to the limiter, 35% into the wet delay. First-second HF x2.8 vs the plain roar, no clipping.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
