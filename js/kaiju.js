@@ -1,4 +1,4 @@
-// kaiju.js: Crestback, the first kaiju (assets/crestback.glb: 74 m tall, skinned, 12 animations).
+// kaiju.js: Crestback, the first kaiju (assets/crestback.json + 3 jpg textures: 74 m tall, skinned, 12 animations).
 // rise(x, z, yaw) plays its first appearance: the water boils, the crest breaks the surface bent forward, the ships
 // rock, it straightens streaming water and roars, then idles in the basin. The water sheet is opaque, so whatever
 // is still below WATER_Y is simply hidden.
@@ -21,7 +21,7 @@ export class Kaiju {
   // fetch the model only when it is first needed (it is ~4 MB)
   load() {
     if (this.loading) return this.loading;
-    return (this.loading = new GLTFLoader().loadAsync('assets/crestback.glb').then((g) => {
+    return (this.loading = new GLTFLoader().loadAsync('assets/crestback.json').then((g) => {
       const m = g.scene;
       m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.name === 'Skull') this.skull = o; });
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
