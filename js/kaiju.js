@@ -71,7 +71,7 @@ export class Kaiju {
   control(dt, mx, mz, run, faceYaw = this.face) {
     const A = this.act;
     if (A) {
-      const a = A.a; if (A.holding && a.time >= A.holdAt) { a.time = A.holdAt; a.timeScale = 0; A.charge = (A.charge || 0) + dt; }
+      const a = A.a; if (A.holding) { A.charge = (A.charge || 0) + dt / (this.bTime || 1); if (a.time >= A.holdAt) { a.time = A.holdAt; a.timeScale = 0; } } // (charge counts from the press, in real time even in bullet time)
       for (const h of A.hits) if (!h.done && a.time >= h.t) { h.done = true; h.fn(this, A); }
       if (!A.holding && a.time >= A.D - 0.02) this.act = null;
     }

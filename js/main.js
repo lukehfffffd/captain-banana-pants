@@ -711,10 +711,10 @@ function kPunch() {
 function kChargeStart() {
   const F = new THREE.Vector3();
   kaiju.move('chargeUpPunch', [[2.85, (K, A) => {
-    K.fwd(F); const c = Math.min(1, (A.charge || 0) / 1.5), force = 1500 + 7000 * c;
+    K.fwd(F); const c = Math.min(1, (A.charge || 0) / 1.0), force = 1500 + 7000 * c;
     let hit = null; for (const z of [30, 40, 50]) for (const y of [35, 55]) if (hit === null) hit = kPush(K.local(-10, y, z, _kp), F, force);
     const g = K.local(-9, 0, 28, _kp.clone()); g.y = groundHeight(g.x, g.z) + 1; shockwave(g, 14 + 14 * c, 1 + c);
-  }]], 2.4, 2.3); // (the wind-up plays 2.4x: arms up and holding in under a second)
+  }]], 3.2, 2.3); // (the wind-up plays 3.2x: arms up in ~0.7 s; the charge itself counts from the press)
   if (kaiju.act?.name === 'chargeUpPunch') kaiju.act.relSpeed = 1.2;
 }
 function kStomp() { if (kaiju.jumpT < 0 && kaiju.move('powerJumpStomp', [[1.4, (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 31, 2.15); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } }]])) { kaiju.act.free = true; kaiju.act.D = 1.55; kaiju.jumpT = 0; } } // full steering through the jump; walks straight on after landing
@@ -1254,7 +1254,7 @@ function hud(dt) {
   $('tabhint').classList.toggle('glow', afford > 0);
   const bar = kmode ? KBAR : UPG.filter((u) => ['grab', 'pound', 'heat', 'charge', 'meteor'].includes(u.id)).map((u) => `<span class="ab ${lv(u.id) ? '' : 'off'}"><b>${u.key}</b> ${u.name}</span>`).join('');
   if (bar !== hud.bar) { $('abar').innerHTML = bar; hud.bar = bar; }
-  const kc = !kmode ? -1 : kaiju.act?.holding ? (kaiju.act.charge || 0) / 1.5 : kTailCool > 0 ? 1 - kTailCool / 10 : -1; // (the kaiju's wind-up and the tail's recharge use the same bar)
+  const kc = !kmode ? -1 : kaiju.act?.holding ? Math.min(1, (kaiju.act.charge || 0) / 1.0) : kTailCool > 0 ? 1 - kTailCool / 10 : -1; // (the kaiju's wind-up and the tail's recharge use the same bar)
   const charging = kc >= 0 || (!kmode && lv('charge') && lmb && lmbT > 0.1);
   $('chargeWrap').classList.toggle('on', !!charging);
   $('charge').style.width = charging ? Math.min(100, (kc >= 0 ? kc : lmbT / 1.2) * 100) + '%' : '0%';
@@ -1338,7 +1338,7 @@ function frame(now) {
   if (menuOpen) dt = 0;
   if (hitStop > 0) { hitStop -= dt; dt *= 0.25; }
   // bullet time: a charge held in the air slows the world to ~0.45x (eased in and out), while the kaiju hangs
-  { const bw = kmode && kaiju.jumpT >= 0 && kaiju.act?.holding ? 0.45 : 1; bTime += (bw - bTime) * Math.min(1, dt * 6); dt *= bTime; }
+  { const bw = kmode && kaiju.jumpT >= 0 && kaiju.act?.holding ? 0.45 : 1; bTime += (bw - bTime) * Math.min(1, dt * 6); dt *= bTime; kaiju.bTime = bTime; }
   if (slowMo > 0) { slowMo -= dt; const k = Math.max(0, slowMo / SLOW); dt *= 1 - 0.75 * Math.min(1, k * 1.6); }
   U.time.value += dt;
   fx.frameStart();

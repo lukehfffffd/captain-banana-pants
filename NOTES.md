@@ -150,6 +150,7 @@
 - v6.09: kaiju mode: containers kicked at half speed (port.velScale 0.5 on every kick: stacks, loose boxes, hull hits).
 - v6.10: charge starts on mouse-down (a tap under 180 ms cancels it into a punch); a charge held in the air rises to the top of the jump and hangs there until release, with bullet time (world dt eased to 0.45x); during the charged push no body sphere smashes (legs only when walking on the ground), so the push lands first.
 - v6.11: roar: scream leads (formants to 1.2, high harmonics 0.55 easing to 0.14 from 0.35 s); wave cone narrowed to 30 deg and damage spread across it (glass at 5 lateral samples, -0.5z..0.5z; the 45 m smash at 3 lateral x 3 heights; the 90 m smash at 3) so the damage matches the drawn waves.
+- v6.12: the charge counts from the press (not from the top of the wind-up), in real time even in bullet time; full at 1.0 s (was 1.5); wind-up plays 3.2x.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
