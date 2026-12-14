@@ -409,6 +409,15 @@ export class Audio {
     this.burst(dur * 0.9, 700, G * 0.6, 'bandpass', 0.8, t, 0.4, this.noise, dst);
     this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.4 * far);
   }
+  // something huge breaking the surface: a soft low whoomp, a broad wash of water, a long hiss of falling spray
+  splash(k = 1, dist = 200, pan = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + dist / 343 * 0.5, far = 1 / (1 + dist / 500), G = 0.6 * k * (0.3 + 0.7 * far), dst = this.panTo(pan);
+    this.thump(65, 32, 0.9, 0.45 * G, t, 0.04);
+    this.burst(1.4, 380, 0.5 * G, 'lowpass', 0.7, t, 0.06, this.brown, dst);
+    this.burst(2.6, 1500 * (0.6 + 0.4 * far), 0.75 * G, 'bandpass', 0.55, t + 0.05, 0.15, this.noise, dst);
+    this.burst(4.5, 3200 * (0.5 + 0.5 * far), 0.3 * G, 'bandpass', 0.7, t + 0.4, 0.8, this.noise, dst);
+  }
   // a deep, long rumble from under the water
   rumble(dur = 5, dist = 200) {
     if (!this.ctx) return;

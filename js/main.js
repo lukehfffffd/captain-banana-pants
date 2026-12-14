@@ -626,7 +626,7 @@ port.onCraneFall = (p) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z);
 port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, v, 1); city.fx.carKeep = 0; return n; };
 const kaiju = new Kaiju(scene, fx, port, audio); // Crestback (loaded on first use). K: rise in the harbour basin
 kaiju.onRumble = (k) => { audio.rumble(6, k.dist); shake = Math.max(shake, 0.25); };
-kaiju.onBreach = (k) => { audio.clap(1.2, k.dist, 0); audio.debris(k.dist, 0); shake = Math.max(shake, 0.6); };
+kaiju.onBreach = (k) => { audio.splash(1.3, k.dist, 0); shake = Math.max(shake, 0.5); };
 kaiju.onRoar = (k) => { const h = k.head(); audio.roar(h.distanceTo(camera.position), panOf(h.x, h.z)); shake = Math.max(shake, 0.9); };
 function kaijuRise() { if (kaiju.state !== 'hidden') return; toast('Something stirs in the harbour…'); return kaiju.rise(-1560, 640, Math.atan2(STADIUM.x + 1560, STADIUM.z - 640)); }
 port.onSplash = (p, big) => { const d = p.distanceTo(H.pos); if (d < 600) audio.debris(d, panOf(p.x, p.z)); if (big && d < 900) audio.crack(0.25, d, panOf(p.x, p.z)); };
