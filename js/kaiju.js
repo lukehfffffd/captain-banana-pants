@@ -28,7 +28,7 @@ export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMov
   sph: [['FootL', 6], ['FootR', 6], ['KneeL', 8], ['KneeR', 8], ['ThighL', 9], ['ThighR', 9], ['Pelvis', 12], ['Spine', 12], ['ShoulderL', 9], ['ShoulderR', 9], ['Casque', 10],
     ['ElbowL', 6], ['ElbowR', 6], ['WristL', 6], ['WristR', 6], ['Tail02', 9], ['Tail05', 7], ['Tail08', 6], ['Tail11', 5]],
   B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 7, Tail08: 6.5, Tail11: 5.5 } },
-  walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5,
+  walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5, walkRate: 1.3, gHold: 0,
   T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12, -8] } };
 
 export class Kaiju {
@@ -124,9 +124,9 @@ export class Kaiju {
       else if (mode === 'back') this.play('walk', 0.3, -cl(v / C.pace.walk, 0.5, 1.6));
       else {
         // a gallop slowed by a building keeps galloping, slower and slower, for up to 1.5 s before it stands up to a walk
-        if (v >= C.gallopAt) this.gHold = 1.5; else this.gHold = Math.max(0, (this.gHold || 0) - dt);
+        if (v >= C.gallopAt) this.gHold = C.gHold ?? 1.5; else this.gHold = Math.max(0, (this.gHold || 0) - dt);
         if (v >= C.gallopAt || (this.cur === this.acts.run && this.gHold > 0 && v > 4)) this.play('run', 0.3, cl(v / C.pace.run, 0.3, C.hiRate || 1.5));
-        else this.play('walk', 0.4, cl(v / C.pace.walk, 0.5, C.hiRate || 1.8));
+        else this.play('walk', 0.4, cl(v / C.pace.walk, 0.5, C.walkRate || 1.8)); // (Cinder's walk capped at 1.3x: any faster and it reads as a run, so its feet glide a little at 80 km/h)
       }
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
