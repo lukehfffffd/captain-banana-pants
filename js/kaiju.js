@@ -19,7 +19,7 @@ const WALK = 27.8, RUN = 83.3, STRAFE = 16, BACK = 13; // m/s: walk 100 km/h, ga
 export class Kaiju {
   constructor(scene, fx, port, audio) {
     this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
-    this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false;
+    this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false; this.jumpT = -1;
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root);
   }
   // fetch the model only when it is first needed (it is ~4 MB)
@@ -56,8 +56,8 @@ export class Kaiju {
 
   // ---------- playable ----------
   // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
-  enter() { this.tailOn = false; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
-  exit() { this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
+  enter() { this.jumpT = -1; this.tailOn = false; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
+  exit() { this.jumpT = -1; this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
   // a one-shot move. hits: [[animTime, fn], ...] fire once as the clip passes them; holdAt: the clip pauses there
   // while this.act.holding is true (the charged punch's wind-up)
   move(name, hits = [], speed = 1, holdAt = 0) {
@@ -156,8 +156,16 @@ export class Kaiju {
       const g = groundHeight(this.x, this.z), quay = this.port.inQuay(this.x, this.z), fl = quay ? Math.max(g, 0) : this.wet() ? WADE : g;
       this.floor += (fl - this.floor) * Math.min(1, dt * (fl < this.floor ? 1.2 : 3)); y = this.floor;
       // the jump (Space): the stomp clip, slowed, carried up to shoulder height on an arc and slammed down at 1.4 s
+      // the jump arc runs on its own clock (jumpT, in stomp-clip seconds), so a move started in the air (the charged
+      // push) carries on along it. While a charge is held past the top it hangs (time at 0.35x) to build the blow.
       const A = this.act; this.jumpY = 0;
-      if (A?.name === 'powerJumpStomp') { const u = (A.a.time - 0.5) / 0.9; if (u > 0 && u < 1) this.jumpY = JUMP * Math.sin(Math.PI * u) ** 0.8; }
+      if (this.jumpT >= 0) {
+        if (A?.name === 'powerJumpStomp') this.jumpT = A.a.time;
+        else this.jumpT += dt * (A?.holding && this.jumpT > 0.95 ? 0.35 : 1);
+        const u = (this.jumpT - 0.5) / 0.9;
+        if (u >= 1) { this.jumpT = -1; if (A?.name !== 'powerJumpStomp') this.onLand?.(this); }
+        else if (u > 0) this.jumpY = JUMP * Math.sin(Math.PI * u) ** 0.8;
+      }
       y += this.jumpY;
     }
     this.root.rotation.order = 'YXZ'; this.root.position.y = y; this.root.rotation.x = lean; this.root.rotation.z = 0;

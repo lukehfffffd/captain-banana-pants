@@ -146,6 +146,7 @@
 - v6.05: a gallop slowed by a building keeps galloping (clip down to 0.3x) for up to 1.5 s before standing up to a walk (gHold).
 - v6.06: click/hold are push-only: during smashLeft/Right and chargeUpPunch only the legs (Ankle, Knee spheres) smash; the K2 punch clip throws chest, head, arms and tail fast enough to smash (4 punches: 5.7 kt to 1.9 kt).
 - v6.07: click is a punch (smash): fist kSmash 12 + 10 m beyond at the wrist at 0.5 s, body spheres carve too; punches chain L/R (a click after the hit cuts the follow-through, one queued click before it), clip at 1.3x: a punch every ~0.4 s. Hold: charge starts after 180 ms (was 300) and the wind-up plays 2.4x (arms up and holding in ~1 s, was ~2.6 s), strike at 1.2x. Only the charged push is push-only now.
+- v6.08: charged push can start mid-jump (hold > 180 ms while airborne > 4 m): the jump arc runs on its own clock (kaiju.jumpT), hangs at 0.35x past the top while a charge is held, and a jump cut short lands with a lighter thud (onLand: shockwave 18, 1.2). No double jump (Space ignored while airborne).
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

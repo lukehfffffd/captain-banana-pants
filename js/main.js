@@ -648,6 +648,8 @@ port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.
 port.onCraneFall = (p) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clap(1.5, d, pn); audio.strain(1.5, d, 2.5, pn); if (d < 400) shake = Math.max(shake, 0.8 * (1 - d / 400)); };
 port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, v, 1); city.fx.carKeep = 0; return n; };
 const kaiju = new Kaiju(scene, fx, port, audio); // Crestback (loaded on first use). K: rise in the harbour basin
+// a jump whose stomp was cut short by an air move still lands: a lighter thud
+kaiju.onLand = (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 18, 1.2); if (isWater(p.x, p.z)) port.surge(p.x, p.z, 0.5); };
 kaiju.onRumble = (k) => { audio.rumble(6, k.dist); shake = Math.max(shake, 0.25); };
 kaiju.onBreach = (k) => { audio.splash(1.3, k.dist, 0); shake = Math.max(shake, 0.5); };
 kaiju.onRoar = (k) => { const h = k.head(); audio.roar(h.distanceTo(camera.position), panOf(h.x, h.z)); shake = Math.max(shake, 0.9); };
@@ -715,7 +717,7 @@ function kChargeStart() {
   }]], 2.4, 2.3); // (the wind-up plays 2.4x: arms up and holding in under a second)
   if (kaiju.act?.name === 'chargeUpPunch') kaiju.act.relSpeed = 1.2;
 }
-function kStomp() { if (kaiju.move('powerJumpStomp', [[1.4, (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 31, 2.15); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } }]])) { kaiju.act.free = true; kaiju.act.D = 1.55; } } // full steering through the jump; walks straight on after landing
+function kStomp() { if (kaiju.jumpT < 0 && kaiju.move('powerJumpStomp', [[1.4, (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 31, 2.15); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } }]])) { kaiju.act.free = true; kaiju.act.D = 1.55; kaiju.jumpT = 0; } } // full steering through the jump; walks straight on after landing
 function kHeadbutt() { kaiju.move('headbutt', [[0.65, (K) => { const F = K.fwd(_kd).clone(); kSmash(K.local(0, 44, 30, _kp.clone()), 13, F, 1.5); kSmash(K.local(0, 28, 32, _kp.clone()), 12, F, 1.5); }]]); }
 // Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
 // carve along the tail's whole path; these extra hits also sweep low, under its arc.
@@ -834,7 +836,7 @@ function stepKaiju(dt) {
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
-  if (lmb && !kaiju.act && performance.now() - kDown > 180) kChargeStart();
+  if (lmb && performance.now() - kDown > 180 && (!kaiju.act || (kaiju.act.name === 'powerJumpStomp' && kaiju.jumpY > 4))) { kaiju.act = null; kChargeStart(); } // (from the ground, or mid-jump: the arc carries on)
   if (kPunchQ && (!kaiju.act || (isPunch(kaiju.act) && kaiju.act.a.time >= 0.5))) kPunch(); // (the queued punch)
   const x0 = kaiju.x, z0 = kaiju.z;
   kaiju.control(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'), yaw);
