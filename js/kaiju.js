@@ -96,8 +96,12 @@ export class Kaiju {
       if (v < 0.8) this.play('idle', 0.4);
       else if (mode === 'side') this.play(a > 0 ? 'strafeLeft' : 'strafeRight', 0.25, cl(v / 10.7, 0.6, 1.8));
       else if (mode === 'back') this.play('walk', 0.3, -cl(v / 26.6, 0.5, 1.6));
-      else if (v < (this.cur === this.acts.run ? 40 : 46)) this.play('walk', 0.3, cl(v / 26.6, 0.5, 1.8));
-      else this.play('run', 0.3, cl(v / 80, 0.55, 1.5));
+      else {
+        // a gallop slowed by a building keeps galloping, slower and slower, for up to 1.5 s before it stands up to a walk
+        if (v >= 46) this.gHold = 1.5; else this.gHold = Math.max(0, (this.gHold || 0) - dt);
+        if (v >= 46 || (this.cur === this.acts.run && this.gHold > 0 && v > 4)) this.play('run', 0.3, cl(v / 80, 0.3, 1.5));
+        else this.play('walk', 0.4, cl(v / 26.6, 0.5, 1.8));
+      }
       // footfalls: two per cycle
       const c = this.cur, D = c.getClip().duration;
       if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
