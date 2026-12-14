@@ -807,7 +807,7 @@ function kSphereHits(dt, x0, z0) {
     const sp = S.v.length(); S.cd -= dt;
     if (sp < 2.5 && !TRUNK.has(S.n)) continue;
     if (kaiju.tailOn && S.n !== 'Tail_05' && S.n !== 'Tail_08' && S.n !== 'Tail_10') continue; // (the swipe spins the whole body, so every bone sweeps a ring; only the outer tail cuts, a ring ~2 blocks wide at ~55-65 m, or the rest guts a whole disc)
-    if (PUSH_MOVES.has(kaiju.act?.name) && !S.n.startsWith('Ankle') && !S.n.startsWith('Knee')) continue; // (click and hold push: the clip throws the whole body into the swing, so chest, head, arms and tail would smash through first; only the legs still crush)
+    if (PUSH_MOVES.has(kaiju.act?.name) && !((S.n.startsWith('Ankle') || S.n.startsWith('Knee')) && kaiju.speed > 3 && kaiju.jumpY < 1)) continue; // (click and hold push: the clip throws the whole body into the swing, so chest, head, arms and tail would smash through first; only the legs still crush)
     const dir = SWEEP.copy(S.v).divideScalar(sp || 1).clone(), gy = groundHeight(S.p.x, S.p.z);
     if (sp > 9 && (S.cd <= 0 || (kaiju.tailOn && TAIL_R[S.n]))) { // (a swinging tail sweeps every frame: no gaps in its cut)
       // sweep from last frame's spot to this one in steps of about the sphere's radius (at most 8)
@@ -836,7 +836,7 @@ function stepKaiju(dt) {
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
-  if (lmb && performance.now() - kDown > 180 && (!kaiju.act || (kaiju.act.name === 'powerJumpStomp' && kaiju.jumpY > 4))) { kaiju.act = null; kChargeStart(); } // (from the ground, or mid-jump: the arc carries on)
+  if (lmb && (!kaiju.act || (kaiju.act.name === 'powerJumpStomp' && kaiju.jumpY > 4))) { kaiju.act = null; kChargeStart(); } // (from the ground, or mid-jump: the arc carries on)
   if (kPunchQ && (!kaiju.act || (isPunch(kaiju.act) && kaiju.act.a.time >= 0.5))) kPunch(); // (the queued punch)
   const x0 = kaiju.x, z0 = kaiju.z;
   kaiju.control(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'), yaw);
@@ -934,7 +934,7 @@ canvas.addEventListener('mousedown', (e) => {
 });
 addEventListener('mouseup', (e) => {
   if (e.button === 0) {
-    if (lmb && started && !menuOpen && kmode) { if (kaiju.act?.holding) kaiju.release(); else if (locked || dragMoved < 6) kPunch(); }
+    if (lmb && started && !menuOpen && kmode) { const tap = performance.now() - kDown < 180 && (locked || dragMoved < 6); if (kaiju.act?.holding && tap) { kaiju.act = null; kPunch(); } else if (kaiju.act?.holding) kaiju.release(); else if (tap || locked || dragMoved < 6) kPunch(); } // (the charge starts on mouse-down; a quick tap turns it into a punch)
     else if (lmb && started && !menuOpen) {
       if (lv('charge') > 0 && lmbT > 0.2) punch(Math.min(1, lmbT / 1.2));
       else if (lv('charge') > 0 || (!locked && dragMoved < 6)) punch(0);
@@ -963,7 +963,7 @@ const H = {
   pos: new THREE.Vector3(200, 70, 470), vel: new THREE.Vector3(), face: Math.PI,
   mode: 'fly', modeT: 0, dashPower: 0, punchT: 0, cool: { punch: 0, pound: 0, meteor: 0 }, held: null, sonic: false, target: new THREE.Vector3(),
 };
-let shake = 0, shakeT = 0, hitStop = 0, slowMo = 0, rawMs = 16;
+let shake = 0, shakeT = 0, hitStop = 0, slowMo = 0, rawMs = 16, bTime = 1;
 const SLOW = 3;
 const CRUISE = 30, SMASH_V = 20;
 const camF = new THREE.Vector3(), camR = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -1336,6 +1336,8 @@ function frame(now) {
   frameMs = frameMs * 0.95 + (dt * 1000) * 0.05;
   if (menuOpen) dt = 0;
   if (hitStop > 0) { hitStop -= dt; dt *= 0.25; }
+  // bullet time: a charge held in the air slows the world to ~0.45x (eased in and out), while the kaiju hangs
+  { const bw = kmode && kaiju.jumpT >= 0 && kaiju.act?.holding ? 0.45 : 1; bTime += (bw - bTime) * Math.min(1, dt * 6); dt *= bTime; }
   if (slowMo > 0) { slowMo -= dt; const k = Math.max(0, slowMo / SLOW); dt *= 1 - 0.75 * Math.min(1, k * 1.6); }
   U.time.value += dt;
   fx.frameStart();

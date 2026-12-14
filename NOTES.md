@@ -148,6 +148,7 @@
 - v6.07: click is a punch (smash): fist kSmash 12 + 10 m beyond at the wrist at 0.5 s, body spheres carve too; punches chain L/R (a click after the hit cuts the follow-through, one queued click before it), clip at 1.3x: a punch every ~0.4 s. Hold: charge starts after 180 ms (was 300) and the wind-up plays 2.4x (arms up and holding in ~1 s, was ~2.6 s), strike at 1.2x. Only the charged push is push-only now.
 - v6.08: charged push can start mid-jump (hold > 180 ms while airborne > 4 m): the jump arc runs on its own clock (kaiju.jumpT), hangs at 0.35x past the top while a charge is held, and a jump cut short lands with a lighter thud (onLand: shockwave 18, 1.2). No double jump (Space ignored while airborne).
 - v6.09: kaiju mode: containers kicked at half speed (port.velScale 0.5 on every kick: stacks, loose boxes, hull hits).
+- v6.10: charge starts on mouse-down (a tap under 180 ms cancels it into a punch); a charge held in the air rises to the top of the jump and hangs there until release, with bullet time (world dt eased to 0.45x); during the charged push no body sphere smashes (legs only when walking on the ground), so the push lands first.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

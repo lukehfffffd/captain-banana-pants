@@ -157,11 +157,11 @@ export class Kaiju {
       this.floor += (fl - this.floor) * Math.min(1, dt * (fl < this.floor ? 1.2 : 3)); y = this.floor;
       // the jump (Space): the stomp clip, slowed, carried up to shoulder height on an arc and slammed down at 1.4 s
       // the jump arc runs on its own clock (jumpT, in stomp-clip seconds), so a move started in the air (the charged
-      // push) carries on along it. While a charge is held past the top it hangs (time at 0.35x) to build the blow.
+      // push) carries on along it. While a charge is held it rises on to the top and hangs there until released.
       const A = this.act; this.jumpY = 0;
       if (this.jumpT >= 0) {
         if (A?.name === 'powerJumpStomp') this.jumpT = A.a.time;
-        else this.jumpT += dt * (A?.holding && this.jumpT > 0.95 ? 0.35 : 1);
+        else this.jumpT += dt * (A?.holding ? (this.jumpT < 0.95 ? 0.6 : 0) : 1); // (a held charge stalls the fall at the top)
         const u = (this.jumpT - 0.5) / 0.9;
         if (u >= 1) { this.jumpT = -1; if (A?.name !== 'powerJumpStomp') this.onLand?.(this); }
         else if (u > 0) this.jumpY = JUMP * Math.sin(Math.PI * u) ** 0.8;
