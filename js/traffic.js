@@ -79,6 +79,7 @@ export class Traffic {
       const w = this.wrecks.spawn(c.pos, c.yaw, c.col[0], c.col[1], c.col[2], dir);
       if (!dir) { w.vel.x += (c.pos.x - p.x) * 2; w.vel.z += (c.pos.z - p.z) * 2; w.vel.y += 8; }
       w.vel.addScaledVector(_d.set(c.lane.dx, 0, c.lane.dz), c.lane.speed * 0.5); // keeps some of its own way
+      w.vel.multiplyScalar(this.wrecks.velScale); // (softer in kaiju mode)
       n++;
     }
     return n;

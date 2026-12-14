@@ -56,7 +56,7 @@ export class Kaiju {
 
   // ---------- playable ----------
   // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
-  enter() { this.state = 'play'; this.cine = false; this.face = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
+  enter() { this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
   exit() { this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
   // a one-shot move. hits: [[animTime, fn], ...] fire once as the clip passes them; holdAt: the clip pauses there
   // while this.act.holding is true (the charged punch's wind-up)
@@ -68,19 +68,24 @@ export class Kaiju {
     return true;
   }
   release() { if (this.act?.holding) { this.act.holding = false; const a = this.act.a; a.timeScale = this.act.speed; if (a.time < this.act.holdAt) a.time = this.act.holdAt; } }
-  control(dt, mx, mz, run) {
+  control(dt, mx, mz, run, faceYaw = this.face) {
     const A = this.act;
     if (A) {
       const a = A.a; if (A.holding && a.time >= A.holdAt) { a.time = A.holdAt; a.timeScale = 0; A.charge = (A.charge || 0) + dt; }
       for (const h of A.hits) if (!h.done && a.time >= h.t) { h.done = true; h.fn(this, A); }
       if (!A.holding && a.time >= A.D - 0.02) this.act = null;
     }
-    // steering: turn toward the wanted heading, slowly; it walks where it faces
-    const want = Math.hypot(mx, mz) > 0.1, slow = A ? 0.25 : 1;
-    if (want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 1.1 : 1.7) * dt * slow; this.face += Math.max(-tr, Math.min(tr, d)); }
-    const top = want ? (run ? RUN : WALK) * slow : 0;
+    // steering: the body turns (slowly) to the camera's heading; W/S walk along it, A/D strafe across it. The path
+    // swings round faster than the body, so a strafe does not have to wait for a turn
+    const want = Math.hypot(mx, mz) > 0.1, slow = A && !A.free ? 0.25 : 1;
+    if (want) {
+      let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 1.1 : 1.7) * dt * slow; this.face += Math.max(-tr, Math.min(tr, d));
+      let m = Math.atan2(mx, mz) - this.mdir; m = Math.atan2(Math.sin(m), Math.cos(m)); const mr = 3.2 * dt; this.mdir += Math.max(-mr, Math.min(mr, m));
+    } else this.mdir = this.speed < 1 ? this.face : this.mdir;
+    const side = Math.abs(Math.sin(this.mdir - this.face)), back = Math.cos(this.mdir - this.face) < -0.3;
+    const top = want ? (run && !back ? RUN : WALK) * slow * (1 - 0.4 * side) * (back ? 0.5 : 1) : 0;
     this.speed += Math.max(-36 * dt, Math.min((run ? 30 : 26) * dt, top - this.speed));
-    this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
+    this.x += Math.sin(this.mdir) * this.speed * dt; this.z += Math.cos(this.mdir) * this.speed * dt;
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (!this.act) {
       if (this.speed < 0.8) this.play('idle', 0.4);
@@ -100,7 +105,7 @@ export class Kaiju {
     this.root.position.set(x, this.floor - DEPTH, z); this.root.rotation.set(0, yaw, 0);
     this.cur = null; this.play('idle', 0);
   }
-  skip() { if (this.state === 'rise') this.t = Math.max(this.t, 12.5); this.cine = false; }
+  skip() { if (this.state === 'rise') this.t = Math.max(this.t, 8.6); this.cine = false; }
   // water running off it as it comes up: white drops from random heights round the body, falling to the surface
   stream(n) {
     const f = this.fx.dust, top = this.root.position.y + HEIGHT;
@@ -122,17 +127,19 @@ export class Kaiju {
     this.dist = listener ? listener.distanceTo(_w.set(this.x, 30, this.z)) : 300;
     let y = this.floor, lean = 0;
     if (this.state === 'rise') {
-      // 0-3 s the water boils; 2.5-11 s it comes up bent forward, crest first; 9 s it straightens and roars; 14 s done
-      const r = sstep((t - 2.5) / 8.5), str = sstep((t - 7) / 2.5);
+      // 0-1.6 s the water boils; 1.4-5.6 s it comes up bent forward, crest first, a wave shed every half second;
+      // 5.6 s it straightens and roars; 9.5 s done
+      const r = sstep((t - 1.4) / 4.2), str = sstep((t - 4) / 1.8);
       y = this.floor - DEPTH * (1 - r); lean = 0.5 * (1 - str);
-      if (t < 3.5 && Math.random() < dt * 30) this.spray(2, 30, 4); // (the boil)
-      if (t < 4.5 && Math.random() < dt * 2.5) waterRipple(this.x + (Math.random() - 0.5) * 50, this.z + (Math.random() - 0.5) * 50, 0.5 + t * 0.12);
-      if (this.surged < 1 && t > 0.3) { this.surged = 1; this.port.surge(this.x, this.z, 0.3); this.onRumble?.(this); }
-      if (this.surged < 2 && t > 4.6) { this.surged = 2; this.port.surge(this.x, this.z, 1.3); this.spray(45, 28, 22); waterRipple(this.x, this.z, 3); waterRipple(this.x, this.z, 2, 0.7); waterRipple(this.x + 15, this.z - 10, 1.5, 1.6); this.onBreach?.(this); }
-      if (t > 4.5 && t < 12) this.stream(Math.round(dt * 90));
-      if (!this.roared && t > 9) { this.roared = true; this.play('roar', 0.5, 0.8); this.onRoar?.(this); this.port.surge(this.x, this.z, 0.5); waterRipple(this.x, this.z, 1.2); }
-      if (this.roared && t > 12.4) this.play('idle', 0.8);
-      if (t > 14) { this.state = 'stand'; this.cine = false; this.onRisen?.(this); }
+      if (t < 1.8 && Math.random() < dt * 30) this.spray(2, 30, 4); // (the boil)
+      if (t < 1.8 && Math.random() < dt * 3) waterRipple(this.x + (Math.random() - 0.5) * 50, this.z + (Math.random() - 0.5) * 50, 0.5 + t * 0.3);
+      if (t > 2.3 && t < 5 && (this.wv = (this.wv || 0) - dt) <= 0) { this.wv = 0.5; waterRipple(this.x + (Math.random() - 0.5) * 20, this.z + (Math.random() - 0.5) * 20, 1.4 + Math.random() * 0.6); }
+      if (this.surged < 1 && t > 0.2) { this.surged = 1; this.port.surge(this.x, this.z, 0.3); this.onRumble?.(this); }
+      if (this.surged < 2 && t > 1.8) { this.surged = 2; this.port.surge(this.x, this.z, 1.3); this.spray(45, 28, 22); waterRipple(this.x, this.z, 3); waterRipple(this.x, this.z, 2, 0.7); waterRipple(this.x + 15, this.z - 10, 1.5, 1.6); this.onBreach?.(this); }
+      if (t > 1.8 && t < 8) this.stream(Math.round(dt * 90));
+      if (!this.roared && t > 5.6) { this.roared = true; this.play('roar', 0.5, 0.8); this.onRoar?.(this); this.port.surge(this.x, this.z, 0.5); waterRipple(this.x, this.z, 1.2); }
+      if (this.roared && t > 8.4) this.play('idle', 0.8);
+      if (t > 9.5) { this.state = 'stand'; this.cine = false; this.onRisen?.(this); }
     } else if (this.state === 'play') {
       // in open water it wades chest-deep (the sea floor is far too shallow for it otherwise); on land, its feet
       const g = groundHeight(this.x, this.z), quay = this.port.inQuay(this.x, this.z), fl = quay ? Math.max(g, 0) : this.wet() ? WADE : g;
@@ -154,8 +161,8 @@ export class Kaiju {
   }
   // camera for the rise: low on the water off its front quarter, a slow push in, looking up at it
   camera(cam) {
-    const t = this.t, h = this.head(_w), a = this.yaw - 0.6 + t * 0.012, d = 240 - t * 5;
-    cam.position.set(this.x + Math.sin(a) * d, WATER_Y + 16 + t * 1.3, this.z + Math.cos(a) * d);
+    const t = this.t, h = this.head(_w), a = this.yaw - 0.6 + t * 0.018, d = 240 - t * 7.4;
+    cam.position.set(this.x + Math.sin(a) * d, WATER_Y + 16 + t * 1.9, this.z + Math.cos(a) * d);
     cam.lookAt(_v.set(this.x, Math.max(WATER_Y + 12, h.y - 14), this.z));
   }
 }

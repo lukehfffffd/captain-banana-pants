@@ -71,7 +71,7 @@ const UPV = new THREE.Vector3(0, 1, 0), _z = new THREE.Matrix4().makeScale(0, 0,
 
 export class Wrecks {
   constructor(scene, city) {
-    this.city = city;
+    this.city = city; this.velScale = 1; // kaiju mode sets 1/3: cars knocked at kaiju scale should tumble, not fly off
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.5, vertexColors: true });
     this.mat = mat;
     this.mesh = new THREE.InstancedMesh(wreckGeometry(), mat, MAX);
@@ -135,9 +135,10 @@ export class Wrecks {
       const d = w.pos.distanceTo(p);
       if (d > rad + R) continue;
       _p.copy(w.pos).sub(p).normalize();
-      w.vel.addScaledVector(_p, 16 + 12 * (1 - d / (rad + R))).y += 7;
-      if (dir) w.vel.addScaledVector(dir, 0.45);
-      if (w.vel.length() > 55) w.vel.setLength(55);
+      const k = this.velScale;
+      w.vel.addScaledVector(_p, (16 + 12 * (1 - d / (rad + R))) * k).y += 7 * k;
+      if (dir) w.vel.addScaledVector(dir, 0.45 * k);
+      if (w.vel.length() > 55 * k) w.vel.setLength(55 * k);
       w.ang.x += (Math.random() - 0.5) * 6; w.ang.z += (Math.random() - 0.5) * 6;
       w.awake = true; w.still = 0;
     }

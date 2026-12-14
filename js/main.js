@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { genCity, genScatter, groundHeight, STADIUM, BURJ_CORNER, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater, coastX, CARPARKS } from './world.js';
+import { genCity, genScatter, groundHeight, STADIUM, BURJ_CORNER, riverZ, RIVER_HW, WATER_Y, HARBOUR, isWater, coastX, CARPARKS, LOTPARKS } from './world.js';
 import { makeFacadeMaterial, makeConcrete, makeGroundMaterial, makeWaterMaterial, U, waterRipple, setCutout, withCutout } from './materials.js';
 import { City } from './structure.js';
 import { Frags } from './frag.js';
@@ -195,6 +195,20 @@ function updateWavePatch() {
     for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, len), rail); r.position.set(x + s * (w / 2 - 0.2), 0.6, z); scene.add(r); }
     for (const dz of [-25, 0, 25]) { const p = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 8, 4), m); p.position.set(x, -5, z + dz); scene.add(p); }
   }
+}
+// lawns on the lots where mid-rise blocks were (see genCity): one mesh of flat quads, a gravel path across each
+{
+  const P = [], C = [], c = new THREE.Color();
+  const quad = (x0, x1, z0, z1, y, col) => { P.push(x0, y, z0, x0, y, z1, x1, y, z0, x1, y, z0, x0, y, z1, x1, y, z1); for (let k = 0; k < 6; k++) C.push(col.r, col.g, col.b); };
+  for (const [x0, x1, z0, z1] of LOTPARKS) {
+    const y = groundHeight((x0 + x1) / 2, (z0 + z1) / 2) + 0.12, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    quad(x0 + 0.6, x1 - 0.6, z0 + 0.6, z1 - 0.6, y, c.setHSL(0.24 + Math.random() * 0.04, 0.42, 0.24 + Math.random() * 0.05));
+    const g = c.setHSL(0.1, 0.18, 0.55);
+    if (x1 - x0 > z1 - z0) quad(x0 + 0.6, x1 - 0.6, mz - 1.2, mz + 1.2, y + 0.03, g); else quad(mx - 1.2, mx + 1.2, z0 + 0.6, z1 - 0.6, y + 0.03, g);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); geo.computeVertexNormals();
+  const lawn = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  lawn.receiveShadow = true; scene.add(lawn);
 }
 // trees, street lamps, rooftop decor
 const scatter = genScatter();
@@ -653,13 +667,13 @@ const _kv = new THREE.Vector3(), _kd = new THREE.Vector3(), _kp = new THREE.Vect
 kaiju.onRisen = () => { if (started) kaijuEnter(); };
 function kaijuEnter() {
   if (!kaiju.ready || kaiju.state !== 'stand') return;
-  kaiju.enter(); kmode = true; audio.background(true); setCutout(true); kLift = 0; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
+  kaiju.enter(); kmode = true; audio.background(true); setCutout(true); kLift = 0; wrecks.velScale = 0.34; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
   yaw = kaiju.face; pitch = -0.12;
   toast('You are Crestback. Find the soccer and wreck it! (K: back to the banana)');
 }
 function kaijuExit() {
   if (kHeld) kThrow(true);
-  kaiju.exit(); kmode = false; audio.background(false); setCutout(false); hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
+  kaiju.exit(); kmode = false; wrecks.velScale = 1; audio.background(false); setCutout(false); hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
 }
 function kDist(p) { return p.distanceTo(camera.position); }
 // smash: the hero's kind of damage, at kaiju scale
@@ -691,7 +705,7 @@ function kChargeStart() {
     const g = K.local(-9, 0, 28, _kp.clone()); g.y = groundHeight(g.x, g.z) + 1; shockwave(g, 14 + 14 * c, 1 + c);
   }]], 1, 2.3);
 }
-function kStomp() { kaiju.move('powerJumpStomp', [[1.4, (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 31, 2.15); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } }]]); }
+function kStomp() { if (kaiju.move('powerJumpStomp', [[1.4, (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 31, 2.15); if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } }]])) { kaiju.act.free = true; kaiju.act.D = 1.55; } } // full steering through the jump; walks straight on after landing
 function kHeadbutt() { kaiju.move('headbutt', [[0.6, (K) => { const F = K.fwd(_kd).clone(); kSmash(K.local(0, 44, 30, _kp.clone()), 13, F, 1.5); kSmash(K.local(0, 28, 32, _kp.clone()), 12, F, 1.5); }]]); }
 // Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
 // carve along the tail's whole path; these extra hits also sweep low, under its arc.
@@ -775,7 +789,7 @@ function stepKaiju(dt) {
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
   if (lmb && !kaiju.act && performance.now() - kDown > 300) kChargeStart();
   const x0 = kaiju.x, z0 = kaiju.z;
-  kaiju.control(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  kaiju.control(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'), yaw);
   // the body meets the world as spheres on its bones (legs, knees, hips, torso, head, arms, tail). A sphere moving
   // fast smashes through whatever it meets, the way the banana does; the trunk moving slowly into a building is
   // stopped by it and leans on it, pushing it over in the end. Fast pieces (a swinging tail) are swept, not sampled.
@@ -804,7 +818,7 @@ function kaijuCamera(dt) {
   const c = _w.set(kaiju.x, kaiju.root.position.y + 35, kaiju.z).applyMatrix4(camera.matrixWorldInverse);
   U.cut.value.set(c.x, c.y, c.z, 48);
 }
-port.onSplash = (p, big) => { if (big) waterRipple(p.x, p.z, 0.5); const d = p.distanceTo(H.pos); if (d < 600) audio.debris(d, panOf(p.x, p.z)); if (big && d < 900) audio.crack(0.25, d, panOf(p.x, p.z)); };
+port.onSplash = (p, big) => { if (big) waterRipple(p.x, p.z, 0.5); const d = p.distanceTo(H.pos); if (d < 600) audio.debris(d, panOf(p.x, p.z)); if (big && d < 900) audio.splash(0.35, d, panOf(p.x, p.z)); }; // (water: a splash, never a bang)
 city.onCreak = (b) => { const d = Math.hypot(b.x0 + b.W / 2 - H.pos.x, b.z0 + b.D / 2 - H.pos.z); if (d < 700) { const pn = panOf(b.x0 + b.W / 2, b.z0 + b.D / 2); if (Math.random() < 0.35) audio.strain(0.5, d, 1.2, pn); else audio.creak(d, pn); } };
 city.onCrack = (p, n) => { const d = p.distanceTo(H.pos); if (n > 60 && d < 1500) { const pn = panOf(p.x, p.z); audio.crack(n / 400, d, pn); if (Math.random() < 0.3 && d < 900) audio.strain(n / 400, d, 0.8, pn); } }; // (a falling chain snapping apart: a crack)
 city.onClap = (p, J) => { const d = p.distanceTo(H.pos); if (d < 1500) audio.clap(Math.min(1.5, J / 1500), d, panOf(p.x, p.z)); if (d < 500) shake = Math.max(shake, Math.min(0.6, J / 8000) * (1 - d / 500)); };
@@ -969,7 +983,7 @@ function shockwave(p, R, power) {
   fx.stamp(p.x, p.z, R * 0.6, 0.6, 0.4);
   audio.boom(Math.min(2, 0.6 + R / 40));
   shake = Math.max(shake, Math.min(1.4, 0.4 + R / 40));
-  hitStop = 0.05;
+  if (!kmode) hitStop = 0.05; // (the kaiju lands without a freeze)
 }
 
 function punch(power) {

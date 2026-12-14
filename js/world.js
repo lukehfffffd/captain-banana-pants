@@ -19,6 +19,7 @@ const POCKETS = PARKS.slice(3);
 // the port district: two parks, and a paved promenade from the quay corner up to the stadium (the way a thing
 // wading out of the harbour would come)
 export const PORT_PARKS = [[-1060, -965, 96, 176], [-1300, -1205, -200, -112]];
+export const LOTPARKS = []; // [x0, x1, z0, z1]: lots whose mid-rise block became a lawn (filled by genCity)
 export const CARPARKS = []; // centres of the port's parking decks (filled by genCity)
 export const PROMENADE = [[-1292, 142], [-1215, 70], [-1172, 0], [-1150, -38]];
 
@@ -501,6 +502,14 @@ export function genCity(seed = 1835) {
   shed(-1240, -1172, 500, 590, 11, 5, true); shed(-1150, -1080, 510, 600, 7); shed(-960, -880, 490, 560, 11, 5, true);
   shed(-1240, -1168, 426, 476, 8, 5, true); shed(-1150, -1068, 426, 492, 10); shed(-1050, -990, 430, 478, 7, 7); shed(-972, -882, 426, 470, 9, 5, true); shed(-862, -826, 426, 462, 6, 7);
 
+  // most mid-rise blocks (7-10 storeys; some of 6 and 11) become small lawns with trees: they are the buildings that
+  // slow a kaiju most for the least show, and lawns cost far fewer polygons. Car parks, sheds and landmarks stay.
+  const RL = mulberry(seed + 7); LOTPARKS.length = 0;
+  for (let k = specs.length - 1; k >= 0; k--) {
+    const b = specs[k], p = b.ny >= 7 && b.ny <= 10 ? 0.75 : b.ny === 6 || b.ny === 11 ? 0.4 : 0;
+    if (!p || b.yaw || b.plan === 'park' || b.decor || b.simple || RL() >= p) continue;
+    LOTPARKS.push([b.x0, b.x0 + b.nx * b.cw, b.z0, b.z0 + b.nz * b.cd]); specs.splice(k, 1);
+  }
   return { specs, plazas };
 }
 
@@ -552,6 +561,11 @@ export function genScatter(seed = 99) {
       const x = cx + (R() - 0.5) * 140, z = cz + (R() - 0.5) * 140;
       if (!isWater(x, z)) trees.push([x, z, 0.9 + R() * 0.8]);
     }
+  }
+  // the lawns where mid-rise blocks were: a tree or two per 200 m2, kept off the middle (a clear patch of grass)
+  for (const p of LOTPARKS) {
+    const w = p[1] - p[0], d = p[3] - p[2], n = Math.max(2, Math.floor((w * d) / 200));
+    for (let k = 0; k < n; k++) { const u = R(), v = R(); if (Math.abs(u - 0.5) < 0.22 && Math.abs(v - 0.5) < 0.22) continue; trees.push([p[0] + 3 + u * (w - 6), p[2] + 3 + v * (d - 6), 0.7 + R() * 0.6]); }
   }
   // the port parks, and plane trees either side of the promenade
   for (const p of PORT_PARKS) for (let k = 0; k < ((p[1] - p[0]) * (p[3] - p[2])) / 300; k++) trees.push([p[0] + 6 + R() * (p[1] - p[0] - 12), p[2] + 6 + R() * (p[3] - p[2] - 12), 0.8 + R() * 0.6]);

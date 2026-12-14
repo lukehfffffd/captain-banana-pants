@@ -132,7 +132,7 @@ export class Audio {
   }
   setVolume(v) { this.vol = v; this.eqSet(); }
   // kaiju mode: the collapse bangs, booms, thunder and storm duck back and dull (as if heard from further off)
-  background(on) { this.bg = on ? 0.5 : 1; this.bgD = on ? 250 : 0; }
+  background(on) { this.bg = on ? 0.5 : 1; this.bgD = on ? 250 : 0; this.bgK = on ? 1 / 3 : 1; } // bgK: floors and collapses, a third again
   frame(speed, rumble, beam, flow = 0, shards = 0) {
     if (!this.ctx) return;
     this.eqSet();
@@ -228,12 +228,12 @@ export class Audio {
     if (!this.ctx) return;
     if (P('beat', 'legacy')) { this.hit(3); return; }
     const t = this.ctx.currentTime + P('beat', 'delay') * dist / 343, v = P('beat', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v;
-    const far = 1 / (1 + P('beat', 'far') * dist / 400), dull = 0.35 + 0.65 * far, G = P('beat', 'gain') * (0.4 + 0.6 * far) * r();
+    const K = this.bgK ?? 1, far = 1 / (1 + P('beat', 'far') * dist / 400), dull = (0.35 + 0.65 * far) * (0.4 + 0.6 * K), G = P('beat', 'gain') * (0.4 + 0.6 * far) * r() * K;
     const atk = P('beat', 'attack') * r();
     this.thump(P('beat', 'thumpF0') * r(), P('beat', 'thumpF1'), P('beat', 'thumpDur') * r(), 0.7 * G, t, atk);
     const dst = this.panTo(pan * 0.6); // (the body half-way to its side: it's fairly low)
     this.burst(P('beat', 'bodyDur') * r(), P('beat', 'bodyF') * dull * r(), P('beat', 'body') * G, 'lowpass', P('beat', 'bodyQ'), t, atk * 2, this.brown, dst);
-    if (P('beat', 'boom') > 0) this.boomHit(P('beat', 'boom') * (0.4 + 0.6 * far) * r(), t, pan); // (each floor that goes is a bass bang, in time with it)
+    if (P('beat', 'boom') > 0) this.boomHit(P('beat', 'boom') * (0.4 + 0.6 * far) * r() * K, t, pan); // (each floor that goes is a bass bang, in time with it)
     if (P('beat', 'crackle') > 0) this.burst(P('beat', 'crackleDur') * r(), P('beat', 'crackleF') * dull * r(), P('beat', 'crackle') * G, 'bandpass', 0.7, t + 0.02 + Math.random() * 0.05, atk * 3, this.noise, this.panTo(pan));
   }
 
@@ -469,7 +469,7 @@ export class Audio {
     this.thump(P('boom', 'thumpF0') * size, P('boom', 'thumpF1'), P('boom', 'thumpDur') * size, P('boom', 'thump'));
     this.burst(P('boom', 'bodyDur') * size, P('boom', 'bodyF'), P('boom', 'body'));
   }
-  collapse() { if (!this.ctx) return; this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + P('rumble', 'kick')); this.boomHit(1); this.burst(P('collapse', 'bodyDur'), P('collapse', 'bodyF'), P('collapse', 'body')); this.thump(P('collapse', 'thumpF0'), P('collapse', 'thumpF1'), P('collapse', 'thumpDur'), P('collapse', 'thump')); }
+  collapse() { if (!this.ctx) return; const K = this.bgK ?? 1; this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + P('rumble', 'kick') * K); this.boomHit(K); this.burst(P('collapse', 'bodyDur'), P('collapse', 'bodyF') * (0.4 + 0.6 * K), P('collapse', 'body') * K); this.thump(P('collapse', 'thumpF0'), P('collapse', 'thumpF1'), P('collapse', 'thumpDur'), P('collapse', 'thump') * K); }
   sonic() { if (!this.ctx) return; this.thump(P('sonic', 'thumpF0'), P('sonic', 'thumpF1'), P('sonic', 'thumpDur'), P('sonic', 'thump')); this.burst(P('sonic', 'crackDur'), P('sonic', 'crackF'), P('sonic', 'crack'), 'bandpass'); }
   bell() {
     if (!this.ctx) return;
