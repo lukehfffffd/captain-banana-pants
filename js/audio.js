@@ -405,10 +405,10 @@ export class Audio {
   }
   // the AI kaiju's wrecking, heard muffled: while muffleOn() is in force, every sound that would go to the master
   // bus goes instead through two lowpasses (~260 and ~420 Hz) at 3/4 level: the low end of it only, as if far off
-  muffleOn() {
+  muffleOn(level = 0.75) {
     if (!this.ctx) return;
-    if (!this.muf) { const c = this.ctx, a = c.createBiquadFilter(), b = c.createBiquadFilter(), g = c.createGain(); a.type = b.type = 'lowpass'; a.frequency.value = 260; b.frequency.value = 420; a.Q.value = 0.6; b.Q.value = 0.5; g.gain.value = 0.75; a.connect(b); b.connect(g); g.connect(this.master); this.muf = a; this.mufD = 0; }
-    if (!this.mufD++) { this.realMaster = this.master; this.master = this.muf; }
+    if (!this.muf) { const c = this.ctx, a = c.createBiquadFilter(), b = c.createBiquadFilter(), g = c.createGain(); a.type = b.type = 'lowpass'; a.frequency.value = 260; b.frequency.value = 420; a.Q.value = 0.6; b.Q.value = 0.5; g.gain.value = 0.75; a.connect(b); b.connect(g); g.connect(this.master); this.muf = a; this.mufG = g; this.mufD = 0; }
+    if (!this.mufD++) { this.mufG.gain.value = level; this.realMaster = this.master; this.master = this.muf; }
   }
   muffleOff() { if (this.mufD && !--this.mufD) this.master = this.realMaster; }
   // the kaiju's roar: one voice. A single pitch line (low saws, plus their 4th harmonics for the scream) shares one

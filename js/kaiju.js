@@ -216,7 +216,7 @@ export class Kaiju {
     // gait from the path's angle to the facing: ahead (walk / gallop), sideways (the strafe clips) or back (walk reversed)
     const a = Math.atan2(Math.sin(this.mdir - this.face), Math.cos(this.mdir - this.face)), ca = Math.cos(a);
     const mode = Math.abs(Math.sin(a)) > 0.75 ? 'side' : ca < 0 ? 'back' : 'fwd';
-    const top = !want ? 0 : (mode === 'side' ? C.strafe : mode === 'back' ? C.back : run ? C.run : C.walk) * slow;
+    const top = !want ? 0 : (mode === 'side' ? C.strafe : mode === 'back' ? C.back : run ? C.run : C.walk) * slow * (this.roaming ? 0.55 : 1); // (roaming near the banana: an amble)
     const acc = top > C.walk + 1 ? 75 : 40;
     this.speed += Math.max(-70 * dt, Math.min(acc * dt, top - this.speed));
     this.x += Math.sin(this.mdir) * this.speed * dt; this.z += Math.cos(this.mdir) * this.speed * dt;

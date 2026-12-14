@@ -963,9 +963,10 @@ function kGuard() {
   if (b !== guardB) { if (guardB) guardB.tough /= 3; if (b) b.tough *= 3; guardB = b; }
 }
 const inGuard = (p, r) => { const b = guardB; if (!b || b.removed) return false; b.toLocal(p.x, p.y, p.z, _gv); return _gv.x > -r && _gv.z > -r && _gv.x < b.W + r && _gv.z < b.D + r && p.y < b.H + r; };
+let roamS = 1; // (as the banana, a roaming kaiju breaks things at about half the reach and force)
 { const sm = city.smash.bind(city), pu = city.push.bind(city);
-  city.smash = (p, r, ...a) => sm(p, inGuard(p, r) ? r * 0.69 : r, ...a);
-  city.push = (p, dir, force) => pu(p, dir, inGuard(p, 5) ? force / 3 : force); }
+  city.smash = (p, r, ...a) => sm(p, (inGuard(p, r) ? r * 0.69 : r) * roamS, ...a);
+  city.push = (p, dir, force) => pu(p, dir, (inGuard(p, 5) ? force / 3 : force) * roamS); }
 // the AI: walks (runs, if far) at you, and when close throws punches, headbutts, tail swipes, the odd charged push
 // and (Crestback) a stomp; the gecko also leaps at you from range and dives on you, and leaps off walls toward you.
 // Asleep or with you asleep, it waits (and taunts).
@@ -1016,7 +1017,7 @@ function kSwat(K, p, r, dir) {
 }
 function stepRoam(K, dt) {
   const ai = K.roam || (K.roam = { route: [], cd: 1, wait: Math.random() * 2 }); ai.cd -= dt;
-  const prev = kaiju; kaiju = K; kAI = true; audio.muffleOn();
+  const prev = kaiju; kaiju = K; kAI = true; audio.muffleOn(0.4); roamS = 0.5;
   try {
     let mx = 0, mz = 0, run = false, face = K.face;
     const hx = H.pos.x - K.x, hz = H.pos.z - K.z, hd = Math.hypot(hx, hz), hy = H.pos.y - K.root.position.y;
@@ -1038,7 +1039,7 @@ function stepRoam(K, dt) {
     }
     K.roaming = true; if (K.mode2 === 'wall') K.control(dt, 0, 0, false, face, 0, 0); else K.control(dt, mx, mz, run, face); K.roaming = false;
     kSphereHits(dt, K.x, K.z);
-  } finally { kaiju = prev; kAI = false; audio.muffleOff(); }
+  } finally { kaiju = prev; kAI = false; audio.muffleOff(); roamS = 1; }
 }
 function stepKaiju(dt) {
   for (const K of [crest, cinder]) K.tailCool = Math.max(0, K.tailCool - dt);
@@ -1635,7 +1636,8 @@ requestAnimationFrame(frame);
     }
     return false;
   };
-  const wrap = (key, at) => { const f = city[key]; if (!f) return; city[key] = (...a) => { const p = at(...a), m = p && aiNear(p.x, p.z); if (m) audio.muffleOn(); try { return f(...a); } finally { if (m) audio.muffleOff(); } }; };
+  // (as the banana, 60% of them are dropped and the rest play quieter)
+  const wrap = (key, at) => { const f = city[key]; if (!f) return; city[key] = (...a) => { const p = at(...a), m = p && aiNear(p.x, p.z); if (m && !kmode && key !== 'onChunk' && Math.random() < 0.6) return; if (m) audio.muffleOn(kmode ? 0.75 : 0.4); try { return f(...a); } finally { if (m) audio.muffleOff(); } }; };
   wrap('onCreak', (b) => ({ x: b.x0 + b.W / 2, z: b.z0 + b.D / 2 })); wrap('onCrack', (p) => p); wrap('onClap', (p) => p); wrap('onFloorBeat', (c) => c.pos); wrap('onChunk', (c) => c.pos);
 }
 window.__game = { kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
