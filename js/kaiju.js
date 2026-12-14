@@ -105,7 +105,7 @@ export class Kaiju {
     this.root.position.set(x, this.floor - DEPTH, z); this.root.rotation.set(0, yaw, 0);
     this.cur = null; this.play('idle', 0);
   }
-  skip() { if (this.state === 'rise') this.t = Math.max(this.t, 8.6); this.cine = false; }
+  skip() { if (this.state === 'rise') this.t = Math.max(this.t, 6.3); this.cine = false; }
   // water running off it as it comes up: white drops from random heights round the body, falling to the surface
   stream(n) {
     const f = this.fx.dust, top = this.root.position.y + HEIGHT;
@@ -127,19 +127,19 @@ export class Kaiju {
     this.dist = listener ? listener.distanceTo(_w.set(this.x, 30, this.z)) : 300;
     let y = this.floor, lean = 0;
     if (this.state === 'rise') {
-      // 0-1.6 s the water boils; 1.4-5.6 s it comes up bent forward, crest first, a wave shed every half second;
-      // 5.6 s it straightens and roars; 9.5 s done
-      const r = sstep((t - 1.4) / 4.2), str = sstep((t - 4) / 1.8);
+      // 0-1 s the water boils; 0.7-3.3 s it comes up bent forward, crest first, a wave shed every 0.4 s;
+      // 3.4 s it straightens and roars; 7.2 s done
+      const r = sstep((t - 0.7) / 2.6), str = sstep((t - 2.3) / 1.2);
       y = this.floor - DEPTH * (1 - r); lean = 0.5 * (1 - str);
-      if (t < 1.8 && Math.random() < dt * 30) this.spray(2, 30, 4); // (the boil)
-      if (t < 1.8 && Math.random() < dt * 3) waterRipple(this.x + (Math.random() - 0.5) * 50, this.z + (Math.random() - 0.5) * 50, 0.5 + t * 0.3);
-      if (t > 2.3 && t < 5 && (this.wv = (this.wv || 0) - dt) <= 0) { this.wv = 0.5; waterRipple(this.x + (Math.random() - 0.5) * 20, this.z + (Math.random() - 0.5) * 20, 1.4 + Math.random() * 0.6); }
+      if (t < 1 && Math.random() < dt * 30) this.spray(2, 30, 4); // (the boil)
+      if (t < 1 && Math.random() < dt * 4) waterRipple(this.x + (Math.random() - 0.5) * 50, this.z + (Math.random() - 0.5) * 50, 0.6 + t * 0.5);
+      if (t > 1.3 && t < 3.2 && (this.wv = (this.wv || 0) - dt) <= 0) { this.wv = 0.4; waterRipple(this.x + (Math.random() - 0.5) * 20, this.z + (Math.random() - 0.5) * 20, 1.4 + Math.random() * 0.6); }
       if (this.surged < 1 && t > 0.2) { this.surged = 1; this.port.surge(this.x, this.z, 0.3); this.onRumble?.(this); }
-      if (this.surged < 2 && t > 1.8) { this.surged = 2; this.port.surge(this.x, this.z, 1.3); this.spray(45, 28, 22); waterRipple(this.x, this.z, 3); waterRipple(this.x, this.z, 2, 0.7); waterRipple(this.x + 15, this.z - 10, 1.5, 1.6); this.onBreach?.(this); }
-      if (t > 1.8 && t < 8) this.stream(Math.round(dt * 90));
-      if (!this.roared && t > 5.6) { this.roared = true; this.play('roar', 0.5, 0.8); this.onRoar?.(this); this.port.surge(this.x, this.z, 0.5); waterRipple(this.x, this.z, 1.2); }
-      if (this.roared && t > 8.4) this.play('idle', 0.8);
-      if (t > 9.5) { this.state = 'stand'; this.cine = false; this.onRisen?.(this); }
+      if (this.surged < 2 && t > 1) { this.surged = 2; this.port.surge(this.x, this.z, 1.3); this.spray(45, 28, 22); waterRipple(this.x, this.z, 3); waterRipple(this.x, this.z, 2, 0.7); waterRipple(this.x + 15, this.z - 10, 1.5, 1.6); this.onBreach?.(this); }
+      if (t > 1 && t < 6) this.stream(Math.round(dt * 90));
+      if (!this.roared && t > 3.4) { this.roared = true; this.play('roar', 0.5, 0.8); this.onRoar?.(this); this.port.surge(this.x, this.z, 0.5); waterRipple(this.x, this.z, 1.2); }
+      if (this.roared && t > 6.4) this.play('idle', 0.8);
+      if (t > 7.2) { this.state = 'stand'; this.cine = false; this.onRisen?.(this); }
     } else if (this.state === 'play') {
       // in open water it wades chest-deep (the sea floor is far too shallow for it otherwise); on land, its feet
       const g = groundHeight(this.x, this.z), quay = this.port.inQuay(this.x, this.z), fl = quay ? Math.max(g, 0) : this.wet() ? WADE : g;
@@ -161,8 +161,8 @@ export class Kaiju {
   }
   // camera for the rise: low on the water off its front quarter, a slow push in, looking up at it
   camera(cam) {
-    const t = this.t, h = this.head(_w), a = this.yaw - 0.6 + t * 0.018, d = 240 - t * 7.4;
-    cam.position.set(this.x + Math.sin(a) * d, WATER_Y + 16 + t * 1.9, this.z + Math.cos(a) * d);
+    const t = this.t, h = this.head(_w), a = this.yaw - 0.6 + t * 0.024, d = 240 - t * 9.5;
+    cam.position.set(this.x + Math.sin(a) * d, WATER_Y + 16 + t * 2.5, this.z + Math.cos(a) * d);
     cam.lookAt(_v.set(this.x, Math.max(WATER_Y + 12, h.y - 14), this.z));
   }
 }

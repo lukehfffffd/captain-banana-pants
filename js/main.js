@@ -766,11 +766,11 @@ function kSphereHits(dt, x0, z0) {
       const R = S.n.startsWith('Tail') ? S.r * (kaiju.tailPow || 1) : S.r, L = S.p.distanceTo(S.q), n = Math.min(8, Math.max(1, Math.ceil(L / R)));
       for (let k = 1; k <= n; k++) {
         const p = _kp.copy(S.q).lerp(S.p, k / n);
-        if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { city.heroActing = true; const c = city.smash(p, R * 0.95, dir, 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004); } S.cd = 0.06; }
+        if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { const kk = kDrag(); city.heroActing = true; const c = city.smash(p, R * 0.95, dir, 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; } S.cd = 0.06; }
       }
     } else if (TRUNK.has(S.n) && kaiju.speed > 0.5 && city.cellAt(S.p.x + kaiju.fwd(_kd).x * S.r, S.p.y, S.p.z + _kd.z * S.r)) {
       // low stuff (under its hips) it just walks through, crushing it; a real building stops a slow kaiju, which leans on it
-      if (city.hitB.H < 25 || kaiju.speed >= 9) { if (S.cd <= 0) { S.cd = 0.08; city.heroActing = true; const c = city.smash(_kp.set(S.p.x + _kd.x * S.r, S.p.y, S.p.z + _kd.z * S.r), S.r, _kd, 1); if (c) kaiju.speed *= 1 - Math.min(0.2, c * 0.004); city.heroActing = false; } }
+      if (city.hitB.H < 25 || kaiju.speed >= 9) { if (S.cd <= 0) { S.cd = 0.08; const kk = kDrag(); city.heroActing = true; const c = city.smash(_kp.set(S.p.x + _kd.x * S.r, S.p.y, S.p.z + _kd.z * S.r), S.r, _kd, 1); if (c) kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; city.heroActing = false; } }
       else blocked = true;
     }
     if (S.p.y - gy < 45 && sp > 3) {
@@ -782,6 +782,8 @@ function kSphereHits(dt, x0, z0) {
   }
   if (blocked) { kaiju.x = x0; kaiju.z = z0; kaiju.speed = Math.min(kaiju.speed, 1.5); kPush(kaiju.local(0, 25, 24, _kp).clone(), kaiju.fwd(_kd).clone(), 900 * dt); }
 }
+// how much the building just met (city.hitB, from cellAt) drags on the kaiju: under knee height, barely at all
+const kDrag = () => (city.hitB && city.hitB.H < 24 ? 0.15 : 1);
 function stepKaiju(dt) {
   kTailCool = Math.max(0, kTailCool - dt);
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -959,7 +961,7 @@ function groundImpact(p, R, power) {
   fx.stamp(p.x, p.z, R * 0.8, 0.3, 0.05);
   fx.chunkDust = 0; fx.noDust = 0.25; // the pound itself stays clean
   const n = city.foundation(new THREE.Vector3(p.x, 3, p.z), R * 1.4, Math.min(0.9, 0.35 + power * 0.2));
-  slowMo = SLOW; // let the ripple and the damage read
+  if (!kmode) slowMo = SLOW; // let the ripple and the damage read (the kaiju's stomp keeps full speed)
   if (n) audio.collapse();
 }
 function shockwave(p, R, power) {
