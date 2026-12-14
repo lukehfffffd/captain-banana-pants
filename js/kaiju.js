@@ -28,7 +28,7 @@ export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMov
   sph: [['FootL', 6], ['FootR', 6], ['KneeL', 8], ['KneeR', 8], ['ThighL', 9], ['ThighR', 9], ['Pelvis', 12], ['Spine', 12], ['ShoulderL', 9], ['ShoulderR', 9], ['Casque', 10],
     ['ElbowL', 6], ['ElbowR', 6], ['WristL', 6], ['WristR', 6], ['Tail02', 9], ['Tail05', 7], ['Tail08', 6], ['Tail11', 5]],
   B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 7, Tail08: 6.5, Tail11: 5.5 } },
-  walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5, walkRate: 1.3, gHold: 0,
+  walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5, walkRate: 1.3, gHold: 0, alwaysRun: true,
   T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12, -8] } };
 
 export class Kaiju {
@@ -101,7 +101,8 @@ export class Kaiju {
     }
     // steering: the body turns to the camera's heading; the path (mdir) swings round faster, so a strafe starts at once
     const want = Math.hypot(mx, mz) > 0.1, slow = A && !A.free ? 0.55 : 1;
-    const C = this.cfg; if (C.turnToMove && want) faceYaw = Math.atan2(mx, mz); // (the gecko turns to where it goes: no strafe clips)
+    const C = this.cfg; if (C.alwaysRun) run = true;
+    if (C.turnToMove && want) faceYaw = Math.atan2(mx, mz); // (the gecko turns to where it goes: no strafe clips)
     if (want) {
       let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (C.turn || (run ? 2.0 : 2.8)) * dt * Math.max(0.6, slow); this.face += Math.max(-tr, Math.min(tr, d));
       let m = Math.atan2(mx, mz) - this.mdir; m = Math.atan2(Math.sin(m), Math.cos(m)); const mr = 6 * dt; this.mdir += Math.max(-mr, Math.min(mr, m));
@@ -152,6 +153,7 @@ export class Kaiju {
       const sp = this.speed > 2 ? this.speed + 30 : 0; this.vel.set(Math.sin(this.mdir) * sp, 0, Math.cos(this.mdir) * sp); this.vy = 100; // (apex ~45 m; a moving take-off adds 30 m/s ahead)
     } else if (this.mode2 === 'wall') {
       const n = this.wall.n, cx = Math.sin(camYaw), cz = Math.cos(camYaw), d = cx * n.x + cz * n.z;
+      if (d <= 0.3) { if (!(this.hopV > 0)) this.hopV = 100; return true; } // (camera on the wall: a hop ~45 m straight up it, gripping again at the top)
       const dx = d > 0.3 ? cx : n.x, dz = d > 0.3 ? cz : n.z; // (aim with the camera when it looks away from the wall)
       this.vel.set(dx * 100, 0, dz * 100); this.vy = 65; this.x += n.x * 3; this.z += n.z * 3; this.wall = null; this.noGrip = 0.35;
       const w = this.acts.wallJump; w.setLoop(THREE.LoopOnce, 1); w.clampWhenFinished = true; this.play('wallJump', 0.1, 1.6, true); this.wjT = 0.3;
@@ -213,7 +215,8 @@ export class Kaiju {
     const grip = (x, y, z, h) => c.cellAt(x - n.x * (REACH + 2), y + h, z - n.z * (REACH + 2));
     let up = f, side = r; const m = Math.hypot(up, side); if (m > 1) { up /= m; side /= m; }
     if (this.catchT > 0) { this.catchT -= dt; up = side = 0; }
-    const ny = this.y + up * v * dt, nx = this.x + lx * side * v * dt, nz = this.z + lz * side * v * dt, g = groundHeight(nx, nz);
+    let hop = 0; if (this.hopV > 0) { hop = this.hopV * dt; this.hopV -= G * dt; up = 1; }
+    const ny = this.y + (hop || up * v * dt), nx = this.x + lx * side * v * dt, nz = this.z + lz * side * v * dt, g = groundHeight(nx, nz);
     const lo = grip(nx, ny, nz, 10), mid = grip(nx, ny, nz, 35), hi = grip(nx, ny, nz, 58);
     let moved = false;
     if (up < -0.1 && ny <= g + 0.5) { // (down to the street)
@@ -226,7 +229,7 @@ export class Kaiju {
       let s = -1; for (let d = REACH + 3; d <= REACH + 60 && s < 0; d += 1) if (c.cellAt(this.x - n.x * d, top + 30, this.z - n.z * d) || c.cellAt(this.x - n.x * d, top + 50, this.z - n.z * d)) s = d;
       if (s >= 0) { this.y = top; this.x -= n.x * (s - REACH); this.z -= n.z * (s - REACH); this.speed = v; this.onMount?.(this); return; }
       const ix = this.x - n.x * (REACH + 14), iz = this.z - n.z * (REACH + 14);
-      this.mode2 = 'ground'; this.x = ix; this.z = iz; this.y = this.floor = this.topBelow(ix, iz, top + 2); this.wall = null; this.speed = 0; this.graceT = 0.8; this.onMount?.(this);
+      this.hopV = 0; this.mode2 = 'ground'; this.x = ix; this.z = iz; this.y = this.floor = this.topBelow(ix, iz, top + 2); this.wall = null; this.speed = 0; this.graceT = 0.8; this.onMount?.(this);
       const l = this.acts.land; l.setLoop(THREE.LoopOnce, 1); this.play('land', 0.15, 1.2, true); this.landT = 0.3; return;
     }
     if (lo || mid || hi) { this.x = nx; this.y = ny; this.z = nz; moved = up || side; }
@@ -240,7 +243,7 @@ export class Kaiju {
       }
     }
     // the wall gone from under its hands (smashed, or the building fell): it drops
-    if (!grip(this.x, this.y, this.z, 10) && !grip(this.x, this.y, this.z, 35) && !grip(this.x, this.y, this.z, 58)) { this.wall = null; this.speed = 0; this.mdir = this.face; this.fall(); return; }
+    if (!grip(this.x, this.y, this.z, 10) && !grip(this.x, this.y, this.z, 35) && !grip(this.x, this.y, this.z, 58)) { this.hopV = 0; this.wall = null; this.speed = 0; this.mdir = this.face; this.fall(); return; }
     this.speed = moved ? v : 0;
     this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
     if (this.catchT <= 0) {
