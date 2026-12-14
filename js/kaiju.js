@@ -217,7 +217,7 @@ export class Kaiju {
     const C = this.cfg; if (C.alwaysRun && !this.roaming) run = true; // (roaming, it strolls)
     if (C.turnToMove && want) faceYaw = Math.atan2(mx, mz); // (the gecko turns to where it goes: no strafe clips)
     if (want) {
-      let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (C.turn || (run ? 2.0 : 2.8)) * dt * Math.max(0.6, slow) * (this.roaming ? 0.3 : 1); // (roaming near the banana: turns slowly, so it can be hit side-on) this.face += Math.max(-tr, Math.min(tr, d));
+      let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (C.turn || (run ? 2.0 : 2.8)) * dt * Math.max(0.6, slow) * (this.roaming ? 0.3 : 1); this.face += Math.max(-tr, Math.min(tr, d)); // (roaming near the banana: turns slowly, so it can be hit side-on)
       let m = Math.atan2(mx, mz) - this.mdir; m = Math.atan2(Math.sin(m), Math.cos(m)); const mr = 6 * dt; this.mdir += Math.max(-mr, Math.min(mr, m));
     } else this.mdir = this.speed < 1 ? this.face : this.mdir;
     // gait from the path's angle to the facing: ahead (walk / gallop), sideways (the strafe clips) or back (walk reversed)
