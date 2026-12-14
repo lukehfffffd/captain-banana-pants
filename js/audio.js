@@ -403,6 +403,14 @@ export class Audio {
     this.burst(P('debris', 'dur') * (0.7 + Math.random() * 0.6), P('debris', 'f') * (0.6 + 0.4 * far) * (0.8 + Math.random() * 0.4), G, 'lowpass', 0.7, undefined, 0.005, this.brown, this.panTo(pan * 0.7));
     this.thump(P('debris', 'thumpF') * (0.8 + Math.random() * 0.4), 30, 0.2, P('debris', 'thump') * G);
   }
+  // the AI kaiju's wrecking, heard muffled: while muffleOn() is in force, every sound that would go to the master
+  // bus goes instead through two lowpasses (~260 and ~420 Hz) at 3/4 level: the low end of it only, as if far off
+  muffleOn() {
+    if (!this.ctx) return;
+    if (!this.muf) { const c = this.ctx, a = c.createBiquadFilter(), b = c.createBiquadFilter(), g = c.createGain(); a.type = b.type = 'lowpass'; a.frequency.value = 260; b.frequency.value = 420; a.Q.value = 0.6; b.Q.value = 0.5; g.gain.value = 0.75; a.connect(b); b.connect(g); g.connect(this.master); this.muf = a; this.mufD = 0; }
+    if (!this.mufD++) { this.realMaster = this.master; this.master = this.muf; }
+  }
+  muffleOff() { if (this.mufD && !--this.mufD) this.master = this.realMaster; }
   // the kaiju's roar: one voice. A single pitch line (low saws, plus their 4th harmonics for the scream) shares one
   // vibrato (on detune, so the harmonics stay locked to the root), one rough 29 Hz flutter and one envelope; breath
   // noise joins the same bus. The bright part runs through vowel formants whose level falls as the roar goes on

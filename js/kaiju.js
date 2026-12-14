@@ -21,6 +21,7 @@ const CREST_SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9],
 export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: { WL: 'Wrist_L', WR: 'Wrist_R', JAW: 'Jaw', HEAD: 'Skull', AL: 'Ankle_L', AR: 'Ankle_R', LEG: ['Ankle', 'Knee'], TRUNK: ['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], TAIL: { Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 } },
   walk: 27.8, run: 83.3, strafe: 16, back: 13, pace: { walk: 26.6, run: 80, strafe: 10.7 }, gallopAt: 46,
   // move timings (clip seconds): fist furthest forward, charge wind-up top and strike, headbutt, bite, fling; held item offset (ahead, up) from the jaw
+  ragK: 7, ragC: 2.6, ragGain: 0.0045,
   rag: [['Spine', 0.25], ['Chest', 0.25], ['Neck', 0.5], ['Skull', 0.4], ['Jaw', 0.5], ['Shoulder_L', 0.9], ['Shoulder_R', 0.9], ['Elbow_L', 0.8], ['Elbow_R', 0.8], ['Wrist_L', 0.6], ['Wrist_R', 0.6],
     ['Hip_L', 0.6], ['Hip_R', 0.6], ['Knee_L', 0.7], ['Knee_R', 0.7], ['Hock_L', 0.5], ['Hock_R', 0.5], ['Ankle_L', 0.4], ['Ankle_R', 0.4], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ['Tail_' + String(i).padStart(2, '0'), 0.25])],
   T: { punch: 0.5, punchSpeed: 1.3, holdAt: 2.3, strike: 2.85, windSpeed: 3.2, relSpeed: 1.2, head: 0.65, bite: 0.55, fling: 0.45, hold: [13, -2] } };
@@ -31,6 +32,7 @@ export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMov
     ['ElbowL', 6], ['ElbowR', 6], ['WristL', 6], ['WristR', 6], ['Tail02', 9], ['Tail05', 7], ['Tail08', 6], ['Tail11', 5]],
   B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 7, Tail08: 6.5, Tail11: 5.5 } },
   walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5, walkRate: 1.3, gHold: 0, alwaysRun: true,
+  ragK: 5, ragC: 1.7, ragGain: 0.0065, // (thinner limbs: floppier)
   rag: [['Spine', 0.3], ['Casque', 0.5], ['ShoulderL', 0.9], ['ShoulderR', 0.9], ['ElbowL', 0.8], ['ElbowR', 0.8], ['WristL', 0.6], ['WristR', 0.6], ['ThighL', 0.6], ['ThighR', 0.6],
     ['KneeL', 0.7], ['KneeR', 0.7], ['FootL', 0.4], ['FootR', 0.4], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => ['Tail' + String(i).padStart(2, '0'), 0.22])],
   T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12, -8] } };
@@ -57,7 +59,7 @@ export class Kaiju {
       const m = g.scene;
       this.bone = {}; this.rest = {}; m.traverse((o) => { if (o.isBone) this.rest[o.name] = o.position.clone(); if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone[this.cfg.B.HEAD];
       // the body as spheres on bones (radius in metres): what it hits the city, the port and the traffic with
-      this.ragB = (this.cfg.rag || []).filter(([n]) => this.bone[n]).map(([n, a]) => ({ b: this.bone[n], a, ox: 0, oz: 0, vx: 0, vz: 0, tx: 0, tz: 0 })); this.rag = 0;
+      this.ragB = (this.cfg.rag || []).filter(([n]) => this.bone[n]).map(([n, a]) => ({ b: this.bone[n], a, side: /(_L|L)$/.test(n) ? 1 : /(_R|R)$/.test(n) ? -1 : 0, ox: 0, oz: 0, vx: 0, vz: 0, tx: 0, tz: 0 })); this.rag = 0;
       this.sph = this.cfg.sph.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
       this.acts = {}; for (const c of g.animations) this.acts[c.name] = this.mixer.clipAction(c);
@@ -81,7 +83,8 @@ export class Kaiju {
   enter() { this.jumpT = -1; this.tailOn = false; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.dive = false; if (this.mode2 !== 'wall') this.play('idle', 0.4); }
   exit() { this.sleepT = 0; this.wakeTo = null; this.jumpT = -1; this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; if (this.mode2 === 'wall') this.play('wallHold', 0.3); else this.play('idle', 0.5); }
   // a blow to the ragdoll: kick every joint, pick new slack angles to sprawl to; k ~0.4 a flinch, 1 a launch
-  ragKick(k = 1) { if (!this.ragB) return; this.rag = Math.max(this.rag, Math.min(1, k)); for (const R of this.ragB) { const r = () => Math.random() * 2 - 1; R.tx = r() * R.a * 1.5 * Math.min(1, k * 1.2); R.tz = r() * R.a * 1.2 * Math.min(1, k * 1.2); R.vx += r() * R.a * 12 * k; R.vz += r() * R.a * 12 * k; } }
+  // (the swing itself comes from inertia in update(); this only wakes the ragdoll and picks the slack pose it settles to when down)
+  ragKick(k = 1) { if (!this.ragB) return; this.rag = Math.max(this.rag, Math.min(1, k)); for (const R of this.ragB) { const r = () => Math.random() * 2 - 1; R.tx = (0.35 + 0.35 * r()) * R.a; R.tz = (R.side * 0.5 + 0.25 * r()) * R.a; } }
   get airborne() { return this.jumpT >= 0 || this.mode2 === 'air'; }
   // (the climber, standing idle somewhere when the other kaiju appears)
   async appear(x, z, yaw = 0) {
@@ -346,16 +349,26 @@ export class Kaiju {
     this.roll += ((this.state === 'sleep' ? 1.4 : 0) - this.roll) * Math.min(1, dt * 2.5);
     this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.roll * 5 + this.lift; this.root.rotation.x = lean + this.tiltX + this.spin; this.root.rotation.z = this.tiltZ + this.roll;
     this.mixer.update(dt);
-    // the ragdoll (faked, cheap): limbs, neck and tail on springs laid over the animation. A blow kicks them; flung
-    // through the air they flail; down, they sprawl to random slack angles; getting up, the clip takes back over.
+    // the ragdoll (cheap): limbs, neck and tail hang on slow springs laid over the animation, driven by inertia. When
+    // the body's velocity changes (a blow, a launch, a landing) they lag behind it and swing through; a tumbling body
+    // throws them outward; down, they settle slack. Springs ~0.4 Hz (giant limbs move slowly); Cinder's are softer.
     if (this.ragB) {
+      const C = this.cfg, P = this.root.position, pv = this.ragP || (this.ragP = P.clone()), id = 1 / Math.max(dt, 1e-3);
+      const vx = (P.x - pv.x) * id, vy = (P.y - pv.y) * id, vz = (P.z - pv.z) * id; pv.copy(P);
+      const V = this.ragV || (this.ragV = [vx, vy, vz]); let dx = vx - V[0], dy = vy - V[1], dz = vz - V[2]; V[0] = vx; V[1] = vy; V[2] = vz;
+      const m = Math.hypot(dx, dy, dz); if (m > 400) { dx *= 400 / m; dy *= 400 / m; dz *= 400 / m; }
+      const sf = Math.sin(this.face), cf = Math.cos(this.face), df = dx * sf + dz * cf, dl = dx * cf - dz * sf;
       const fly = this.lift > 0 || (this.tumble && this.mode2 === 'air'), down = fly || this.state === 'sleep';
-      if (down) this.rag += (1 - this.rag) * Math.min(1, dt * 8); else this.rag *= Math.exp(-2.2 * dt);
-      if (this.rag > 0.01) for (const R of this.ragB) {
-        if (fly && Math.random() < dt * 6) { R.vx += (Math.random() * 2 - 1) * R.a * 20; R.vz += (Math.random() * 2 - 1) * R.a * 20; }
-        const k = fly ? 12 : down ? 20 : 60, c = fly ? 2 : down ? 3 : 7; // (slack springs: floppy)
-        R.vx += (k * (R.tx - R.ox) - c * R.vx) * dt; R.ox += R.vx * dt; R.vz += (k * (R.tz - R.oz) - c * R.vz) * dt; R.oz += R.vz * dt;
-        R.b.rotation.x += R.ox * this.rag; R.b.rotation.z += R.oz * this.rag;
+      if (down) this.rag += (1 - this.rag) * Math.min(1, dt * 6); else this.rag *= Math.exp(-1.2 * dt);
+      if (this.rag > 0.01) {
+        const k = C.ragK, c = C.ragC, g = C.ragGain, spread = fly ? Math.min(1, this.tumble * this.tumble * 0.12) : 0;
+        for (const R of this.ragB) {
+          R.vx += (-df + dy * 0.3) * g * R.a; R.vz += dl * g * R.a * (R.side || 1);
+          const tx = down && !fly ? R.tx : 0, tz = (down && !fly ? R.tz : 0) + R.side * spread * R.a;
+          R.vx += (k * (tx - R.ox) - c * R.vx) * dt; R.ox += R.vx * dt; R.vz += (k * (tz - R.oz) - c * R.vz) * dt; R.oz += R.vz * dt;
+          const L = 1.8 * R.a; R.ox = Math.max(-L, Math.min(L, R.ox)); R.oz = Math.max(-L, Math.min(L, R.oz));
+          R.b.rotation.x += R.ox * this.rag; R.b.rotation.z += R.oz * this.rag;
+        }
       }
     }
     if (this.state === 'play') {

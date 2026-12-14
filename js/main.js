@@ -736,13 +736,13 @@ let kPunchQ = false;
 const isPunch = (A) => A && (A.name === 'smashLeft' || A.name === 'smashRight');
 function kPunch() {
   const A = kaiju.act;
-  if (isPunch(A)) { if (A.a.time < kaiju.cfg.T.punch) { kPunchQ = true; return; } kaiju.act = null; }
+  if (isPunch(A)) { if (A.a.time < kaiju.cfg.T.punch) { kPunchQ = true; return; } for (const h of A.hits) if (!h.done && A.a.time >= h.t) { h.done = true; h.fn(kaiju, A); } kaiju.act = null; } // (a landed fist counts even if the next click cuts its follow-through this frame)
   kPunchQ = false;
   const s = (kSide ^= 1) ? 1 : -1, F = kaiju.fwd(_kd).clone();
   // a smash: the swing reaches furthest forward at ~0.5 s (hand ~37 m up, 46 m ahead); the body's own spheres carve as
   // it lunges, and the fist lands a hard hit where it is and just beyond
   const T = kaiju.cfg.T;
-  kaiju.move(s > 0 ? 'smashLeft' : 'smashRight', [[T.punch, (K) => { const h = K.bonePos(s > 0 ? K.cfg.B.WL : K.cfg.B.WR, _kp).clone(); kSmash(h, 12, F, 1); kSmash(h.addScaledVector(F, 12), 10, F, 1); kSwat(K, K.bonePos(s > 0 ? K.cfg.B.WL : K.cfg.B.WR, _kp).clone(), 16, F); kHit(K, K.bonePos(s > 0 ? K.cfg.B.WL : K.cfg.B.WR, _kp).clone(), 14, F, 'smash', 1); }]], T.punchSpeed);
+  kaiju.move(s > 0 ? 'smashLeft' : 'smashRight', [[T.punch, (K) => { const h = K.bonePos(s > 0 ? K.cfg.B.WL : K.cfg.B.WR, _kp).clone(); kSmash(h, 12, F, 1); kSmash(h.addScaledVector(F, 12), 10, F, 1); kSwat(K, K.bonePos(s > 0 ? K.cfg.B.WL : K.cfg.B.WR, _kp).clone(), 16, F); kHit(K, K.bonePos(s > 0 ? K.cfg.B.WL : K.cfg.B.WR, _kp).clone().addScaledVector(F, 6), 20, F, 'smash', 1); }]], T.punchSpeed);
 }
 function kChargeStart() {
   const F = new THREE.Vector3(), T = kaiju.cfg.T;
@@ -884,7 +884,7 @@ const kDrag = () => (city.hitB && city.hitB.H < 24 ? 0.15 : 1);
 // blow counts: at ten it lies down and sleeps for 20 s.
 const other = (K) => (K === crest ? cinder : crest); let kAI = false; // (kAI: the AI's turn, while `kaiju` points at it)
 const BODY_R = (K) => (K.cfg.climber ? 18 : 27); // (wide enough that chests and arms don't sink into each other)
-function kHit(A, p, r, dir, kind, power = 1) {
+function kHit(A, p, r, dir, kind, power = 1) { 
   const B = other(A); if (!kmode || B.state !== 'play' || !B.sph || (A.act && A.act.hitK)) return false;
   let hit = false; for (const S of B.sph) if (S.p.distanceToSquared(p) < (r + S.r) ** 2) { hit = true; break; }
   if (!hit) return false;
@@ -897,14 +897,16 @@ function kStruck(B, dir, kind, power, p) {
   if (kind === 'tail' && (B.jumpY > 6 || B.lift > 6 || B.mode2 === 'air')) return; // (jumped over the tail)
   const push = kind === 'push', tail = kind === 'tail', R = Math.random();
   // knockback (m/s) and lift: a push throws it up to ~200 m with the charge; a tail swipe launches it ~800 m, tumbling
-  const v = push ? 60 + 190 * Math.min(1.2, power) : tail ? 320 + 40 * R : 22 * power, vy = push ? 30 : tail ? 150 + 25 * R : 0; // (a tail launch: ~800 m, ~130 m up; a full push ~200 m)
+  const v = push ? 60 + 190 * Math.min(1.2, power) : tail ? 320 + 40 * R : 12 * power, // (a punch only rocks it back: combos keep landing)
+    vy = push ? 30 : tail ? 150 + 25 * R : 0; // (a tail launch: ~800 m, ~130 m up; a full push ~200 m)
   const d = _kd.set(dir.x, 0, dir.z); if (d.lengthSq() < 1e-4) B.fwd(d).negate(); d.normalize();
   B.kb.addScaledVector(d, v); if (push || tail) B.speed = 0; if (vy && !(B.cfg.climber && B.mode2 !== 'ground')) B.kbY = Math.max(B.kbY, vy); B.act = null; B.tailOn = false; if (B.ai) B.ai.cd = 0.8 + Math.random() * 0.6; // (knocked out of whatever it was doing)
   if (B.cfg.climber && B.mode2 !== 'ground') { // (the gecko is knocked off its wall, or on through the air)
     B.mode2 = 'air'; B.wall = null; B.hopV = 0; B.dive = false; B.held = true; B.diveAtTop = false; B.airT = 1; B.vel = (B.vel || new THREE.Vector3()).copy(B.kb); B.kb.set(0, 0, 0); B.vy = vy || 12; B.noGrip = 0.5; B.jumpPose();
   }
   if (push || tail) B.flungT = tail ? 4 : 1.5;
-  if (tail) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (1 + 0.8 * R); // (a slow half-turn or so: it flops, it doesn't cartwheel)
+  if (push) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (1.2 + 1.2 * Math.min(1, power));
+  if (tail) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (2 + 1.4 * R); // (a big hit: head over heels, a turn or so in the air)
   B.ragKick(push || tail ? 1 : 0.45); if (push || tail) B.play('idle', 0.15, 0); // (limp: the clip stops, the ragdoll takes it)
   // off kilter: leans away from the blow (its own frame: x to its left, z ahead)
   const f = d.x * Math.sin(B.face) + d.z * Math.cos(B.face), l = d.x * Math.cos(B.face) - d.z * Math.sin(B.face), k = push || tail ? 0.6 : 0.3 * Math.min(1.5, power);
@@ -913,7 +915,7 @@ function kStruck(B, dir, kind, power, p) {
   const big = push || tail; audio.clap(big ? 1.5 : 1, dist, pn); audio.hit(big ? 6 : 4); fx.burstDust(q, 10, 6, 12); shake = Math.max(shake, big ? 1 : 0.6);
   B.hitsTaken++;
   // (the tenth: out cold, it ragdolls away and lies there)
-  if (B.hitsTaken >= 10) { B.kbY = Math.max(B.kbY, 60); B.tumble = B.tumble || 1.5; B.flungT = 3; B.wakeTo = null; B.state = 'sleep'; B.sleepT = 20; B.act = null; B.play('idle', 0.8, 0.3); toast(`${B.cfg.name} is out cold. Zzz`); }
+  if (B.hitsTaken >= 10) { B.kbY = Math.max(B.kbY, 60); B.tumble = B.tumble || 2.6; B.flungT = 3; B.wakeTo = null; B.state = 'sleep'; B.sleepT = 20; B.act = null; B.play('idle', 0.8, 0.3); toast(`${B.cfg.name} is out cold. Zzz`); }
   else toast(`${B.cfg.name} hit ${B.hitsTaken}/10`);
 }
 for (const K of [crest, cinder]) {
@@ -933,7 +935,7 @@ function kBowl() {
     K.bowlT = performance.now() + 1500; const was = K.state;
     if (H.mode === 'dash') { kStruck(K, H.vel, 'tail', 1, H.pos.clone()); toast(`Charged dash! ${K.cfg.name} goes flying`); H.vel.multiplyScalar(-0.3); continue; } // (a charged dash launches it like a tail swipe: ~800 m)
     kStruck(K, H.vel, 'smash', 0.6, H.pos.clone());
-    if (K.state !== 'sleep') { K.ragKick(1); K.play('idle', 0.15, 0); K.kbY = 32; K.tumble = (Math.random() < 0.5 ? -1 : 1) * 1.2; K.flungT = 2; toast(`Bowled over ${K.cfg.name}!`); } // (ragdolls over, lands in a heap, gets up)
+    if (K.state !== 'sleep') { K.ragKick(1); K.play('idle', 0.15, 0); K.kbY = 32; K.tumble = (Math.random() < 0.5 ? -1 : 1) * 0.4; K.flungT = 2; toast(`Bowled over ${K.cfg.name}!`); } // (ragdolls over, lands in a heap, gets up)
     H.vel.multiplyScalar(-0.3);
   }
 }
@@ -973,7 +975,7 @@ const AI_PATTERN = {
 };
 function stepAI(K, dt) {
   const T = kaiju, ai = K.ai || (K.ai = { cd: 1.5, hold: 0 }); ai.cd -= dt;
-  const prev = kaiju; kaiju = K; kAI = true;
+  const prev = kaiju; kaiju = K; kAI = true; audio.muffleOn();
   try {
     const dx = T.x - K.x, dz = T.z - K.z, d = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz), R = Math.random();
     let mx = 0, mz = 0, run = d > 140, face = a;
@@ -998,11 +1000,11 @@ function stepAI(K, dt) {
     }
     if (K.mode2 === 'wall') K.control(dt, 0, 0, false, face, 0, 0); else K.control(dt, mx, mz, run, face);
     kSphereHits(dt, K.x, K.z);
-  } finally { kaiju = prev; kAI = false; }
+  } finally { kaiju = prev; kAI = false; audio.muffleOff(); }
 }
 // ---------- as the banana: the kaiju roam ----------
 // Each walks (or runs, when far) L-shaped routes: along one axis, then the other, to a spot somewhere near you;
-// at the end it often dances or struts. Come within ~90 m and it stops whatever it's doing, turns to you and
+// at the end it often dances or struts. Come within 200-400 m and it stops whatever it's doing, comes at you and
 // swats (punches and headbutts that fling you away if they connect).
 function kSwat(K, p, r, dir) {
   if (kmode || p.distanceTo(H.pos) > r + 6) return;
@@ -1011,14 +1013,16 @@ function kSwat(K, p, r, dir) {
 }
 function stepRoam(K, dt) {
   const ai = K.roam || (K.roam = { route: [], cd: 1, wait: Math.random() * 2 }); ai.cd -= dt;
-  const prev = kaiju; kaiju = K; kAI = true;
+  const prev = kaiju; kaiju = K; kAI = true; audio.muffleOn();
   try {
     let mx = 0, mz = 0, run = false, face = K.face;
     const hx = H.pos.x - K.x, hz = H.pos.z - K.z, hd = Math.hypot(hx, hz), hy = H.pos.y - K.root.position.y;
     const taunt = K.act && (K.act.name === 'dance' || K.act.name === 'peacock');
-    if (hd < 90 && hy < 95) { // (the banana's close: swat it)
+    ai.eng = ai.eng || 200 + Math.random() * 200; // (how far off it notices you: 200-400 m)
+    if (hd < ai.eng && hy < 160) { // (the banana's near: go for it and swat)
       face = Math.atan2(hx, hz); if (taunt) K.act = null; ai.route.length = 0;
-      if (ai.cd <= 0 && !K.act) { let df = face - K.face; df = Math.atan2(Math.sin(df), Math.cos(df)); if (Math.abs(df) < 0.6) { if (Math.random() < 0.7) kPunch(); else kHeadbutt(); ai.cd = 0.6 + Math.random() * 0.6; } }
+      if (hd > 70 && !K.act) { mx = hx / hd; mz = hz / hd; run = hd > 150; }
+      if (hd < 110 && ai.cd <= 0 && !K.act) { let df = face - K.face; df = Math.atan2(Math.sin(df), Math.cos(df)); if (Math.abs(df) < 0.6) { if (Math.random() < 0.7) kPunch(); else kHeadbutt(); ai.cd = 0.6 + Math.random() * 0.6; } }
     } else if (!K.act) {
       if (ai.wait > 0) ai.wait -= dt;
       else if (ai.encore) { ai.encore = false; K.move(Math.random() < 0.5 ? 'dance' : 'peacock'); ai.wait = 1; } // (and often dances again)
@@ -1031,7 +1035,7 @@ function stepRoam(K, dt) {
     }
     K.roaming = true; if (K.mode2 === 'wall') K.control(dt, 0, 0, false, face, 0, 0); else K.control(dt, mx, mz, run, face); K.roaming = false;
     kSphereHits(dt, K.x, K.z);
-  } finally { kaiju = prev; kAI = false; }
+  } finally { kaiju = prev; kAI = false; audio.muffleOff(); }
 }
 function stepKaiju(dt) {
   for (const K of [crest, cinder]) K.tailCool = Math.max(0, K.tailCool - dt);
@@ -1617,4 +1621,18 @@ function frame(now) {
   composer.render();
 }
 requestAnimationFrame(frame);
+// the AI kaiju's damage sounds muffled: the city's crack/clap/collapse sounds from wreckage nearer an AI kaiju than
+// to you (any kaiju, as the banana) go through the muffle too
+{
+  const aiNear = (x, z) => {
+    for (const K of [crest, cinder]) {
+      if ((kmode && K === kaiju) || K.state !== 'play' || !K.ready) continue;
+      const d = Math.hypot(x - K.x, z - K.z); if (d > 260) continue;
+      if (!kmode || d < Math.hypot(x - kaiju.x, z - kaiju.z)) return true;
+    }
+    return false;
+  };
+  const wrap = (key, at) => { const f = city[key]; if (!f) return; city[key] = (...a) => { const p = at(...a), m = p && aiNear(p.x, p.z); if (m) audio.muffleOn(); try { return f(...a); } finally { if (m) audio.muffleOff(); } }; };
+  wrap('onCreak', (b) => ({ x: b.x0 + b.W / 2, z: b.z0 + b.D / 2 })); wrap('onCrack', (p) => p); wrap('onClap', (p) => p); wrap('onFloorBeat', (c) => c.pos); wrap('onChunk', (c) => c.pos);
+}
 window.__game = { kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
