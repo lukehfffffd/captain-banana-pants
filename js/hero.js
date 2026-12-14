@@ -114,7 +114,7 @@ export class Hero {
     this.capeGeo = g;
     const outer = new THREE.MeshStandardMaterial({ color: 0xffd23f, vertexColors: true, roughness: 0.55, side: THREE.BackSide });
     const inner = new THREE.MeshStandardMaterial({ color: 0xfff1c8, vertexColors: true, roughness: 0.6, side: THREE.FrontSide });
-    for (const m of [outer, inner]) { const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.castShadow = true; scene.add(me); }
+    this.capeMeshes = [outer, inner].map((m) => { const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.castShadow = true; scene.add(me); return me; });
     this.capeInit = false;
     // speed trail
     this.trailN = 26; this.trail = Array.from({ length: this.trailN }, () => new THREE.Vector3());
@@ -126,6 +126,8 @@ export class Hero {
     this.trailMesh.frustumCulled = false; scene.add(this.trailMesh);
     this.t = 0;
   }
+  // hidden while you play a kaiju
+  setVisible(v) { this.root.visible = v; for (const m of this.capeMeshes) m.visible = v; this.trailMesh.visible = v; this.capeInit = this.capeInit && v; }
   setPose(dt, s) {
     this.t += dt;
     const k = 1 - Math.exp(-dt * 10);

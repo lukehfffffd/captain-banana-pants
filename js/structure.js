@@ -1407,6 +1407,28 @@ export class City {
     }
     return false;
   }
+  // a kaiju shoving at p along dir: force builds up on that building; past what it can take (its mass) it goes
+  // over whole, levering on its far base edge like a felled tree (the same hinge the Burj uses), and lands on
+  // whatever stands beyond it. Low sheds just cave in. Returns the building's state: 'over', 'cave', or its share
+  // of the way there (0-1); null if nothing is there.
+  push(p, dir, force) {
+    if (!this.cellAt(p.x, p.y, p.z)) return null;
+    const b = this.hitB;
+    if (b.ny < 4 || b.decorKind === 'burjspire') { this.heroActing = true; this.smash(p, 9, dir, 2); this.heroActing = false; return 'cave'; }
+    const need = 20 + b.alive * b.cw * b.ch * b.cd * 0.05; // (by volume: a 110 m tower takes a full charged punch, or ~6 s of leaning)
+    b.pushAcc = (b.pushAcc || 0) + force;
+    if (b.pushAcc < need) return b.pushAcc / need;
+    // the push, in the building's own frame: it tips over the edge it is pushed toward
+    const lx = b.c * dir.x - b.s * dir.z, lz = b.s * dir.x + b.c * dir.z;
+    let ox = 0, oz = 0, pivX, pivZ;
+    if (Math.abs(lx) >= Math.abs(lz)) { ox = Math.sign(lx); pivX = ox > 0 ? b.W : 0; pivZ = b.D / 2; } else { oz = Math.sign(lz); pivZ = oz > 0 ? b.D : 0; pivX = b.W / 2; }
+    const out = new THREE.Vector3(b.c * ox + b.s * oz, 0, -b.s * ox + b.c * oz), axis = new THREE.Vector3().crossVectors(UP, out).normalize();
+    const n0 = this.hinges ? this.hinges.length : 0;
+    this.toppleGroup({ group: [b], ch: b.ch }, 0, axis, b.toWorld(pivX, b.ch, pivZ, new THREE.Vector3()));
+    const Hh = this.hinges && this.hinges.length > n0 ? this.hinges[this.hinges.length - 1] : null;
+    if (Hh) { Hh.w = 0.1 + Math.min(0.25, (b.pushAcc - need) / need * 0.2); for (const { g } of Hh.segs) g.groan = Math.min(g.groan, 0.35); } // (shoved, not failing: a short creak, then it goes)
+    b.pushAcc = 0; return Hh ? 'over' : 'cave';
+  }
   toppleGroup(b0, s, axis, pivot) {
     const h = (s + 1) * b0.ch, all = [];
     // the side it falls toward gives first: the top two stub floors on that half crush out, so the whole top

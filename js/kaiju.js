@@ -4,7 +4,7 @@
 // is still below WATER_Y is simply hidden.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { WATER_Y, groundHeight } from './world.js';
+import { WATER_Y, groundHeight, isWater } from './world.js';
 
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -30,16 +30,60 @@ export class Kaiju {
       return new GLTFLoader(mgr).loadAsync('assets/crestback.json');
     }).then((g) => {
       const m = g.scene;
-      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.name === 'Skull') this.skull = o; });
+      this.bone = {}; m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone.Skull;
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
       this.acts = {}; for (const c of g.animations) this.acts[c.name] = this.mixer.clipAction(c);
       this.acts.roar.setLoop(THREE.LoopOnce, 1); this.acts.roar.clampWhenFinished = true;
       this.ready = true;
-    }));
+    }).catch((e) => { this.loading = null; throw e; }));
   }
-  play(name, fade = 0.4, speed = 1) {
-    const a = this.acts?.[name]; if (!a || a === this.cur) return;
-    a.reset(); a.timeScale = speed; a.play(); if (this.cur) a.crossFadeFrom(this.cur, fade, false); this.cur = a;
+  play(name, fade = 0.4, speed = 1, force = false) {
+    const a = this.acts?.[name]; if (!a) return;
+    if (a === this.cur && !force) { a.timeScale = speed; return; }
+    if (a === this.cur) { a.stop(); }
+    a.reset(); a.timeScale = speed; a.play(); if (this.cur && this.cur !== a) a.crossFadeFrom(this.cur, fade, false); this.cur = a;
+  }
+  // world position of a bone, or of a point in the kaiju's own frame (x right, y up, z forward)
+  bonePos(name, out = _v) { this.root.updateMatrixWorld(); return this.bone[name].getWorldPosition(out); }
+  local(x, y, z, out = _v) { const c = Math.cos(this.face), s = Math.sin(this.face); return out.set(this.x + x * c + z * s, this.root.position.y + y, this.z - x * s + z * c); }
+  fwd(out = _w) { return out.set(Math.sin(this.face), 0, Math.cos(this.face)); }
+
+  // ---------- playable ----------
+  // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
+  enter() { this.state = 'play'; this.cine = false; this.face = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.play('idle', 0.4); }
+  exit() { this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; this.play('idle', 0.5); }
+  // a one-shot move. hits: [[animTime, fn], ...] fire once as the clip passes them; holdAt: the clip pauses there
+  // while this.act.holding is true (the charged punch's wind-up)
+  move(name, hits = [], speed = 1, holdAt = 0) {
+    if (this.state !== 'play' || this.act) return false;
+    const a = this.acts[name]; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
+    this.play(name, 0.15, speed, true);
+    this.act = { name, a, D: a.getClip().duration, hits: hits.map(([t, fn]) => ({ t, fn, done: false })), holdAt, holding: !!holdAt, speed };
+    return true;
+  }
+  release() { if (this.act?.holding) { this.act.holding = false; const a = this.act.a; a.timeScale = this.act.speed; if (a.time < this.act.holdAt) a.time = this.act.holdAt; } }
+  control(dt, mx, mz, run) {
+    const A = this.act;
+    if (A) {
+      const a = A.a; if (A.holding && a.time >= A.holdAt) { a.time = A.holdAt; a.timeScale = 0; A.charge = (A.charge || 0) + dt; }
+      for (const h of A.hits) if (!h.done && a.time >= h.t) { h.done = true; h.fn(this, A); }
+      if (!A.holding && a.time >= A.D - 0.02) this.act = null;
+    }
+    // steering: turn toward the wanted heading, slowly; it walks where it faces
+    const want = Math.hypot(mx, mz) > 0.1, slow = A ? 0.25 : 1;
+    if (want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (run ? 0.75 : 1.2) * dt * slow; this.face += Math.max(-tr, Math.min(tr, d)); }
+    const top = want ? (run ? 22 : 9) * slow : 0;
+    this.speed += Math.max(-8 * dt, Math.min((run ? 5 : 4) * dt, top - this.speed));
+    this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
+    this.root.position.x = this.x; this.root.position.z = this.z; this.root.rotation.y = this.face;
+    if (!this.act) {
+      if (this.speed < 0.8) this.play('idle', 0.4);
+      else if (this.speed < 13) this.play('walk', 0.4, Math.max(0.5, this.speed / 8));
+      else this.play('run', 0.4, this.speed / 20);
+      // footfalls: two per cycle
+      const c = this.cur, D = c.getClip().duration;
+      if (c !== this.acts.idle) { const ph = Math.floor(c.time / (D / 2)); if (ph !== this.stepPh) { this.stepPh = ph; this.onStep?.(this, ph % 2 ? 'Ankle_R' : 'Ankle_L'); } }
+    }
   }
   head(out = _v) { if (!this.skull) return out.set(this.x, HEIGHT, this.z); this.root.updateMatrixWorld(); return this.skull.getWorldPosition(out); }
   async rise(x, z, yaw = 0) {
@@ -80,11 +124,15 @@ export class Kaiju {
       if (t > 4.5 && t < 12) this.stream(Math.round(dt * 90));
       if (!this.roared && t > 9) { this.roared = true; this.play('roar', 0.5, 0.8); this.onRoar?.(this); this.port.surge(this.x, this.z, 0.5); }
       if (this.roared && t > 12.4) this.play('idle', 0.8);
-      if (t > 14) { this.state = 'stand'; this.cine = false; }
+      if (t > 14) { this.state = 'stand'; this.cine = false; this.onRisen?.(this); }
+    } else if (this.state === 'play') {
+      const g = groundHeight(this.x, this.z), fl = this.port.inQuay(this.x, this.z) ? Math.max(g, 0) : g;
+      this.floor += (fl - this.floor) * Math.min(1, dt * 4); y = this.floor;
     }
     this.root.position.y = y; this.root.rotation.x = lean;
     this.mixer.update(dt);
-    const fo = Math.max(0, Math.min(1, (t - 4.5) / 2)); this.foam.visible = fo > 0;
+    const wet = isWater(this.x, this.z) && this.floor < WATER_Y - 1;
+    this.foamA = Math.max(0, Math.min(1, (this.foamA || 0) + (wet && t > 4.5 ? dt : -dt) * 0.6)); const fo = this.foamA; this.foam.visible = fo > 0;
     this.foam.position.set(this.x, WATER_Y + 0.15, this.z); this.foam.material.opacity = 0.5 * fo; this.foam.scale.setScalar(1 + Math.sin(t * 1.3) * 0.06);
   }
   // camera for the rise: low on the water off its front quarter, a slow push in, looking up at it

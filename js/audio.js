@@ -418,6 +418,13 @@ export class Audio {
     this.burst(2.6, 1500 * (0.6 + 0.4 * far), 0.75 * G, 'bandpass', 0.55, t + 0.05, 0.15, this.noise, dst);
     this.burst(4.5, 3200 * (0.5 + 0.5 * far), 0.3 * G, 'bandpass', 0.7, t + 0.4, 0.8, this.noise, dst);
   }
+  // a kaiju footfall: a deep thud and a short low crunch
+  step(dist = 100, pan = 0, k = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + dist / 343 * 0.5, far = 1 / (1 + dist / 300), G = 0.5 * k * (0.35 + 0.65 * far);
+    this.thump(52, 26, 0.55, G, t);
+    this.burst(0.35, 220, 0.45 * G, 'lowpass', 0.7, t, 0.01, this.brown, this.panTo(pan * 0.6));
+  }
   // a deep, long rumble from under the water
   rumble(dur = 5, dist = 200) {
     if (!this.ctx) return;
