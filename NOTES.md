@@ -180,6 +180,7 @@
 - v6.39: back to the hit-mode skeleton (v6.35-37, user preferred it to the canned fall), root causes fixed: blow impulse minus its mean (knockback moves the body, the blow only turns/bends it: no double count), carried with the root in 3D (walls/roofs), centroid tethered to the animated pose (1.5/s, hard 25 m), gravity 110 (game G), core stiffness halved (softer torso). Sideways shove on big hits removed: tails may prop a front hit; side hits fall. Banana mode: roaming kaiju turn at 0.3 rate so the banana can get side-on. Max pelvis offset 15-22 m.
 - v6.40: FIX v6.39 broke all kaiju turning (a // comment swallowed `this.face += ...` on the same line). Rule: never end a code line with a comment if code follows; scan with grep for `//...) code` after every edit. Known old swallowed line left as is: main.js smash screen shake (dead since 69ccbbb).
 - v6.41: night city glow on kaiju (kaiju.js cityGlow, onBeforeCompile on their materials): + U.night x (albedo x sodium orange x uplight weight 0.55 + cool rim 0.22). Fake, no real light.
+- v6.42: night glow cut to 10% (uplight 0.055, rim 0.022): subtle.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

@@ -13,7 +13,7 @@ const cityGlow = (mats) => { for (const m of [mats].flat()) { if (!m || m.userDa
     sh.fragmentShader = 'uniform float uNight;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
       { vec3 nw = inverseTransformDirection(normal, viewMatrix); float up = 0.55 + 0.45 * max(0.0, -nw.y) + 0.15 * (1.0 - abs(nw.y));
         float rim = pow(1.0 - max(0.0, dot(normal, normalize(vViewPosition))), 2.5);
-        outgoingLight += uNight * (diffuseColor.rgb * vec3(1.0, 0.62, 0.32) * up * 0.55 + vec3(0.30, 0.42, 0.75) * rim * 0.22); }
+        outgoingLight += uNight * (diffuseColor.rgb * vec3(1.0, 0.62, 0.32) * up * 0.055 + vec3(0.30, 0.42, 0.75) * rim * 0.022); }
       #include <opaque_fragment>`); }; m.needsUpdate = true; } };
 
 const G = 110; // the climber's gravity (m/s²): well over real, so a 45 m jump takes ~1.8 s, not 6
