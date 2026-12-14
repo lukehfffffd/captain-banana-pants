@@ -141,3 +141,11 @@
 - IDEA (extra mode, later): climb-and-bash mode in the spirit of the old arcade monster games. Smaller monster, climbs a facade, punches out windows/cells; enough damage and the building drops, so you must jump off before it falls. Own name and characters (not a copy of any existing game). Fits the cell damage in structure.js; collapse could reuse the kaiju "fall as a unit" mode.
 - Pace: a 100 m tower topples over several seconds; a kaiju (30–40 m stride) can easily step clear, so for it falls are about positioning, not escape. Risk: big falls look floaty; may need extra gravity on collapses in kaiju mode. Tune by play.
 - Open: what the banana does while you play the kaiju (cutscene handover?). Camera vs towers in the city (pull up / see-through walls) by 6.3.
+
+## Story (user, 2026-12-14). Supersedes the 6.0–6.3 order above
+1. The kaiju rises; explicit goal: find the soccer (match) and destroy it. [play kaiju]
+2. A robot arrives to defend the city. [play robot and fight the kaiju, OR choose to stay the kaiju]
+3. Whoever wins, a new hero "rolls" into town and bashes the remaining character super far away, into the distance (pays off later; user's secret).
+4. Open-world roam as the new character: BASH ("his name is Bash and he likes to smash").
+5. The kaiju returns, argues with Bash, and they settle it with a bash competition: winner = most tonnage wrecked (the HUD already counts tonnes).
+- Kaiju fight balance: tune once the models are in and playable.
