@@ -35,7 +35,7 @@ export class Kaiju {
   constructor(scene, fx, port, audio, cfg = CREST) {
     this.cfg = cfg; this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
     this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false; this.jumpT = -1;
-    this.kb = new THREE.Vector3(); this.tiltX = this.tiltZ = this.roll = this.lift = this.kbY = 0; this.hitsTaken = 0; this.flungT = 0; this.tailCool = 0;
+    this.kb = new THREE.Vector3(); this.tiltX = this.tiltZ = this.roll = this.lift = this.kbY = this.spin = this.tumble = 0; this.hitsTaken = 0; this.flungT = 0; this.tailCool = 0;
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root);
   }
   // fetch the model only when it is first needed (it is ~4 MB)
@@ -103,7 +103,7 @@ export class Kaiju {
     }
     // steering: the body turns to the camera's heading; the path (mdir) swings round faster, so a strafe starts at once
     const want = Math.hypot(mx, mz) > 0.1, slow = A && !A.free ? 0.55 : 1;
-    const C = this.cfg; if (C.alwaysRun) run = true;
+    const C = this.cfg; if (C.alwaysRun && !this.roaming) run = true; // (roaming, it strolls)
     if (C.turnToMove && want) faceYaw = Math.atan2(mx, mz); // (the gecko turns to where it goes: no strafe clips)
     if (want) {
       let d = faceYaw - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const tr = (C.turn || (run ? 2.0 : 2.8)) * dt * Math.max(0.6, slow); this.face += Math.max(-tr, Math.min(tr, d));
@@ -188,7 +188,7 @@ export class Kaiju {
       if (this.act) { this.act = null; }
       this.speed = this.dive ? 0 : Math.min(hs, this.cfg.run);
       const l = this.acts.land; l.setLoop(THREE.LoopOnce, 1); l.clampWhenFinished = false; this.play('land', 0.08, 1, true); this.landT = 0.35;
-      if (this.dive) { this.dive = false; this.onPound?.(this, hard); } else if (hard > 25) this.onLand?.(this);
+      if (this.dive) { this.dive = false; this.onPound?.(this, hard); } else if (this.tumble) this.onThud?.(this); else if (hard > 25) this.onLand?.(this);
     }
   }
   // in the air, a wall ahead within reach: grip it (the building takes no damage). The face it grips is the side
@@ -328,13 +328,16 @@ export class Kaiju {
     // own flight carries it); it leans away from the blow and springs back; asleep, it lies on its side
     if (this.state === 'play' || this.state === 'sleep') {
       // knocked into the air (kbY): it flies on its arc, barely slowing, and thuds down
-      if (this.kbY || this.lift > 0) { this.lift += this.kbY * dt; this.kbY -= G * dt; if (this.lift <= 0) { this.lift = 0; if (this.kbY < -20) this.onThud?.(this); this.kbY = 0; } }
-      const k = this.kb; if (k.lengthSq() > 0.01) { if (!(this.cfg.climber && this.mode2 !== 'ground')) { this.x += k.x * dt; this.z += k.z * dt; this.root.position.x = this.x; this.root.position.z = this.z; } k.multiplyScalar(Math.exp(-(this.lift > 0 ? 0.2 : 1.6) * dt)); }
+      if (this.kbY || this.lift > 0) { this.lift += this.kbY * dt; this.kbY -= G * dt; if (this.lift <= 0) { this.lift = 0; this.kb.multiplyScalar(0.6); if (this.kbY < -20) this.onThud?.(this); this.kbY = 0; } }
+      const k = this.kb; if (k.lengthSq() > 0.01) { if (!(this.cfg.climber && this.mode2 !== 'ground')) { this.x += k.x * dt; this.z += k.z * dt; this.root.position.x = this.x; this.root.position.z = this.z; } k.multiplyScalar(Math.exp(-(this.lift > 0 ? 0.05 : 1.6) * dt)); }
       const e = Math.exp(-2.5 * dt); this.tiltX *= e; this.tiltZ *= e; this.flungT -= dt;
+      // ragdoll-ish: flung hard it tumbles head over heels till it lands, then rights itself
+      if (this.tumble && (this.lift > 0 || this.mode2 === 'air')) this.spin += this.tumble * dt;
+      else { this.tumble = 0; this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin)) * Math.exp(-4 * dt); }
       if (this.state === 'sleep' && (this.sleepT -= dt) <= 0) { this.state = this.wakeTo || 'play'; if (!this.wakeTo) { this.hitsTaken = 0; this.onWake?.(this); } this.wakeTo = null; }
     }
     this.roll += ((this.state === 'sleep' ? 1.4 : 0) - this.roll) * Math.min(1, dt * 2.5);
-    this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.roll * 5 + this.lift; this.root.rotation.x = lean + this.tiltX; this.root.rotation.z = this.tiltZ + this.roll;
+    this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.roll * 5 + this.lift; this.root.rotation.x = lean + this.tiltX + this.spin; this.root.rotation.z = this.tiltZ + this.roll;
     this.mixer.update(dt);
     if (this.state === 'play') {
       this.root.updateMatrixWorld();

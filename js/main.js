@@ -896,26 +896,29 @@ function kQuake(A, p, R, power, kind = 'smash') { const B = other(A); if (kmode 
 function kStruck(B, dir, kind, power, p) {
   if (kind === 'tail' && (B.jumpY > 6 || B.lift > 6 || B.mode2 === 'air')) return; // (jumped over the tail)
   const push = kind === 'push', tail = kind === 'tail', R = Math.random();
-  // knockback (m/s) and lift: a push slides it 50-150 m with the charge; a tail swipe launches it 100-200 m
-  const v = push ? 55 + 130 * Math.min(1.2, power) : tail ? 90 + 60 * R : 22 * power, vy = push ? 15 : tail ? 45 + 20 * R : 0;
+  // knockback (m/s) and lift: a push throws it up to ~200 m with the charge; a tail swipe launches it ~800 m, tumbling
+  const v = push ? 60 + 190 * Math.min(1.2, power) : tail ? 320 + 40 * R : 22 * power, vy = push ? 30 : tail ? 150 + 25 * R : 0; // (a tail launch: ~800 m, ~130 m up; a full push ~200 m)
   const d = _kd.set(dir.x, 0, dir.z); if (d.lengthSq() < 1e-4) B.fwd(d).negate(); d.normalize();
   B.kb.addScaledVector(d, v); if (push || tail) B.speed = 0; if (vy && !(B.cfg.climber && B.mode2 !== 'ground')) B.kbY = Math.max(B.kbY, vy); B.act = null; B.tailOn = false; if (B.ai) B.ai.cd = 0.8 + Math.random() * 0.6; // (knocked out of whatever it was doing)
   if (B.cfg.climber && B.mode2 !== 'ground') { // (the gecko is knocked off its wall, or on through the air)
     B.mode2 = 'air'; B.wall = null; B.hopV = 0; B.dive = false; B.held = true; B.diveAtTop = false; B.airT = 1; B.vel = (B.vel || new THREE.Vector3()).copy(B.kb); B.kb.set(0, 0, 0); B.vy = vy || 12; B.noGrip = 0.5; B.jumpPose();
   }
-  if (push || tail) B.flungT = tail ? 2.5 : 1.2;
+  if (push || tail) B.flungT = tail ? 4 : 1.5;
+  if (tail) B.tumble = (Math.random() < 0.5 ? -1 : 1) * (5 + 3 * R);
   // off kilter: leans away from the blow (its own frame: x to its left, z ahead)
   const f = d.x * Math.sin(B.face) + d.z * Math.cos(B.face), l = d.x * Math.cos(B.face) - d.z * Math.sin(B.face), k = push || tail ? 0.6 : 0.3 * Math.min(1.5, power);
   B.tiltX += f * k; B.tiltZ -= l * k;
   const q = p || B.local(0, 40, 0, _kp.clone()), dist = kDist(q), pn = panOf(q.x, q.z);
   const big = push || tail; audio.clap(big ? 1.5 : 1, dist, pn); audio.hit(big ? 6 : 4); fx.burstDust(q, 10, 6, 12); shake = Math.max(shake, big ? 1 : 0.6);
   B.hitsTaken++;
-  if (B.hitsTaken >= 10) { B.wakeTo = null; B.state = 'sleep'; B.sleepT = 20; B.act = null; B.play('idle', 0.8, 0.3); toast(`${B.cfg.name} is out cold. Zzz`); }
+  // (the tenth: out cold, it ragdolls away and lies there)
+  if (B.hitsTaken >= 10) { B.kbY = Math.max(B.kbY, 60); B.tumble = B.tumble || 7; B.flungT = 3; B.wakeTo = null; B.state = 'sleep'; B.sleepT = 20; B.act = null; B.play('idle', 0.8, 0.3); toast(`${B.cfg.name} is out cold. Zzz`); }
   else toast(`${B.cfg.name} hit ${B.hitsTaken}/10`);
 }
 for (const K of [crest, cinder]) {
   K.onWake = (K) => toast(`${K.cfg.name} wakes up`);
-  K.onThud = (K) => { const p = K.local(0, 0, 0, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 14, 1); fx.burstDust(p, 10, 8, 14); };
+  K.onThud = (K) => { if (K.state === 'play') { K.wakeTo = 'play'; K.state = 'sleep'; K.sleepT = 1.6; K.act = null; } // (lands in a heap, gets up)
+    const p = K.local(0, 0, 0, _kp.clone()); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, 14, 1); fx.burstDust(p, 10, 8, 14); };
 }
 // the banana flying into a kaiju fast enough bowls it over: down for 3 s, and it counts as a hit
 function kBowl() {
@@ -927,8 +930,9 @@ function kBowl() {
     for (const S of K.sph) { S.b.getWorldPosition(_kp); if (_kp.distanceToSquared(H.pos) < (S.r + 3) ** 2) { hit = true; break; } }
     if (!hit) continue;
     K.bowlT = performance.now() + 1500; const was = K.state;
+    if (H.mode === 'dash') { kStruck(K, H.vel, 'tail', 1, H.pos.clone()); toast(`Charged dash! ${K.cfg.name} goes flying`); H.vel.multiplyScalar(-0.3); continue; } // (a charged dash launches it like a tail swipe: ~800 m)
     kStruck(K, H.vel, 'smash', 1.2, H.pos.clone());
-    if (K.state !== 'sleep') { K.wakeTo = was; K.state = 'sleep'; K.sleepT = 3; K.act = null; toast(`Bowled over ${K.cfg.name}!`); }
+    if (K.state !== 'sleep') { K.kbY = 50; K.tumble = (Math.random() < 0.5 ? -1 : 1) * 6; K.flungT = 2; toast(`Bowled over ${K.cfg.name}!`); } // (ragdolls over, lands in a heap, gets up)
     H.vel.multiplyScalar(-0.3);
   }
 }
@@ -963,8 +967,8 @@ const inGuard = (p, r) => { const b = guardB; if (!b || b.removed) return false;
 // push (0.8 s wind-up, arms high: the tell), a breath, tail swipe (jump it), stomp. Cinder: three quick jabs,
 // headbutt, a breath, charged push, tail. From range Cinder also leaps in and dives (let it land, then strike).
 const AI_PATTERN = {
-  Crestback: [['punch', 0.55], ['punch', 0.55], ['head', 1.6], ['charge', 2.4], ['tail', 2.2], ['stomp', 2.8]],
-  Cinder: [['punch', 0.4], ['punch', 0.4], ['punch', 0.5], ['head', 1.4], ['charge', 2], ['tail', 2.2]],
+  Crestback: [['punch', 1.1], ['punch', 1.4], ['head', 2.8], ['charge', 3.6], ['tail', 3.6], ['stomp', 4]],
+  Cinder: [['punch', 0.9], ['punch', 0.9], ['punch', 1.2], ['head', 2.6], ['charge', 3.4], ['tail', 3.6]],
 };
 function stepAI(K, dt) {
   const T = kaiju, ai = K.ai || (K.ai = { cd: 1.5, hold: 0 }); ai.cd -= dt;
@@ -973,7 +977,8 @@ function stepAI(K, dt) {
     const dx = T.x - K.x, dz = T.z - K.z, d = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz), R = Math.random();
     let mx = 0, mz = 0, run = d > 140, face = a;
     if (K.act?.holding) { if ((ai.hold -= dt) <= 0) K.release(); }
-    else if (T.state !== 'play') { if (!K.act && ai.cd <= 0) { ai.cd = 6; K.move(R < 0.5 ? 'dance' : 'peacock'); } }
+    else if (T.state !== 'play') { if (!K.act && ai.cd <= 0 && T.sleepT > 3) { ai.cd = 6; K.move(R < 0.5 ? 'dance' : 'peacock'); } } // (taunts only a knockout, not a stumble)
+    else if (K.act && (K.act.name === 'dance' || K.act.name === 'peacock')) K.act = null; // (you're back up: fight)
     else if (K.cfg.climber && K.mode2 === 'wall') { if (ai.cd <= 0) { ai.cd = 0.8; K.jumpPress(a); } } // (leaps at you if you're away from its wall; otherwise hops up)
     else if (K.cfg.climber && K.mode2 === 'air') { mx = dx / d; mz = dz / d; if (K.held && d < 30 && K.vy < 20) K.jumpRelease(); } // (over you: dive)
     else {
@@ -985,7 +990,7 @@ function stepAI(K, dt) {
           // a fixed combo, looped, so it can be learned and countered (see AI_PATTERN)
           const P = AI_PATTERN[K.cfg.name], [m, wait] = P[ai.step = ((ai.step ?? -1) + 1) % P.length];
           if (m === 'punch') kPunch(); else if (m === 'head') kHeadbutt(); else if (m === 'tail') { if (K.tailCool <= 0) kTail(); else kPunch(); }
-          else if (m === 'charge') { kChargeStart(); ai.hold = 0.8; } else if (m === 'stomp') kStomp();
+          else if (m === 'charge') { kChargeStart(); ai.hold = 1.2; } else if (m === 'stomp') kStomp();
           ai.cd = wait;
         }
       }
@@ -1015,14 +1020,15 @@ function stepRoam(K, dt) {
       if (ai.cd <= 0 && !K.act) { let df = face - K.face; df = Math.atan2(Math.sin(df), Math.cos(df)); if (Math.abs(df) < 0.6) { if (Math.random() < 0.7) kPunch(); else kHeadbutt(); ai.cd = 0.6 + Math.random() * 0.6; } }
     } else if (!K.act) {
       if (ai.wait > 0) ai.wait -= dt;
+      else if (ai.encore) { ai.encore = false; K.move(Math.random() < 0.5 ? 'dance' : 'peacock'); ai.wait = 1; } // (and often dances again)
       else {
-        if (!ai.route.length) { const tx = H.pos.x + (Math.random() - 0.5) * 500, tz = H.pos.z + (Math.random() - 0.5) * 500; ai.route = Math.random() < 0.5 ? [[tx, K.z], [tx, tz]] : [[K.x, tz], [tx, tz]]; }
+        if (!ai.route.length) { const tx = H.pos.x + (Math.random() - 0.5) * 260, tz = H.pos.z + (Math.random() - 0.5) * 260; ai.route = Math.random() < 0.5 ? [[tx, K.z], [tx, tz]] : [[K.x, tz], [tx, tz]]; }
         const [px, pz] = ai.route[0], dx = px - K.x, dz = pz - K.z, d = Math.hypot(dx, dz);
-        if (d < 20) { ai.route.shift(); if (!ai.route.length) { if (Math.random() < 0.55) K.move(Math.random() < 0.5 ? 'dance' : 'peacock'); else ai.wait = 0.5 + Math.random() * 1.5; } }
-        else { mx = dx / d; mz = dz / d; run = d > 180; face = Math.atan2(dx, dz); }
+        if (d < 20) { ai.route.shift(); if (!ai.route.length) { K.move(Math.random() < 0.6 ? 'dance' : 'peacock'); ai.wait = 1 + Math.random() * 2; ai.encore = Math.random() < 0.6; } } // (mostly it dances)
+        else { mx = dx / d; mz = dz / d; run = d > 400; face = Math.atan2(dx, dz); }
       }
     }
-    if (K.mode2 === 'wall') K.control(dt, 0, 0, false, face, 0, 0); else K.control(dt, mx, mz, run, face);
+    K.roaming = true; if (K.mode2 === 'wall') K.control(dt, 0, 0, false, face, 0, 0); else K.control(dt, mx, mz, run, face); K.roaming = false;
     kSphereHits(dt, K.x, K.z);
   } finally { kaiju = prev; kAI = false; }
 }
