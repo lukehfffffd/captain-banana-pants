@@ -1119,7 +1119,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); if (started) toggleMenu(); return; }
   if (e.code === 'Escape' && menuOpen) { toggleMenu(); return; }
   if (e.code === 'Escape' && kaiju.cine) { kaiju.skip(); return; }
-  if (e.code === 'KeyK' && started) { if (kmode && kaiju === crest && cinder.ready && cinder.state === 'stand') kaijuSwitch(cinder); else if (kmode) kaijuExit(); else if (crest.state === 'hidden') kaijuRise(); else if (['stand', 'play', 'sleep'].includes(crest.state)) kaijuEnter(); return; }
+  if (e.code === 'KeyK' && started) { if (kmode && kaiju === crest && cinder.ready && ['stand', 'play', 'sleep'].includes(cinder.state)) kaijuSwitch(cinder); else if (kmode) kaijuExit(); else if (crest.state === 'hidden') kaijuRise(); else if (['stand', 'play', 'sleep'].includes(crest.state)) kaijuEnter(); return; }
   if (kmode && started && !menuOpen) {
     keys.add(e.code); if (e.code === 'Space') e.preventDefault();
     if (e.code === 'Space' && !e.repeat) kStomp(); if (e.code === 'KeyE' && !e.repeat) kRoar(); if (e.code === 'KeyR') kHeadbutt(); if (e.code === 'KeyQ' && !e.repeat) kTail(); if (e.code === 'KeyF') kBite();
