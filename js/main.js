@@ -711,6 +711,7 @@ function kHeadbutt() { kaiju.move('headbutt', [[0.65, (K) => { const F = K.fwd(_
 // Q: the tail swipe, at full power every time, then 10 s to recharge (the HUD bar fills back up). The bone spheres
 // carve along the tail's whole path; these extra hits also sweep low, under its arc.
 let kTailCool = 0;
+const PUSH_MOVES = new Set(['smashLeft', 'smashRight', 'chargeUpPunch']);
 const TAIL_R = { Tail_02: 8, Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 }; // (sweep radii: a thin cut, like the heat vision's)
 function kTail() {
   if (kTailCool > 0) return toast('Tail recharging');
@@ -795,6 +796,7 @@ function kSphereHits(dt, x0, z0) {
     const sp = S.v.length(); S.cd -= dt;
     if (sp < 2.5 && !TRUNK.has(S.n)) continue;
     if (kaiju.tailOn && S.n !== 'Tail_05' && S.n !== 'Tail_08' && S.n !== 'Tail_10') continue; // (the swipe spins the whole body, so every bone sweeps a ring; only the outer tail cuts, a ring ~2 blocks wide at ~55-65 m, or the rest guts a whole disc)
+    if (PUSH_MOVES.has(kaiju.act?.name) && !S.n.startsWith('Ankle') && !S.n.startsWith('Knee')) continue; // (click and hold push: the clip throws the whole body into the swing, so chest, head, arms and tail would smash through first; only the legs still crush)
     const dir = SWEEP.copy(S.v).divideScalar(sp || 1).clone(), gy = groundHeight(S.p.x, S.p.z);
     if (sp > 9 && (S.cd <= 0 || (kaiju.tailOn && TAIL_R[S.n]))) { // (a swinging tail sweeps every frame: no gaps in its cut)
       // sweep from last frame's spot to this one in steps of about the sphere's radius (at most 8)
