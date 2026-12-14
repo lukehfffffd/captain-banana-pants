@@ -173,6 +173,7 @@
 - v6.32: ragdoll leg bones (Hip/Knee/Hock/Ankle, Thigh/Knee/Foot) at a tenth of their swing.
 - v6.33: ragdoll arm bones (Shoulder/Elbow/Wrist) at a tenth too; neck, spine, tail keep their swing.
 - v6.34: falls: downed kaiju settle onto front/back (no spin-upright), body rests at lieH, dragged along ground with dust furrow; rise slowly after; KO-down 2.2 s.
+- v6.35: ragdoll rebuilt as a hit-mode skeleton (kaiju.js ragInit/ragStep): ~18 points with rods, gravity, ground friction; on only from a blow until standing. Flinch = pulled back to the animation; limp (launched/down) = core keeps shape, limbs and tail hang; getting up = eased back. Path, knockback and building code untouched (pelvis pinned in air, carried on ground). Removed spin/tumble rotation, squash, spring ragdoll. Fixed two comment-swallowed lines (root tilt; idle on big hits). Crestback slumps rather than falls on a push (tail props it): accepted.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

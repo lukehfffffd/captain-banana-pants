@@ -10,7 +10,8 @@ import { waterRipple } from './materials.js';
 const G = 110; // the climber's gravity (m/s²): well over real, so a 45 m jump takes ~1.8 s, not 6
 const REACH = 27.4; // root to wall while clinging: where Cinder's hands and feet sit in the wall clips
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _q0 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _M1 = new THREE.Matrix4(), _M2 = new THREE.Matrix4(), _ca = new THREE.Vector3(), _cp = new THREE.Vector3();
 const HEIGHT = 74, DEPTH = 95; // (how far under the floor it starts)
 const JUMP = 45; // (jump height: its shoulders)
 const WADE = WATER_Y - 30; // (its feet, standing in open water: about half of it under)
@@ -21,9 +22,10 @@ const CREST_SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9],
 export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: { WL: 'Wrist_L', WR: 'Wrist_R', JAW: 'Jaw', HEAD: 'Skull', AL: 'Ankle_L', AR: 'Ankle_R', LEG: ['Ankle', 'Knee'], TRUNK: ['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], TAIL: { Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 } },
   walk: 27.8, run: 83.3, strafe: 16, back: 13, pace: { walk: 26.6, run: 80, strafe: 10.7 }, gallopAt: 46,
   // move timings (clip seconds): fist furthest forward, charge wind-up top and strike, headbutt, bite, fling; held item offset (ahead, up) from the jaw
-  lieH: 11, ragK: 6, ragC: 4.4, ragGain: 0.0022, ragVmax: 0.9, squash: 0.12,
-  rag: [['Spine', 0.25], ['Chest', 0.25], ['Neck', 0.5], ['Skull', 0.4], ['Jaw', 0.5], ['Shoulder_L', 0.9], ['Shoulder_R', 0.9], ['Elbow_L', 0.8], ['Elbow_R', 0.8], ['Wrist_L', 0.6], ['Wrist_R', 0.6],
-    ['Hip_L', 0.6], ['Hip_R', 0.6], ['Knee_L', 0.7], ['Knee_R', 0.7], ['Hock_L', 0.5], ['Hock_R', 0.5], ['Ankle_L', 0.4], ['Ankle_R', 0.4], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ['Tail_' + String(i).padStart(2, '0'), 0.25])],
+  body: { g: 45, P: [['Pelvis', 12, 20], ['Chest', 12, 20], ['Skull', 8, 6], ['Shoulder_L', 6, 5], ['Shoulder_R', 6, 5], ['Elbow_L', 5, 1.5], ['Elbow_R', 5, 1.5], ['Wrist_L', 4, 1], ['Wrist_R', 4, 1],
+    ['Hip_L', 8, 20], ['Hip_R', 8, 20], ['Knee_L', 6, 2], ['Knee_R', 6, 2], ['Ankle_L', 4, 1.5], ['Ankle_R', 4, 1.5], ['Tail_03', 8, 4], ['Tail_06', 6, 2.5], ['Tail_10', 4, 1.5]],
+    D: [['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], ['Chest', 'Skull', 'Shoulder_L', 'Shoulder_R'], ['Shoulder_L', 'Elbow_L'], ['Shoulder_R', 'Elbow_R'], ['Elbow_L', 'Wrist_L'], ['Elbow_R', 'Wrist_R'],
+      ['Hip_L', 'Knee_L'], ['Hip_R', 'Knee_R'], ['Knee_L', 'Ankle_L'], ['Knee_R', 'Ankle_R'], ['Tail_00', 'Tail_03'], ['Tail_03', 'Tail_06'], ['Tail_06', 'Tail_10']] },
   T: { punch: 0.5, punchSpeed: 1.3, holdAt: 2.3, strike: 2.85, windSpeed: 3.2, relSpeed: 1.2, head: 0.65, bite: 0.55, fling: 0.45, hold: [13, -2] } };
 // Cinder, the gecko (assets/cinder.*: 74 m to the casque, upright, 20 clips incl. wall catch/hold/climb 4 ways/wall jump):
 // walk 80 km/h, run 250, climb 100 any way. No strafe clips: it turns to face where it goes.
@@ -32,16 +34,17 @@ export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMov
     ['ElbowL', 6], ['ElbowR', 6], ['WristL', 6], ['WristR', 6], ['Tail02', 9], ['Tail05', 7], ['Tail08', 6], ['Tail11', 5]],
   B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 7, Tail08: 6.5, Tail11: 5.5 } },
   walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5, walkRate: 1.3, gHold: 0, alwaysRun: true,
-  lieH: 7, ragK: 4.5, ragC: 3.4, ragGain: 0.0032, ragVmax: 1.2, squash: 0.16, // (thinner limbs: floppier, squashier)
-  rag: [['Spine', 0.3], ['Casque', 0.5], ['ShoulderL', 0.9], ['ShoulderR', 0.9], ['ElbowL', 0.8], ['ElbowR', 0.8], ['WristL', 0.6], ['WristR', 0.6], ['ThighL', 0.6], ['ThighR', 0.6],
-    ['KneeL', 0.7], ['KneeR', 0.7], ['FootL', 0.4], ['FootR', 0.4], ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => ['Tail' + String(i).padStart(2, '0'), 0.22])],
+  body: { g: 45, P: [['Pelvis', 10, 18], ['Spine', 10, 18], ['Casque', 7, 5], ['ShoulderL', 5, 4], ['ShoulderR', 5, 4], ['ElbowL', 4, 1], ['ElbowR', 4, 1], ['WristL', 3, 0.7], ['WristR', 3, 0.7],
+    ['ThighL', 6, 18], ['ThighR', 6, 18], ['KneeL', 5, 1.5], ['KneeR', 5, 1.5], ['FootL', 4, 1], ['FootR', 4, 1], ['Tail03', 6, 3], ['Tail07', 5, 2], ['Tail12', 3, 1]],
+    D: [['Pelvis', 'Spine', 'ThighL', 'ThighR'], ['Spine', 'Casque', 'ShoulderL', 'ShoulderR'], ['ShoulderL', 'ElbowL'], ['ShoulderR', 'ElbowR'], ['ElbowL', 'WristL'], ['ElbowR', 'WristR'],
+      ['ThighL', 'KneeL'], ['ThighR', 'KneeR'], ['KneeL', 'FootL'], ['KneeR', 'FootR'], ['Tail00', 'Tail03'], ['Tail03', 'Tail07'], ['Tail07', 'Tail12']] }, // (thinner limbs: slacker than Crestback's)
   T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12, -8] } };
 
 export class Kaiju {
   constructor(scene, fx, port, audio, cfg = CREST) {
     this.cfg = cfg; this.scene = scene; this.fx = fx; this.port = port; this.audio = audio;
     this.state = 'hidden'; this.t = 0; this.cine = false; this.ready = false; this.jumpT = -1;
-    this.kb = new THREE.Vector3(); this.tiltX = this.tiltZ = this.roll = this.lift = this.kbY = this.spin = this.tumble = 0; this.sq = this.sqV = 0; this.hitsTaken = 0; this.flungT = 0; this.tailCool = 0;
+    this.kb = new THREE.Vector3(); this.tiltX = this.tiltZ = this.roll = this.lift = this.kbY = this.spin = this.tumble = 0; this.hitsTaken = 0; this.flungT = 0; this.tailCool = 0;
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root);
   }
   // fetch the model only when it is first needed (it is ~4 MB)
@@ -59,8 +62,7 @@ export class Kaiju {
       const m = g.scene;
       this.bone = {}; this.rest = {}; m.traverse((o) => { if (o.isBone) this.rest[o.name] = o.position.clone(); if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } if (o.isBone) this.bone[o.name] = o; }); this.skull = this.bone[this.cfg.B.HEAD];
       // the body as spheres on bones (radius in metres): what it hits the city, the port and the traffic with
-      this.ragB = (this.cfg.rag || []).filter(([n]) => this.bone[n]).map(([n, a]) => ({ b: this.bone[n], a: /Hip|Knee|Hock|Ankle|Thigh|Foot|Shoulder|Elbow|Wrist/.test(n) ? a * 0.1 : a, // (legs and arms: a tenth, so they hang rather than windmill; neck, spine and tail stay loose)
-        side: /(_L|L)$/.test(n) ? 1 : /(_R|R)$/.test(n) ? -1 : 0, ox: 0, oz: 0, vx: 0, vz: 0, tx: 0, tz: 0 })); this.rag = 0;
+      this.ragInit();
       this.sph = this.cfg.sph.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
       this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
       this.acts = {}; for (const c of g.animations) this.acts[c.name] = this.mixer.clipAction(c);
@@ -83,9 +85,100 @@ export class Kaiju {
   // WASD steer it (relative to the camera), Shift runs. It is heavy: it turns slowly and takes a while to get going.
   enter() { this.jumpT = -1; this.tailOn = false; this.state = 'play'; this.cine = false; this.face = this.mdir = this.yaw; this.speed = 0; this.act = null; this.stepPh = 0; this.dive = false; if (this.mode2 !== 'wall') this.play('idle', 0.4); }
   exit() { this.sleepT = 0; this.wakeTo = null; this.jumpT = -1; this.tailOn = false; this.root.rotation.y = this.face; this.state = 'stand'; this.yaw = this.face; this.act = null; this.speed = 0; if (this.mode2 === 'wall') this.play('wallHold', 0.3); else this.play('idle', 0.5); }
-  // a blow to the ragdoll: kick every joint, pick new slack angles to sprawl to; k ~0.4 a flinch, 1 a launch
-  // (the swing itself comes from inertia in update(); this only wakes the ragdoll and picks the slack pose it settles to when down)
-  ragKick(k = 1) { if (!this.ragB) return; this.rag = Math.max(this.rag, Math.min(1, k)); for (const R of this.ragB) { const r = () => Math.random() * 2 - 1; R.tx = (0.35 + 0.35 * r()) * R.a; R.tz = (R.side * 0.5 + 0.25 * r()) * R.a; } }
+  // ---- the body in hit mode -------------------------------------------------------------------------------
+  // Off until a blow lands; off again once it's back on its feet. While on, ~18 weighted points on the skeleton
+  // (pelvis, chest, head, shoulders, elbows, wrists, hips, knees, ankles, three along the tail) are simulated:
+  // velocity, gravity, rods of fixed length between them, ground contact with friction. The bones are then
+  // turned to follow the points. The body's path (knockback, launch arc, slide) is still the old code: in the
+  // air the pelvis is pinned to it, on the ground the body is carried along it; only how the body looks changes.
+  //   flinch (a punch): the points are pulled back to the animated pose, so it bends where it's hit and recovers
+  //   limp (launched, or down): the core keeps its shape (shape-matched), limbs and tail sag and fold under gravity
+  //   getting up: pulled back into the animated pose, gently at first; then it hands back to the animation
+  ragInit() {
+    const B = this.cfg.body; if (!B) return;
+    const P = B.P.filter(([n]) => this.bone[n]).map(([n, r, s]) => ({ n, b: this.bone[n], r, s, p: new THREE.Vector3(), v: new THREE.Vector3(), a: new THREE.Vector3(), o: new THREE.Vector3(), m: s >= 15 ? 0.25 : 1, core: s >= 4 }));
+    const ix = {}; P.forEach((q, i) => (ix[q.n] = i));
+    const rods = [];
+    for (const [i, q] of P.entries()) { let b = q.b.parent; while (b && !(b.name in ix)) b = b.parent; if (b) rods.push([ix[b.name], i, 0]); }
+    const D = B.D.filter(([n, t]) => this.bone[n] && t in ix).map(([n, t, l, r]) => ({ b: this.bone[n], tb: this.bone[t], t: ix[t], l: ix[l], r: ix[r], q: new THREE.Quaternion() }));
+    for (const d of D) if (d.l != null && d.r != null) rods.push([d.l, d.r, 0]);
+    this.R = { P, D, rods, on: false, out: false, dirty: false, w: 0, big: false, t: 0, up: 0, pp: new THREE.Vector3(), pa: new THREE.Vector3(), Q: new THREE.Quaternion() };
+  }
+  // a blow (main.js): k ~0.45 a punch, 1 a launch. The push itself comes from kb, read on the next step.
+  ragKick(k = 1) { if (!this.R) return; this.hitK = Math.max(this.hitK || 0, Math.min(1, k)); if (k >= 0.7) this.R.big = true; }
+  // undo last frame's bone changes before the mixer runs (it only rewrites what its clip animates)
+  ragRestore() { const R = this.R; R.dirty = false; this.bone[R.P[0].n].position.copy(R.pp); for (const d of R.D) d.b.quaternion.copy(d.q); }
+  ragStep(dt, gy) {
+    const R = this.R, P = R.P, hk = this.hitK || 0; this.hitK = 0;
+    if (!R.on && !hk) return;
+    this.root.updateMatrixWorld(true);
+    for (const q of P) q.b.getWorldPosition(q.a); // (the animated pose, this frame)
+    if (!R.on) { R.on = true; R.w = 1; R.t = R.up = 0; for (const q of P) { q.p.copy(q.a); q.v.set(0, 0, 0); } R.pa.copy(P[0].a); for (const r of R.rods) r[2] = P[r[0]].a.distanceTo(P[r[1]].a); }
+    if (hk) {
+      // pushed the way the knockback goes, the top of the body more than the feet: it bends and topples, not slides
+      let dx = this.kb.x, dz = this.kb.z; const m = Math.hypot(dx, dz);
+      if (m < 1) { dx = -Math.sin(this.face); dz = -Math.cos(this.face); } else { dx /= m; dz /= m; }
+      let top = 1; for (const q of P) top = Math.max(top, q.p.y - gy);
+      const big = hk >= 0.7, lo = big ? 0 : 0.2, mag = big ? 70 : 20; // (a big blow takes the top of the body over its feet)
+      if (big) { const sd = (Math.random() < 0.5 ? -0.7 : 0.7), tx = dx - dz * sd, tz = dz + dx * sd, n = Math.hypot(tx, tz); dx = tx / n; dz = tz / n; } // (and a little to one side, so a tail can't prop it up)
+      for (const q of P) { const f = lo + (1 - lo) * Math.min(1, Math.max(0, (q.p.y - gy) / top)); q.v.x += dx * mag * hk * f; q.v.z += dz * mag * hk * f; }
+      R.t = R.up = 0; R.out = false;
+    }
+    R.t += dt;
+    const air = this.lift > 0 || this.mode2 === 'air' || this.jumpT >= 0, limp = this.state === 'sleep' || (air && R.big);
+    if (!limp) R.up += dt;
+    const pull = limp ? 0 : R.big ? Math.min(5, R.up * 3) : 6; // (getting up: gently at first)
+    // limp: where the core's shape says each point should be (the animated pose, turned to the core's current lie)
+    const Q = R.Q, p0 = P[0], d0 = R.D[0];
+    if (limp) {
+      const basis = (o, c, l, r, M) => { _v.subVectors(c, o).normalize(); _w.subVectors(r, l); _w.addScaledVector(_v, -_w.dot(_v)).normalize(); _u.crossVectors(_v, _w); return M.makeBasis(_v, _w, _u); };
+      basis(p0.a, P[d0.t].a, P[d0.l].a, P[d0.r].a, _M1); basis(p0.p, P[d0.t].p, P[d0.l].p, P[d0.r].p, _M2);
+      Q.setFromRotationMatrix(_M2.multiply(_M1.transpose()));
+      _ca.set(0, 0, 0); _cp.set(0, 0, 0); let n = 0; for (const q of P) if (q.core) { _ca.add(q.a); _cp.add(q.p); n++; } _ca.divideScalar(n); _cp.divideScalar(n); // (about the core's centroid: the shape pull never moves the body as a whole)
+    }
+    const G = air ? 0 : this.cfg.body.g, damp = Math.exp(-(air ? 0.3 : 1.2) * dt);
+    for (const q of P) {
+      q.o.copy(q.p); q.v.y -= G * dt; q.v.multiplyScalar(damp); q.p.addScaledVector(q.v, dt);
+      const s = limp ? (q.core ? q.s : 0) : pull; if (!s) continue; // (limp, only the core keeps its shape: limbs and tail just hang and fold)
+      if (limp) _v.subVectors(q.a, _ca).applyQuaternion(Q).add(_cp); else _v.copy(q.a);
+      if (_v.y < gy + q.r) _v.y = gy + q.r; // (a goal under the ground would only lever the body up off it)
+      q.p.lerp(_v, 1 - Math.exp(-s * dt));
+    }
+    for (let it = 0; it < 3; it++) for (const [i, j, L] of R.rods) {
+      const A = P[i], B = P[j]; _v.subVectors(B.p, A.p); const d = _v.length() || 1, k = (d - L) / d / (A.m + B.m);
+      A.p.addScaledVector(_v, k * A.m); B.p.addScaledVector(_v, -k * B.m);
+    }
+    const fr = Math.exp(-6 * dt);
+    for (const q of P) {
+      const hit = q.p.y < gy + q.r;
+      if (hit) { q.p.y = gy + q.r; q.p.x = q.o.x + (q.p.x - q.o.x) * fr; q.p.z = q.o.z + (q.p.z - q.o.z) * fr; } // (on the ground: it drags)
+      q.v.subVectors(q.p, q.o).divideScalar(dt); if ((hit || (limp && !air)) && q.v.y > 2) q.v.y = 2; // (the ground stops it; a limp body never springs off it)
+      const sp = q.v.length(); if (sp > 150) q.v.multiplyScalar(150 / sp);
+    }
+    // the pelvis rides the body's path (all of it in the air; across the ground only, so it can drop onto it)
+    // (on the ground it is carried by the slide, not held to it: it topples and falls where it falls)
+    if (air) _v.subVectors(p0.a, p0.p); else { _v.subVectors(p0.a, R.pa); _v.y = 0; }
+    R.pa.copy(p0.a); for (const q of P) q.p.add(_v);
+    // hand back to the animation once it's back in its pose
+    if (!limp && R.t > 0.4) { let dev = 0; for (const q of P) dev = Math.max(dev, q.p.distanceToSquared(q.a)); if (dev < 6 || R.up > 3) R.out = true; }
+    R.w += ((R.out ? 0 : 1) - R.w) * Math.min(1, dt * 7);
+    if (R.out && R.w < 0.02) { R.on = R.big = R.out = false; return; }
+    // turn the bones to follow the points (parents first), blended by w over the animated pose
+    const pb = p0.b; R.pp.copy(pb.position); for (const d of R.D) d.q.copy(d.b.quaternion); R.dirty = true;
+    pb.parent.updateWorldMatrix(true, false); pb.position.copy(pb.parent.worldToLocal(_v.copy(p0.a).lerp(p0.p, R.w)));
+    for (const d of R.D) {
+      const bw = d.b.getWorldPosition(_v1), from = d.tb.getWorldPosition(_v2).sub(bw).normalize(), to = _v3.copy(P[d.t].p).sub(bw).normalize();
+      _q.setFromUnitVectors(from, to);
+      if (d.l != null && d.r != null) {
+        // and the roll about it: hips (or shoulders) across the way the points lie
+        const sa = P[d.r].b.getWorldPosition(_v4).sub(P[d.l].b.getWorldPosition(_v5)).applyQuaternion(_q), st = _v5.copy(P[d.r].p).sub(P[d.l].p);
+        sa.addScaledVector(to, -sa.dot(to)); st.addScaledVector(to, -st.dot(to));
+        if (sa.lengthSq() > 1e-4 && st.lengthSq() > 1e-4) _q.premultiply(_q2.setFromAxisAngle(to, Math.atan2(_v6.crossVectors(sa, st).dot(to), sa.dot(st))));
+      }
+      if (R.w < 1) _q.slerpQuaternions(_q0, _q, R.w);
+      const pq = d.b.parent.getWorldQuaternion(_q2); d.b.quaternion.premultiply(_q3.copy(pq).invert().multiply(_q).multiply(pq));
+    }
+  }
   get airborne() { return this.jumpT >= 0 || this.mode2 === 'air'; }
   // (the climber, standing idle somewhere when the other kaiju appears)
   async appear(x, z, yaw = 0) {
@@ -342,49 +435,15 @@ export class Kaiju {
       if (this.kbY || this.lift > 0) { this.lift += this.kbY * dt; this.kbY -= G * dt; if (this.lift <= 0) { this.lift = 0; this.kb.multiplyScalar(0.6); if (this.kbY < -20) this.onThud?.(this); this.kbY = 0; } }
       const k = this.kb; if (k.lengthSq() > 0.01) { if (!(this.cfg.climber && this.mode2 !== 'ground')) { this.x += k.x * dt; this.z += k.z * dt; this.root.position.x = this.x; this.root.position.z = this.z; } k.multiplyScalar(Math.exp(-(this.lift > 0 ? 0.05 : 1.6) * dt)); }
       const e = Math.exp(-2.5 * dt); this.tiltX *= e; this.tiltZ *= e; this.flungT -= dt;
-      // ragdoll-ish: flung hard it tumbles head over heels till it lands, then rights itself
-      // down, it doesn't spin back upright: it settles onto its front or its back (whichever it landed nearer), and
-      // is dragged along the ground by what's left of the blow; only once it's up does it right itself, slowly
-      if (this.tumble && (this.lift > 0 || this.mode2 === 'air')) this.spin += this.tumble * dt;
-      else {
-        this.tumble = 0; let w = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
-        if (this.state === 'sleep') { if (this.lieX == null) this.lieX = w > 0.15 ? Math.PI / 2 : -Math.PI / 2; w += (this.lieX - w) * Math.min(1, dt * 3); }
-        else { this.lieX = null; w *= Math.exp(-1.6 * dt); }
-        this.spin = w;
-        if (this.state === 'sleep' && this.kb.lengthSq() > 64 && (this.dragT = (this.dragT || 0) - dt) <= 0) { this.dragT = 0.1; this.onDrag?.(this); }
-      }
+      if (this.tumble && this.lift <= 0 && this.mode2 !== 'air') this.tumble = 0; // (only a flag now: it landed from a launch)
+      if (this.state === 'sleep' && this.kb.lengthSq() > 64 && (this.dragT = (this.dragT || 0) - dt) <= 0) { this.dragT = 0.1; this.onDrag?.(this); }
       if (this.state === 'sleep' && (this.sleepT -= dt) <= 0) { this.state = this.wakeTo || 'play'; if (!this.wakeTo) { this.hitsTaken = 0; this.onWake?.(this); } this.wakeTo = null; }
     }
-    this.roll *= Math.exp(-2.5 * dt); // (lying down is a pitch onto front or back now: see spin)
-    // squash and stretch: the body as a soft mass on a ~1 Hz spring, kicked by blows (squash) and launches (stretch)
-    this.sqV += (-40 * this.sq - 7 * this.sqV) * dt; this.sq = Math.max(-0.25, Math.min(0.25, this.sq + this.sqV * dt));
-    { const q = this.sq * (this.cfg.squash || 0.12) / 0.12; this.root.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5); }
-    this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.lift + Math.abs(Math.sin(this.spin)) * (this.cfg.lieH || 10); // (lying, its body rests on the ground, not half in it) this.root.rotation.x = lean + this.tiltX + this.spin; this.root.rotation.z = this.tiltZ + this.roll;
+    this.root.rotation.order = 'YXZ'; this.root.position.y = y + this.lift;
+    this.root.rotation.x = lean + this.tiltX; this.root.rotation.z = this.tiltZ;
+    if (this.R?.dirty) this.ragRestore();
     this.mixer.update(dt);
-    // the ragdoll (cheap): limbs, neck and tail hang on slow springs laid over the animation, driven by inertia. When
-    // the body's velocity changes (a blow, a launch, a landing) they lag behind it and swing through; a tumbling body
-    // throws them outward; down, they settle slack. Springs ~0.4 Hz (giant limbs move slowly); Cinder's are softer.
-    if (this.ragB) {
-      const C = this.cfg, P = this.root.position, pv = this.ragP || (this.ragP = P.clone()), id = 1 / Math.max(dt, 1e-3);
-      const vx = (P.x - pv.x) * id, vy = (P.y - pv.y) * id, vz = (P.z - pv.z) * id; pv.copy(P);
-      const V = this.ragV || (this.ragV = [vx, vy, vz]); let dx = vx - V[0], dy = vy - V[1], dz = vz - V[2]; V[0] = vx; V[1] = vy; V[2] = vz;
-      const m = Math.hypot(dx, dy, dz); if (m > 120) { dx *= 120 / m; dy *= 120 / m; dz *= 120 / m; } // (a blow's jolt is capped: limbs swing, they don't whip)
-      const sf = Math.sin(this.face), cf = Math.cos(this.face), df = dx * sf + dz * cf, dl = dx * cf - dz * sf;
-      const fly = this.lift > 0 || (this.tumble && this.mode2 === 'air'), down = fly || this.state === 'sleep';
-      if (down) this.rag += (1 - this.rag) * Math.min(1, dt * 6); else this.rag *= Math.exp(-1.2 * dt);
-      if (this.rag > 0.01) {
-        const k = C.ragK, c = C.ragC, g = C.ragGain, spread = fly ? Math.min(0.6, this.tumble * this.tumble * 0.05) : 0, vmax = C.ragVmax;
-        for (const R of this.ragB) {
-          R.vx += (-df + dy * 0.3) * g * R.a; R.vz += dl * g * R.a * (R.side || 1);
-          const tx = down && !fly ? R.tx : 0, tz = (down && !fly ? R.tz : 0) + R.side * spread * R.a;
-          R.vx += (k * (tx - R.ox) - c * R.vx) * dt; R.vz += (k * (tz - R.oz) - c * R.vz) * dt;
-          R.vx = Math.max(-vmax, Math.min(vmax, R.vx)); R.vz = Math.max(-vmax, Math.min(vmax, R.vz)); // (giant limbs: slow swings, never a snap)
-          R.ox += R.vx * dt; R.oz += R.vz * dt;
-          const L = 0.9 * R.a; R.ox = Math.max(-L, Math.min(L, R.ox)); R.oz = Math.max(-L, Math.min(L, R.oz));
-          R.b.rotation.x += R.ox * this.rag; R.b.rotation.z += R.oz * this.rag;
-        }
-      }
-    }
+    if (this.R) this.ragStep(Math.min(dt, 1 / 30), this.mode2 === 'wall' ? -1e9 : y);
     if (this.state === 'play') {
       this.root.updateMatrixWorld();
       for (const S of this.sph) { S.q.copy(S.p); S.b.getWorldPosition(S.p); if (!S.init) { S.q.copy(S.p); S.init = true; } S.v.copy(S.p).sub(S.q).divideScalar(Math.max(dt, 1e-3)); }
