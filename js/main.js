@@ -801,7 +801,9 @@ function muffyEnter() {
   } else { toast('You are TeMuffy. 1-4: form · E: eat fruit · H: hunt on/off · ]: Captain Banana Pants'); muffyEnterHunt(); }
   yaw = muffy.face; pitch = -0.12;
 }
-function muffyEnterHunt() { if (!hunt.on) huntToggle(); }
+// (TeMuffy's sound follows his size: at 2 m the banana's full, open mix; at 40 m a big character's)
+function mAudio() { if (mmode) audio.background(muffy.size === '40m'); }
+function muffyEnterHunt() { mAudio(); if (!hunt.on) huntToggle(); }
 function muffyExit() {
   audio.elevator(false); if (muffy.riseTo != null) { muffy.y = muffy.riseTo; muffy.riseTo = null; }
   mGrow = null; muffy.root.scale.setScalar(1);
@@ -889,7 +891,7 @@ function stepCannon(dt) {
 function cPredetail(C = cannon) {
   const A = C.act, crouch = C === cannon && A && A.key === 'chargeUpPunch' && A.a.time < BALL.launch;
   if (!crouch && C.speed < 25) return;
-  const F = C.fwd(_kd), a = crouch ? 10 : C.speed, b = crouch ? 210 : C.speed * 2;
+  const F = C.fwd(_kd), a = crouch ? 10 : C.speed, b = crouch ? BALL.dist + 35 : C.speed * 2;
   for (let t = a; t <= b; t += 15) for (const o of [0, -22, 22]) {
     const x = C.x + F.x * t + F.z * o, z = C.z + F.z * t - F.x * o, list = city.index.at(x, z); if (!list) continue;
     for (const B of list) if (!B.removed && !B.detail && B.alive > 0) { B.toLocal(x, 0, z, _mfl); if (_mfl.x >= -8 && _mfl.z >= -8 && _mfl.x <= B.W + 8 && _mfl.z <= B.D + 8) { city.ensureDetail(B); return; } }
@@ -915,7 +917,7 @@ function cStrike(K, key, at) {
   const dir = _kv.set(K.x - cannon.x, 0, K.z - cannon.z).normalize().add(cannon.fwd(_kd)).normalize().clone();
   if (key === 'chargeUpPunch') { kStruck(K, dir, 'cannon', 1, at.clone()); toast(`Cannonball! ${K.cfg.name} goes flying`); }
   else if (key === 'headbutt') kStruck(K, dir, 'push', 0.7, at.clone());
-  else kStruck(K, dir, 'smash', 3, at.clone());
+  else kStruck(K, dir, 'smash', 1.5, at.clone()); // (half a stagger each: a combo keeps it in reach to take the next)
 }
 // a move's moment: the headbutt's blow; the cannonball's landing (a crater, and whatever kaiju is there); the stomp
 cannon.onHit = (key, A) => {
@@ -987,7 +989,7 @@ function muffyHarmless(p, R) { fx.ring(p, R * 1.4, 0.6); fx.burstDust(p, R * 0.4
 // size: 40 m for 30 s; back to 2 m when it runs out (once he's on his feet and between moves)
 function muffySize(to) {
   toast(muffy.models[to] ? to.replace('m', ' m') : `${to.replace('m', ' m')} (loading)`); const from = muffy.size;
-  return muffy.setSize(to).then(() => { muffyGround(); if (from && from !== to && muffy.size === to) mGrowGo(to === '40m'); }).catch((e) => toast('Failed: ' + e.message));
+  return muffy.setSize(to).then(() => { muffyGround(); mAudio(); if (from && from !== to && muffy.size === to) mGrowGo(to === '40m'); }).catch((e) => toast('Failed: ' + e.message));
 }
 // growing or shrinking: after the model swap he swells from his old size to the new one (root scale, ~1 s, with a
 // wobble); the camera rides the same scale, so it pulls back as he grows

@@ -15,7 +15,11 @@ const LOOP = new Set(['idle', 'walk', 'run', 'dance', 'peacock']);
 export const STRIKE = { smashLeft: [[0.06, 0.22], [0.41, 0.57]], smashRight: [[0.06, 0.22], [0.41, 0.57]], headbutt: [[0.55, 0.85]], chargeUpPunch: [[1.2, 1.78]] };
 // the one moment a move lands (clip seconds): the game's onHit
 const IMPACT = { headbutt: 0.672, chargeUpPunch: 1.725, powerJumpStomp: 1.38 };
-export const BALL = { launch: 1.2, impact: 1.725, dist: 175 };
+// (the flight: 3x the clip's own 175 m, its frames played at half speed, so ~1 s in the air at ~500 m/s)
+export const BALL = { launch: 1.2, impact: 1.725, dist: 525, ts: 0.5 };
+// the one-two: a click once a smash's first swing has passed (clip s) cuts into the other arm's, a little quicker;
+// a click before that waits for it. Mashed, ~6 punches a second, each able to land.
+const COMBO_AT = 0.2, COMBO_TS = 1.25;
 // body spheres (bone, radius m, offset from the bone in its own frame): what he hits the city and the kaiju with.
 // Chassis and head are boxes ~20 m and ~26 m on a side; the legs are short posts; three points down each arm.
 const SPH = [['Chassis', 14, [0, 13, 0]], ['Head', 13, [0, 13, 0]], ['Leg_L', 5, [0, -6, 0]], ['Leg_R', 5, [0, -6, 0]],
@@ -81,6 +85,11 @@ export class Cannon {
   // a move: idle loops (dance, peacock) give way to anything; in the air, a smash or headbutt cuts into the jump
   move(key, ts = 1) {
     if (!this.m || this.state !== 'play') return false;
+    if (/^smash/.test(key) && /^smash/.test(this.act?.key)) {
+      key = this.act.key === 'smashLeft' ? 'smashRight' : 'smashLeft'; // (a combo always swaps arms)
+      if (this.act.a.time < COMBO_AT) { this.queued = key; return true; }
+      return this.smash(key, COMBO_TS);
+    }
     if (this.air && (key === 'smashLeft' || key === 'smashRight' || key === 'headbutt') && (!this.act || this.act.key === 'jump')) {
       const a = this.play(key, true, ts, 0.08); if (!a) return false;
       this.act = { key, name: key, a, done: false, loop: false, hitK: new Set(), air: true }; return true;
@@ -90,6 +99,12 @@ export class Cannon {
     const loop = LOOP.has(key), a = this.play(key, !loop, ts, 0.12); if (!a) return false;
     // (the cannonball is named apart from the kaiju's charged push, whose lunge must not smash: his whole body does)
     this.act = { key, name: key === 'chargeUpPunch' ? 'cannonball' : key, a, done: false, loop, hitK: new Set() };
+    return true;
+  }
+  smash(key, ts) {
+    const air = this.act?.air || this.air, a = this.play(key, true, ts, 0.05); if (!a) return false;
+    this.act = { key, name: key, a, done: false, loop: false, hitK: new Set(), air }; this.queued = null;
+    if (!air) this.push.set(Math.sin(this.face) * 14, Math.cos(this.face) * 14); // (each combo punch steps him in after it)
     return true;
   }
   // which spheres are striking now (null: none): a smash's arm, the headbutt's head, the whole body in the cannonball
@@ -113,7 +128,8 @@ export class Cannon {
       // the cannonball: aimed while he crouches, then fired straight ahead; the clip moves nothing, so the flight is here
       const t = A.a.time;
       if (t < BALL.launch && want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); this.face += Math.max(-2 * dt, Math.min(2 * dt, d)); }
-      this.speed = t >= BALL.launch && t < BALL.impact ? BALL.dist / (BALL.impact - BALL.launch) : 0;
+      const fly = t >= BALL.launch && t < BALL.impact; A.a.timeScale = fly ? BALL.ts : 1;
+      this.speed = fly ? (BALL.dist / (BALL.impact - BALL.launch)) * BALL.ts : 0;
       this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
     } else if (this.air) {
       // (in the air: the velocity follows the keys, gently; he turns to the way he flies)
@@ -149,6 +165,8 @@ export class Cannon {
       else if (!B) { const k = this.speed > (walkV + runV) / 2 ? 'run' : 'walk', v = k === 'run' ? runV : walkV; this.play(k, false, Math.max(0.35, Math.min(1.4, this.speed / v)), 0.25); }
     }
     M.mixer.update(dt);
+    if (this.queued && /^smash/.test(this.act?.key) && this.act.a.time >= COMBO_AT) this.smash(this.queued, COMBO_TS);
+    else if (this.queued && !/^smash/.test(this.act?.key)) this.queued = null;
     if (B && !B.done && B.a && IMPACT[B.key] !== undefined && B.a.time >= IMPACT[B.key]) { B.done = true; this.onHit?.(B.key, B); }
     // a one-off clip has run out: in the air, back to the air clip; else the loop comes back
     const cur = this.cur;
