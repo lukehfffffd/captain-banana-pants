@@ -920,8 +920,7 @@ function cStrike(K, key, at) {
   const dir = _kv.set(K.x - cannon.x, 0, K.z - cannon.z).normalize().add(cannon.fwd(_kd)).normalize().clone();
   if (key !== 'chargeUpPunch') audio.thwack(key === 'headbutt' ? 1.3 : 1, kDist(at), panOf(at.x, at.z)); // (a fist or the head landing)
   if (key === 'chargeUpPunch') { kStruck(K, dir, 'cannon', cannon.act?.pow ?? 1, at.clone()); toast(`Cannonball! ${K.cfg.name} goes flying`); }
-  else if (key === 'headbutt') kStruck(K, dir, 'push', 0.7, at.clone());
-  else kStruck(K, dir, 'smash', 1.5, at.clone()); // (half a stagger each: a combo keeps it in reach to take the next)
+  else { kStruck.quiet = true; try { if (key === 'headbutt') kStruck(K, dir, 'push', 0.7, at.clone()); else kStruck(K, dir, 'smash', 1.5, at.clone()); } finally { kStruck.quiet = false; } } // (half a stagger each: a combo keeps it in reach to take the next)
 }
 cannon.onStep = (bone) => {
   const p = cannon.m.bones[bone].getWorldPosition(_kp); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y);
@@ -1468,7 +1467,7 @@ function kStruck(B, dir, kind, power, p) {
   const f = d.x * Math.sin(B.face) + d.z * Math.cos(B.face), l = d.x * Math.cos(B.face) - d.z * Math.sin(B.face), k = push || tail ? 0.6 : 0.3 * Math.min(1.5, power);
   B.tiltX += f * k; B.tiltZ -= l * k;
   const q = p || B.local(0, 40, 0, _kp.clone()), dist = kDist(q), pn = panOf(q.x, q.z);
-  const big = push || tail; audio.clap(big ? 1.5 : 1, dist, pn); audio.hit(big ? 6 : 4); fx.burstDust(q, 10, 6, 12); shake = Math.max(shake, big ? 1 : 0.6);
+  const big = push || tail; if (!kStruck.quiet) { audio.clap(big ? 1.5 : 1, dist, pn); audio.hit(big ? 6 : 4); } fx.burstDust(q, 10, 6, 12); shake = Math.max(shake, big ? 1 : 0.6); // (kStruck.quiet: a Cannon punch brings its own thwack)
   B.hitsTaken++;
   // (the tenth: out cold, it ragdolls away and lies there)
   if (B.hitsTaken >= 10) { B.kbY = Math.max(B.kbY, 60); B.tumble = B.tumble || 2.6; B.flungT = 3; B.wakeTo = null; B.state = 'sleep'; B.sleepT = 20; B.act = null; B.play('idle', 0.8, 0.3); toast(`${B.cfg.name} is out cold. Zzz`); }
