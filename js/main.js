@@ -18,6 +18,7 @@ import { DayNight } from './sky.js';
 import { Audio } from './audio.js';
 import { Port } from './port.js';
 import { Kaiju, CREST, CINDER } from './kaiju.js';
+import { Muffy, FORMS } from './muffy.js';
 
 const $ = (id) => document.getElementById(id);
 const setStatus = (t) => { const s = $('status'); if (s) s.textContent = t; };
@@ -673,6 +674,7 @@ port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, 
 // two playable kaiju, loaded on first use: Crestback (K: it rises in the harbour basin) and Cinder, the gecko, who
 // turns up on the shore at the same time. `kaiju` is whichever one you are (or Crestback, as the banana).
 const crest = new Kaiju(scene, fx, port, audio, CREST), cinder = new Kaiju(scene, fx, port, audio, CINDER);
+const muffy = new Muffy(scene);
 crest.city = cinder.city = city;
 let kaiju = crest;
 // a landing (a jump whose stomp was cut short, or the gecko dropping from a height): a lighter thud, on whatever it landed on
@@ -736,6 +738,117 @@ function kaijuSwitch(K) {
   toast(K === cinder ? 'You are Cinder. Jump at a wall to cling; Space leaps off. (K: banana)' : 'You are Crestback.');
 }
 function kDist(p) { return p.distanceTo(camera.position); }
+// ---------- TeMuffy: the sandbox kaiju ----------
+// K from Cinder hands over to TeMuffy; Crestback and Cinder stand still while you play him. He first appears on the
+// Flinders and Swanston corner, by the station, facing up Swanston. 1-4 change form (Normal, Pulse, Boulder,
+// Tempest), 5 swaps the 2 m and 40 m builds. His hits scale with his height and his form's damage factor.
+const MBAR = kbar([['Shift', 'Run'], ['Click', 'Smash'], ['Hold', 'Charged punch'], ['Space', 'Jump'], ['F', 'Power stomp'], ['R', 'Headbutt'], ['1-4', 'Form'], ['5', '2 m / 40 m'], ['6 7', 'Taunt'], ['K', 'Banana']]);
+let mmode = false, mBodyT = 0, mLift = 0;
+const _mv = new THREE.Vector3(), _mf = new THREE.Vector3();
+function muffyEnter() {
+  if (kHeld) kThrow(true);
+  if (kmode) { kmode = false; kaiju = crest; }
+  else { audio.background(true); setCutout(true); warmUp(); wrecks.velScale = 0.34; port.velScale = 0.5; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld(); }
+  // (the other two stop where they are)
+  for (const K of [crest, cinder]) if (K.ready && K.state === 'play') { K.act = null; K.roam = null; K.ai = null; }
+  mmode = true; mLift = 0;
+  if (muffy.state === 'hidden') {
+    toast(muffy.ready ? 'You are TeMuffy.' : 'TeMuffy is on his way… (loading)');
+    muffy.appear(200, 400, Math.PI).then(() => { muffyGround(); if (mmode) { yaw = muffy.face; toast('You are TeMuffy. 1-4: form · 5: 2 m / 40 m · K: banana'); } }).catch((e) => { console.error(e); toast('TeMuffy failed to load: ' + e.message); });
+  } else toast('You are TeMuffy. 1-4: form · 5: 2 m / 40 m · K: banana');
+  yaw = muffy.face; pitch = -0.12;
+}
+function muffyExit() {
+  mmode = false; muffy.act = null; muffy.speed = 0;
+  // (the banana comes back beside him, a little above head height)
+  kmode = true; kaijuExit();
+  if (muffy.ready) { muffy.local(0, muffy.h + 10, -Math.max(12, muffy.h * 1.2), H.pos); yaw = muffy.face; }
+}
+function muffyKey(code) {
+  if (!muffy.ready) return;
+  if (/^Digit[1-4]$/.test(code)) { if (muffy.setForm(+code[5] - 1)) toast(FORMS[+code[5] - 1]); return; }
+  if (code === 'Digit5') { const to = muffy.size === '40m' ? '2m' : '40m'; toast(muffy.models[to] ? to.replace('m', ' m') : `${to.replace('m', ' m')} (loading)`); muffy.setSize(to).then(muffyGround).catch((e) => toast('Failed: ' + e.message)); return; }
+  if (code === 'Space') muffy.move('jump');
+  if (code === 'KeyF') muffy.move('powerJumpStomp');
+  if (code === 'KeyR') muffy.move('headbutt');
+  if (code === 'Digit6' || code === 'Digit7') { if (muffy.act?.loop) muffy.act = null; muffy.move(code === 'Digit6' ? 'dance' : 'peacock'); }
+  if (code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
+}
+// feet on the ground; in water, he wades (a small TeMuffy swims, head out)
+function muffyGround() {
+  const g = groundHeight(muffy.x, muffy.z);
+  muffy.y = isWater(muffy.x, muffy.z) ? Math.max(g, WATER_Y - muffy.h * 0.45) : g;
+  muffy.root.position.set(muffy.x, muffy.y, muffy.z);
+}
+const mR = (r) => Math.max(1.3, r); // (no hit smaller than the banana's)
+muffy.onHit = (key) => {
+  const h = muffy.h, d = muffy.damage, F = muffy.fwd(_mf).clone(), sd = Math.sqrt(d);
+  if (key === 'smashLeft' || key === 'smashRight') {
+    const p = muffy.local((key === 'smashLeft' ? 1 : -1) * 0.15 * h, 0.55 * h, 0.5 * h, new THREE.Vector3());
+    kSmash(p, mR(0.28 * h * sd), F, d); kSmash(p.addScaledVector(F, 0.25 * h), mR(0.22 * h * sd), F, d);
+  } else if (key === 'headbutt') {
+    kSmash(muffy.local(0, 0.8 * h, 0.45 * h, new THREE.Vector3()), mR(0.3 * h * sd), F, 1.3 * d);
+  } else if (key === 'chargeUpPunch') {
+    let hit = null; for (const z of [0.6, 0.85, 1.1]) if (hit === null) hit = kPush(muffy.local(0, 0.55 * h, z * h, _mv), F, 6000 * (h / 40) * d);
+    kSmash(muffy.local(0, 0.55 * h, 0.6 * h, new THREE.Vector3()), mR(0.3 * h * sd), F, d);
+    const g = muffy.local(0, 0, 0.7 * h, new THREE.Vector3()); g.y = groundHeight(g.x, g.z) + 1; shockwave(g, mR(0.35 * h * sd), Math.min(2, h / 40) * d);
+  }
+};
+muffy.onLand = (key) => {
+  const h = muffy.h, d = muffy.damage, p = new THREE.Vector3(muffy.x, 0, muffy.z); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1;
+  const R = muffy.ball ? muffy.rollR * 1.1 : key === 'powerJumpStomp' ? 0.78 * h : 0.45 * h;
+  const power = (key === 'powerJumpStomp' || muffy.ball ? 2.15 : 1.2) * Math.min(1, h / 40) * Math.sqrt(d);
+  shockwave(p, mR(R), power);
+  if (isWater(p.x, p.z) && h > 10) { port.surge(p.x, p.z, 0.8 * Math.min(1, h / 40)); audio.splash(1, kDist(p), 0); }
+};
+muffy.onSmoke = (...bones) => { const s = muffy.h / 40; for (const b of bones) if (b) fx.burstDust(b.getWorldPosition(_mv), Math.max(0.3, 3 * s), 1, Math.max(0.5, 7 * s)); };
+// moving into the city: a big TeMuffy (or the ball) smashes through; a small one is stopped by the wall
+function muffyBody(dt, x0, z0) {
+  if ((mBodyT -= dt) > 0) return; mBodyT = 0.06;
+  const h = muffy.h, F = muffy.fwd(_mf).clone(), d = muffy.damage;
+  if (muffy.ball) { if (muffy.speed > 20) kSmash(muffy.local(0, muffy.rollR, muffy.rollR * 0.6, new THREE.Vector3()), mR(muffy.rollR * 0.75), F, d); return; }
+  if (muffy.speed < 1) return;
+  const lo = muffy.local(0, 0.3 * h, 0.3 * h, new THREE.Vector3()), hi = muffy.local(0, 0.7 * h, 0.3 * h, new THREE.Vector3());
+  const touch = city.cellAt(lo.x, lo.y, lo.z) || city.cellAt(hi.x, hi.y, hi.z);
+  if (!touch) return;
+  if (h >= 10) { kSmash(lo, mR(0.3 * h), F, d); kSmash(hi, mR(0.25 * h), F, d); }
+  else { muffy.x = x0; muffy.z = z0; muffy.speed = 0; mBodyT = 0; }
+}
+function stepMuffy(dt) {
+  // (Crestback and Cinder: held still, so you can play)
+  for (const K of [crest, cinder]) if (K.ready && K.state === 'play') K.control(dt, 0, 0, false, K.face);
+  if (!muffy.ready || muffy.state !== 'play') return;
+  const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const r = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+  const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
+  const x0 = muffy.x, z0 = muffy.z;
+  muffy.update(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  muffyBody(dt, x0, z0);
+  muffyGround();
+  // the banana rides along unseen (sound and the rest of the game measure from H.pos)
+  muffy.local(0, Math.max(2, muffy.h), 0, H.pos); H.vel.set(0, 0, 0);
+}
+function muffyCamera(dt) {
+  camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  camR.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  const h = muffy.ready ? muffy.h : 40, eye = muffy.ball ? muffy.rollR * 1.3 : h * 0.8;
+  const tgt = _p.set(muffy.x, muffy.y + eye, muffy.z);
+  camera.position.copy(tgt).addScaledVector(camF, -(Math.max(4.5, h * 2.4) + muffy.speed * 0.3 * Math.min(1, h / 40)));
+  // among buildings the camera climbs, so it looks down into the streets rather than into walls
+  let walls = 0; for (let k = 2; k <= 7; k++) { const u = k / 8; if (city.cellAt(tgt.x + (camera.position.x - tgt.x) * u, tgt.y + (camera.position.y - tgt.y) * u, tgt.z + (camera.position.z - tgt.z) * u)) walls++; }
+  mLift += ((walls ? Math.min(70, h * 1.75, (0.6 + walls * 0.3) * h) : 0) - mLift) * Math.min(1, dt * (walls ? 1.2 : 0.5));
+  mLift = Math.min(mLift, 70, h * 1.75); camera.position.y += mLift; // (capped by his height at once: after a swap to 2 m it would linger up high)
+  const gy = Math.max(groundHeight(camera.position.x, camera.position.z), WATER_Y) + Math.max(0.6, Math.min(4, h * 0.2)); if (camera.position.y < gy) camera.position.y = gy;
+  // (a 2 m TeMuffy's camera shakes less: the blasts are smaller, and it sits close)
+  shakeT += dt; const sk = Math.min(shake, 1.4) * Math.min(1, 0.25 + h / 40); shake = Math.max(0, shake - dt * 1.6);
+  camera.lookAt(_w.copy(camera.position).add(camF));
+  if (sk > 0) { camera.rotateX(Math.sin(shakeT * 31) * sk * 0.03); camera.rotateZ(Math.sin(shakeT * 43 + 1) * sk * 0.012); }
+  if (Math.abs(camera.fov - 62) > 0.05) { camera.fov += (62 - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+  // the see-through hole round his chest, for the building shaders
+  camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  const c = _w.set(muffy.x, muffy.y + eye * 0.8, muffy.z).applyMatrix4(camera.matrixWorldInverse);
+  U.cut.value.set(c.x, c.y, c.z, Math.max(3, h * 1.2));
+}
 // smash: the hero's kind of damage, at kaiju scale
 function kSmash(p, r, dir, k = 1) {
   city.heroActing = true; const n = city.smash(p, r, dir, 2); city.heroActing = false;
@@ -1142,6 +1255,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); if (started) toggleMenu(); return; }
   if (e.code === 'Escape' && menuOpen) { toggleMenu(); return; }
   if (e.code === 'Escape' && kaiju.cine) { kaiju.skip(); return; }
+  if (e.code === 'KeyK' && started && mmode) { muffyExit(); return; }
+  if (e.code === 'KeyK' && started && kmode && (kaiju === cinder || !(cinder.ready && ['stand', 'play', 'sleep'].includes(cinder.state)))) { muffyEnter(); return; }
+  if (mmode && started && !menuOpen) { keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (!e.repeat) muffyKey(e.code); return; }
   if (e.code === 'KeyK' && started) { if (kmode && kaiju === crest && cinder.ready && ['stand', 'play', 'sleep'].includes(cinder.state)) kaijuSwitch(cinder); else if (kmode) kaijuExit(); else if (crest.state === 'hidden') kaijuRise(); else if (['stand', 'play', 'sleep'].includes(crest.state)) kaijuEnter(); return; }
   if (kmode && started && !menuOpen) {
     keys.add(e.code); if (e.code === 'Space') e.preventDefault();
@@ -1166,13 +1282,14 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (e) => {
   if (!started || menuOpen) return;
   if (!locked) requestLock();
-  if (e.button === 0) { lmb = true; lmbT = 0; dragMoved = 0; kDown = performance.now(); if (lv('charge') === 0 && locked && !kmode) punch(0); }
+  if (e.button === 0) { lmb = true; lmbT = 0; dragMoved = 0; kDown = performance.now(); if (lv('charge') === 0 && locked && !kmode && !mmode) punch(0); }
   if (e.button === 2) { rmb = true; if (kmode && started) kRoar(); }
   if (!locked) { dragLook = true; lastMX = e.clientX; lastMY = e.clientY; }
 });
 addEventListener('mouseup', (e) => {
   if (e.button === 0) {
-    if (lmb && started && !menuOpen && kmode) { const tap = performance.now() - kDown < 180 && (locked || dragMoved < 6); if (kaiju.act?.holding && tap) { kaiju.act = null; kPunch(); } else if (kaiju.act?.holding) kaiju.release(); else if (tap || locked || dragMoved < 6) kPunch(); } // (the charge starts on mouse-down; a quick tap turns it into a punch)
+    if (lmb && started && !menuOpen && mmode) { if (performance.now() - kDown > 300) muffy.move('chargeUpPunch'); else muffy.move((kSide ^= 1) ? 'smashLeft' : 'smashRight'); }
+    else if (lmb && started && !menuOpen && kmode) { const tap = performance.now() - kDown < 180 && (locked || dragMoved < 6); if (kaiju.act?.holding && tap) { kaiju.act = null; kPunch(); } else if (kaiju.act?.holding) kaiju.release(); else if (tap || locked || dragMoved < 6) kPunch(); } // (the charge starts on mouse-down; a quick tap turns it into a punch)
     else if (lmb && started && !menuOpen) {
       if (lv('charge') > 0 && lmbT > 0.2) punch(Math.min(1, lmbT / 1.2));
       else if (lv('charge') > 0 || (!locked && dragMoved < 6)) punch(0);
@@ -1247,7 +1364,7 @@ function groundImpact(p, R, power) {
   fx.stamp(p.x, p.z, R * 0.8, 0.3, 0.05);
   fx.chunkDust = 0; fx.noDust = 0.25; // the pound itself stays clean
   const n = city.foundation(new THREE.Vector3(p.x, 3, p.z), R * 1.4, Math.min(0.9, 0.35 + power * 0.2));
-  if (!kmode) slowMo = SLOW; // let the ripple and the damage read (the kaiju's stomp keeps full speed)
+  if (!kmode && !mmode) slowMo = SLOW; // let the ripple and the damage read (the kaiju's stomp keeps full speed)
   if (n) audio.collapse();
 }
 function shockwave(p, R, power) {
@@ -1271,7 +1388,7 @@ function shockwave(p, R, power) {
   fx.stamp(p.x, p.z, R * 0.6, 0.6, 0.4);
   audio.boom(Math.min(2, 0.6 + R / 40));
   shake = Math.max(shake, Math.min(1.4, 0.4 + R / 40));
-  if (!kmode) hitStop = 0.05; // (the kaiju lands without a freeze)
+  if (!kmode && !mmode) hitStop = 0.05; // (the kaiju lands without a freeze)
 }
 
 function punch(power) {
@@ -1435,6 +1552,7 @@ function heatVision(dt) {
 // ---------- camera ----------
 const _cf = new THREE.Vector3(), _cr = new THREE.Vector3(), sstep = (x) => x * x * (3 - 2 * x);
 function updateCamera(dt) {
+  if (mmode) { muffyCamera(dt); return; }
   if (kmode) { kaijuCamera(dt); return; }
   if (kaiju.cine) { kaiju.camera(camera); shakeT += dt; const sk = Math.min(shake, 1.4); shake = Math.max(0, shake - dt * 1.2); if (sk > 0) { camera.rotateX(Math.sin(shakeT * 31) * sk * 0.02); camera.rotateZ(Math.sin(shakeT * 43 + 1) * sk * 0.01); } if (Math.abs(camera.fov - 55) > 0.05) { camera.fov = 55; camera.updateProjectionMatrix(); } return; }
   camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
@@ -1494,13 +1612,13 @@ function hud(dt) {
   setT('pct', ((city.cells / city.totalCells) * 100).toFixed(2) + '%');
   setT('clock', sky.timeString());
   // (testing readouts: in kaiju mode, the kaiju's speed)
-  { const v = kmode ? kaiju.speed : H.vel.length(); setT('spd', Math.round(v * 3.6) + ' km/h · ' + Math.round(v) + ' m/s'); setT('fps', Math.round(1000 / rawMs) + ' fps'); }
+  { const v = mmode ? muffy.speed : kmode ? kaiju.speed : H.vel.length(); setT('spd', Math.round(v * 3.6) + ' km/h · ' + Math.round(v) + ' m/s'); setT('fps', Math.round(1000 / rawMs) + ' fps'); }
   setT('alt', Math.round(H.pos.y - groundHeight(H.pos.x, H.pos.z)) + ' m');
   const afford = UPG.filter((u) => lv(u.id) < u.costs.length && u.costs[lv(u.id)] <= wallet()).length;
   if (afford > lastAfford) toast('Upgrade ready. Press Tab.');
   lastAfford = afford;
   if ((afford > 0) !== hud.gl) { hud.gl = afford > 0; $('tabhint').classList.toggle('glow', hud.gl); }
-  const bar = kmode ? (kaiju === cinder ? GBAR : KBAR) : UPG.filter((u) => ['grab', 'pound', 'heat', 'charge', 'meteor'].includes(u.id)).map((u) => `<span class="ab ${lv(u.id) ? '' : 'off'}"><b>${u.key}</b> ${u.name}</span>`).join('');
+  const bar = mmode ? MBAR : kmode ? (kaiju === cinder ? GBAR : KBAR) : UPG.filter((u) => ['grab', 'pound', 'heat', 'charge', 'meteor'].includes(u.id)).map((u) => `<span class="ab ${lv(u.id) ? '' : 'off'}"><b>${u.key}</b> ${u.name}</span>`).join('');
   if (bar !== hud.bar) { $('abar').innerHTML = bar; hud.bar = bar; }
 }
 function renderMenu() {
@@ -1586,7 +1704,7 @@ function frame(now) {
   U.time.value += dt;
   fx.frameStart();
   crumbleBudget = 60;
-  if (started && dt > 0) { if (kmode) stepKaiju(dt); else { stepHero(dt); kBowl(); for (const K of [crest, cinder]) { if (K.ready && K.state === 'stand' && !K.cine) K.enter(); if (K.state === 'play') stepRoam(K, dt); } } }
+  if (started && dt > 0) { if (mmode) stepMuffy(dt); else if (kmode) stepKaiju(dt); else { stepHero(dt); kBowl(); for (const K of [crest, cinder]) { if (K.ready && K.state === 'stand' && !K.cine) K.enter(); if (K.state === 'play') stepRoam(K, dt); } } }
   updateCamera(Math.max(dt, 1e-3));
   updateGroundPatch(camera.position);
   if (dt > 0) {
@@ -1594,7 +1712,7 @@ function frame(now) {
     frags.update(dt);
     wrecks.update(dt);
     port.update(dt);
-    crest.update(dt, camera.position); cinder.update(dt, camera.position); updateWavePatch(); updateRoarWaves(dt);
+    crest.update(dt, camera.position); cinder.update(dt, camera.position); if (!mmode) muffy.update(dt); updateWavePatch(); updateRoarWaves(dt);
     { const hh = port.hullHit(H.pos, H.vel, 1.2); if (hh > 6) { shake = Math.max(shake, Math.min(0.7, hh / 120)); audio.clap(Math.min(1.2, hh / 90), 4, 0); fx.sparks(H.pos, 10, 1, 0.75, 0.4, 16, 0.6); } } // (a hull: solid steel, it rolls away from you)
     { const pn = port.heroHit(H.pos, H.vel, smashR() + 0.8); if (pn) { H.vel.multiplyScalar(Math.pow(0.85, Math.min(pn, 4))); shake = Math.max(shake, 0.25); audio.debris(5, 0); } } // (heavy steel: you push it, and it pushes back)
     traffic.update(dt);
@@ -1670,4 +1788,4 @@ requestAnimationFrame(frame);
   const wrap = (key, at) => { const f = city[key]; if (!f) return; city[key] = (...a) => { const p = at(...a), m = p && aiNear(p.x, p.z); if (m && !kmode && key !== 'onChunk' && Math.random() < 0.6) return; if (m) audio.muffleOn(kmode ? 0.75 : 0.4); try { return f(...a); } finally { if (m) audio.muffleOff(); } }; };
   wrap('onCreak', (b) => ({ x: b.x0 + b.W / 2, z: b.z0 + b.D / 2 })); wrap('onCrack', (p) => p); wrap('onClap', (p) => p); wrap('onFloorBeat', (c) => c.pos); wrap('onChunk', (c) => c.pos);
 }
-window.__game = { renderer, kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { renderer, muffy, muffyEnter, muffyExit, muffyKey, stepMuffy, get mmode() { return mmode; }, kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };

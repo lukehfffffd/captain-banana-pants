@@ -8,7 +8,7 @@ import { WATER_Y, groundHeight, isWater } from './world.js';
 import { waterRipple, U } from './materials.js';
 // at night the city lights them (faked: no light reaches only the kaiju): a warm sodium uplight from the streets,
 // strongest on what faces down, and a cool rim on the silhouette against the sky. Scaled by U.night.
-const cityGlow = (mats) => { for (const m of [mats].flat()) { if (!m || m.userData.glow) continue; m.userData.glow = true;
+export const cityGlow = (mats) => { for (const m of [mats].flat()) { if (!m || m.userData.glow) continue; m.userData.glow = true;
   m.onBeforeCompile = (sh) => { sh.uniforms.uNight = U.night;
     sh.fragmentShader = 'uniform float uNight;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
       { vec3 nw = inverseTransformDirection(normal, viewMatrix); float up = 0.55 + 0.45 * max(0.0, -nw.y) + 0.15 * (1.0 - abs(nw.y));
