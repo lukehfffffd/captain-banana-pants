@@ -748,7 +748,7 @@ function kDist(p) { return p.distanceTo(camera.position); }
 // 2 m is his own size. A kaiju's blow at 2 m makes him 40 m for 30 s; a blow at 40 m adds 30 s; when the time runs out
 // he shrinks back. At 2 m only wall panels stop him (he walks through rubble and wrecked floors); Tempest (5 m) breaks
 // through walls, slowed.
-const MBAR = kbar([['Shift', 'Run'], ['Click', 'Smash'], ['Hold', 'Charged punch'], ['Space', 'Jump (Tempest: hold to leap)'], ['F', 'Power stomp'], ['R', 'Headbutt'], ['1-4', 'Form'], ['E', 'Eat fruit (grow)'], ['6 7', 'Taunt'], ['8', 'Take a hit (test)'], ['0', 'Unlock all, 5 fruit (test)'], ['K', 'Banana']]);
+const MBAR = kbar([['Shift', 'Run'], ['Click', 'Smash'], ['Hold', 'Charged punch'], ['Space', 'Jump (Tempest: hold to leap)'], ['F', 'Power stomp'], ['R', 'Headbutt'], ['1-4', 'Form'], ['E', 'Eat fruit (grow)'], ['6 7', 'Taunt'], ['8', 'Take a hit (test)'], ['9', 'Reset progress'], ['0', 'Unlock all, 5 fruit (test)'], ['K', 'Banana']]);
 let mmode = false, mBodyT = 0, mLift = 0;
 const _mv = new THREE.Vector3(), _mf = new THREE.Vector3(), _mfl = new THREE.Vector3();
 function muffyEnter() {
@@ -772,8 +772,9 @@ function muffyExit() {
 }
 function muffyKey(code) {
   if (!muffy.ready) return;
-  if (/^Digit[1-4]$/.test(code)) { const n = +code[5] - 1; if (!muffy.unlocked[n]) toast(`${FORMS[n]} is locked: ${MLOCK[n]}`); else if (muffy.setForm(n)) { toast(FORMS[n]); mBoulder = n === 2 && muffy.size === '40m'; if (mBoulder && muffy.bigT > 15) { muffy.bigT = 15; toast('Boulder: 15 s big'); } } return; }
+  if (/^Digit[1-4]$/.test(code)) { const n = +code[5] - 1; if (!muffy.unlocked[n]) toast(`${FORMS[n]} is locked: ${MLOCK[n]}`); else if (muffy.setForm(n)) { toast(FORMS[n]); muffy.hits = 0; mBoulder = n === 2 && muffy.size === '40m'; if (mBoulder && muffy.bigT > 15) { muffy.bigT = 15; toast('Boulder: 15 s big'); } } return; }
   if (code === 'Digit8') { const F = muffy.fwd(_mf); muffyStruck(-F.x, -F.z); return; }
+  if (code === 'Digit9') { muffy.unlocked = [true, false, false, false]; muffy.hits = 0; try { localStorage.removeItem(M_SAVE); } catch (e) { /* none */ } toast('Progress reset'); return; }
   if (code === 'Digit0') { muffy.unlocked.fill(true); mFruit = M_FRUIT_MAX; toast('All forms unlocked, 5 fruit'); return; }
   if (code === 'KeyE') { muffyEat(); return; }
   if (code === 'Space') muffy.move('jump');
@@ -807,7 +808,7 @@ function muffyGround() {
   muffy.root.position.set(muffy.x, muffy.y, muffy.z);
 }
 const mR = (r) => Math.max(1.3, r); // (no hit smaller than the banana's)
-const MLOCK = ['', 'get thrown by a kaiju first (8 to test)', 'take five kaiju blows as Pulse (8 to test)', 'roll a full 15 s as a 40 m Boulder'];
+const MLOCK = ['', 'take four kaiju blows as Normal (8 to test)', 'take four kaiju blows as Pulse (8 to test)', 'take four kaiju blows as Boulder, or roll a full 15 s as a 40 m Boulder'];
 // the good guy's blows: you see and hear them, nothing breaks
 function muffyHarmless(p, R) { fx.ring(p, R * 1.4, 0.6); fx.burstDust(p, R * 0.4, 6, R * 0.3); audio.boom(Math.min(1, 0.3 + R / 80)); shake = Math.max(shake, Math.min(0.6, 0.2 + R / 80)); }
 // a blow from a kaiju (dir: the way it pushes him). Normal: thrown ~300 m (and Pulse unlocked). Pulse: a stagger, and
@@ -858,13 +859,17 @@ function muffyStruck(dx, dz) {
   // (every blow, at either size and in every form, throws him 300 m and counts towards the next form)
   if (muffy.size === '40m' && muffy.form !== 2) { muffy.bigT += 30; toast('+30 s big'); }
   muffy.throw_(dx, dz, 300);
-  if (muffy.form === 0) { if (!muffy.unlocked[1]) { muffy.unlocked[1] = true; toast('Thrown! Pulse unlocked (2)'); } else toast('Thrown!'); }
-  else if (muffy.form === 1) {
-    muffy.hits++;
-    if (muffy.hits >= 5) { muffy.hits = 0; if (!muffy.unlocked[2]) { muffy.unlocked[2] = true; toast('Knocked down! Boulder unlocked (3)'); } else toast('Knocked down!'); }
-    else toast(`Hit ${muffy.hits} of 5`);
-  } else toast('Thrown!');
+  // (four blows in a form unlock the next: Normal -> Pulse -> Boulder -> Tempest)
+  const f = muffy.form; if (f === 3 || muffy.unlocked[f + 1]) { toast('Thrown!'); return; }
+  if (++muffy.hits >= 4) { muffy.hits = 0; mUnlock(f + 1); } else toast(`Thrown! Hit ${muffy.hits} of 4`);
 }
+// progress is kept between visits where the browser allows it (test unlocks with 0 are not)
+const M_SAVE = 'cavendish.temuffy.unlocked';
+function mUnlock(n) {
+  muffy.unlocked[n] = true; toast(`${FORMS[n]} unlocked (${n + 1})`); audio.hit(3);
+  try { const u = JSON.parse(localStorage.getItem(M_SAVE) || '[true,false,false,false]'); u[n] = true; localStorage.setItem(M_SAVE, JSON.stringify(u)); } catch (e) { /* storage blocked: progress lasts the visit */ }
+}
+try { const u = JSON.parse(localStorage.getItem(M_SAVE) || 'null'); if (Array.isArray(u) && u.length === 4) muffy.unlocked = [true, ...u.slice(1).map(Boolean)]; } catch (e) { /* none saved */ }
 // the thrown body comes down: it lands in a heap, and breaks what's under it (in every form)
 muffy.onTossLand = () => { const p = new THREE.Vector3(muffy.x, Math.max(muffy.y, WATER_Y) + 1, muffy.z); shockwave(p, mR(0.5 * muffy.h), 1.2 * Math.min(1, muffy.h / 40)); };
 muffy.onHit = (key, A) => {
@@ -941,7 +946,7 @@ function muffyBody(dt, x0, z0) {
   if (muffy.ball) {
     if ((mBodyT -= dt) > 0) return; mBodyT = 0.06;
     const R = muffy.rollR, c = muffy.ballCentre(new THREE.Vector3()), big = muffy.size === '40m';
-    if (muffy.speed > 20) kSmash(muffy.local(0, R, R * 0.6, new THREE.Vector3()), mR(R * 0.75), F, d);
+    if (muffy.speed > 20) { city.smashTag = true; kSmash(muffy.local(0, R, R * 0.6, new THREE.Vector3()), mR(R * 0.75), F, d); city.smashTag = false; }
     // (at 40 m he no longer bowls a kaiju over: he rolls it flat)
     if (big && muffy.speed > 8) for (const K of [crest, cinder]) {
       if (!K.ready || K.flat || (K.state !== 'play' && K.state !== 'stand')) continue;
@@ -985,7 +990,7 @@ function stepMuffy(dt) {
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
   const x0 = muffy.x, z0 = muffy.z;
   muffy.update(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'));
-  if (muffy.size === '40m' && !muffy.busy) { muffy.bigT -= dt; if (muffy.bigT <= 0 && !muffy.toss && !muffy.air && !muffy.act && !muffy.switching) { muffy.bigT = 0; if (mBoulder && muffy.form === 2 && !muffy.unlocked[3]) { muffy.unlocked[3] = true; toast('Tempest unlocked (4)'); } mBoulder = false; muffySize('2m'); } }
+  if (muffy.size === '40m' && !muffy.busy) { muffy.bigT -= dt; if (muffy.bigT <= 0 && !muffy.toss && !muffy.air && !muffy.act && !muffy.switching) { muffy.bigT = 0; if (mBoulder && muffy.form === 2 && !muffy.unlocked[3]) mUnlock(3); mBoulder = false; muffySize('2m'); } }
   fruitStep(dt);
   muffy.jumpHeld = keys.has('Space');
   muffyBody(dt, x0, z0);
@@ -1927,7 +1932,7 @@ function frame(now) {
   }
   audio.frame(sp, city.rumble, H.heat, city.flow, shardsWithMe);
   if (city.blocks.length) { let near = 1e9; for (const c of city.blocks) near = Math.min(near, c.pos.distanceTo(H.pos)); const fall = Math.max(0, 1 - near / 450); shake = Math.max(shake, Math.min(0.7, city.rumble * 0.004) * fall * fall); } // collapse rumble fades out by 450 m
-  lodT -= dt; if (lodT <= 0) { city.lod(camera.position); lodT = 0.5; }
+  lodT -= dt; if (lodT <= 0) { const bm = mmode && muffy.form === 2; city.lodNear = bm ? 250 : 380; city.lodFurn = bm ? 80 : 130; city.shadowFar = bm ? 180 : Infinity; city.lod(camera.position); lodT = 0.5; }
   // adaptive resolution
   if (++frames % 60 === 0) {
     if (frameMs > 24 && dpr > 0.6) { dpr = Math.max(0.6, dpr - 0.1); resize(); }

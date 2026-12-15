@@ -7,6 +7,7 @@ import { groundHeight } from './world.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _CR0 = new THREE.Vector3(); // (a crumble has no blow direction)
 const _iq = new THREE.Quaternion(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _t3 = new THREE.Vector3(), _t4 = new THREE.Vector3(), _t5 = new THREE.Vector3(), _t6 = new THREE.Vector3();
 let _evB = new Uint8Array(0), _evQ = new Int32Array(0), _evS = new Uint8Array(0);
 const _a1 = new THREE.Vector3(), _a2 = new THREE.Vector3(), _a3 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _contacts = [], _cOther = [], _cStat = [];
@@ -1139,6 +1140,8 @@ export class City {
     const tornB = fxLevel >= 0 ? this.tornRecord(p, r, ry) : null;
     for (let k = 0; k < hits.length; k += 8) if (this.removeElem(hits[k], hits[k + 1], hits[k + 2], hits[k + 3], fxLevel, dir, hits[k + 4], hits[k + 5], hits[k + 6], hits[k + 7])) n++;
     if (tornB) this.tornRefresh(p, r, ry, tornB);
+    // (when it was hit, and whether by the Boulder: a Boulder wreck crumbles once left alone)
+    for (let k = 0; k < hits.length; k += 8) { hits[k].hitT = this.time; if (this.smashTag) hits[k].boulder = true; }
     // furniture in the way goes flying (a little wider than the structural hit)
     if (this.furniture && fxLevel >= 0) this.forCells(p, Math.max(r, ry) + 1, (b, i, lx, ly, lz) => {
       if (!b.detail) return;
@@ -1727,15 +1730,40 @@ export class City {
     }
     if (this.blocks.some((c) => c.dead)) this.blocks = this.blocks.filter((c) => !c.dead);
     this.flushPlates();
+    this.stepCrumble(dt);
+  }
+  // a Boulder wreck left alone (60 s; 15 s if little is left) crumbles: one storey a frame, top down, in dust.
+  // Once its last piece is gone its detail is freed, and with it the cost of drawing every hidden piece.
+  stepCrumble(dt) {
+    if ((this.crumbleT = (this.crumbleT || 0) - dt) <= 0) {
+      this.crumbleT = 1;
+      for (const b of this.detailed) if (b.boulder && !b.removed && b.crumbleY === undefined && this.time - b.hitT > (b.levelled ? 15 : 60)) b.crumbleY = b.ny - 1;
+    }
+    let k = 0;
+    for (const b of this.detailed) {
+      if (b.crumbleY === undefined || b.removed) continue;
+      if (++k > 2) break;
+      const y = b.crumbleY--, list = [];
+      for (let z = 0; z < b.nz; z++) for (let x = 0; x < b.nx; x++) {
+        const i = (y * b.nz + z) * b.nx + x; if (!b.cells[i]) continue;
+        elems(b, i, (part, bit, x0, x1, y0, y1, z0, z1) => list.push(i, part, bit, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, y1 - y0, z1 - z0)));
+      }
+      for (let j = 0; j < list.length; j += 7) this.removeElem(b, list[j], list[j + 1], list[j + 2], 1, _CR0, list[j + 3], list[j + 4], list[j + 5], list[j + 6]);
+      if (list.length) { b.toWorld(b.W / 2, (y + 0.5) * b.ch, b.D / 2, _v); this.fx.burstDust(_v, Math.max(b.W, b.D) * 0.6, 6, Math.max(b.W, b.D) * 0.25); }
+      if (b.crumbleY < 0 && !b.removed) { b.toWorld(b.W / 2, 0, b.D / 2, _v); this.fx.endCloud(_v.x, _v.y, _v.z, Math.max(b.W, b.D) * 0.7); this.fx.stampRect(b, 0.8); }
+    }
   }
   lod(cam) {
+    // (lodNear, lodFurn, shadowFar: tighter while TeMuffy is a Boulder, the mode that leaves the most wrecks)
+    const N = this.lodNear || 380, Fu = this.lodFurn || 130, S = this.shadowFar || Infinity;
     for (const b of this.detailed) {
       if (!b.detail) continue;
       const d = Math.hypot(cam.x - (b.aabb[0] + b.aabb[1]) / 2, cam.z - (b.aabb[2] + b.aabb[3]) / 2);
-      const near = d < 380, ps = b.detail.parts;
+      const near = d < N, ps = b.detail.parts;
       if (ps[1].mesh) ps[1].mesh.visible = near;
       if (ps[2].mesh) ps[2].mesh.visible = near;
-      if (ps[4] && ps[4].mesh) ps[4].mesh.visible = d < 130;
+      if (ps[4] && ps[4].mesh) ps[4].mesh.visible = d < Fu;
+      for (let j = 0; j < 3; j++) if (ps[j].mesh) ps[j].mesh.castShadow = d < S;
     }
   }
 }
