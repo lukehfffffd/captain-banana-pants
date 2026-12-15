@@ -35,7 +35,7 @@ export class Muffy {
     // hooks, set by the game: a strike lands (name, act), a jump comes down (name), Pulse smoke (bone)
     this.onHit = null; this.onLand = null; this.onSmoke = null; this.onTossLand = null;
     // progress: which forms can be chosen (Pulse after his first toss, Boulder after five hits in Pulse) and Pulse's hits
-    this.unlocked = [true, false, false, true]; this.hits = 0;
+    this.unlocked = [true, false, false, false]; this.hits = 0;
     // the toss, and a little shove (a bounce off a wall, a stagger)
     this.toss = null; this.push = new THREE.Vector2();
     // flight: vertical speed, airborne, the velocity steered in the air; whether Space is held (set by the game)
@@ -154,13 +154,13 @@ export class Muffy {
     return true;
   }
   // a one-off move (smashLeft, headbutt, jump, dance ...). Boulder has only its bounce.
-  move(key) {
+  move(key, ts = 1) {
     if (!this.m || this.switching || this.toss) return false;
     if (this.act && !LOOP.has(this.act.key) && !(this.act.key === key && LOOP.has(key))) return false;
     if (this.ball) { if (key !== 'jump') return false; this.act = { key: 'jump', name: 'ball_jump', a: this.play('ball_jump', true), done: false }; return true; }
     const name = PRE[this.form] + key, loop = LOOP.has(key);
     if (JUMPS.has(key) && this.air) return false;
-    const a = this.play(name, !loop, 1, 0.12); if (!a) return false;
+    const a = this.play(name, !loop, ts, 0.12); if (!a) return false;
     this.act = { key, name, a, done: false, loop, phase: JUMPS.has(key) ? 'crouch' : null };
     return true;
   }
