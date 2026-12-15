@@ -742,7 +742,10 @@ function kDist(p) { return p.distanceTo(camera.position); }
 // K from Cinder hands over to TeMuffy; Crestback and Cinder stand still while you play him. He first appears on the
 // Flinders and Swanston corner, by the station, facing up Swanston. 1-4 change form (Normal, Pulse, Boulder,
 // Tempest), 5 swaps the 2 m and 40 m builds. His hits scale with his height and his form's damage factor.
-const MBAR = kbar([['Shift', 'Run'], ['Click', 'Smash'], ['Hold', 'Charged punch'], ['Space', 'Jump'], ['F', 'Power stomp'], ['R', 'Headbutt'], ['1-4', 'Form'], ['5', '2 m / 40 m'], ['6 7', 'Taunt'], ['K', 'Banana']]);
+// Normal is the good guy: he harms no building, and bounces off walls. A kaiju's blow throws him (~300 m), and the
+// thrown body does break what it hits; that first throw unlocks Pulse. Pulse does damage; five blows in Pulse knock
+// him down and unlock Boulder, which bowls kaiju over. (Until he's in the kaiju fight, 8 stands in for a blow.)
+const MBAR = kbar([['Shift', 'Run'], ['Click', 'Smash'], ['Hold', 'Charged punch'], ['Space', 'Jump'], ['F', 'Power stomp'], ['R', 'Headbutt'], ['1-4', 'Form'], ['5', '2 m / 40 m'], ['6 7', 'Taunt'], ['8', 'Take a hit (test)'], ['0', 'Unlock all (test)'], ['K', 'Banana']]);
 let mmode = false, mBodyT = 0, mLift = 0;
 const _mv = new THREE.Vector3(), _mf = new THREE.Vector3();
 function muffyEnter() {
@@ -766,7 +769,9 @@ function muffyExit() {
 }
 function muffyKey(code) {
   if (!muffy.ready) return;
-  if (/^Digit[1-4]$/.test(code)) { if (muffy.setForm(+code[5] - 1)) toast(FORMS[+code[5] - 1]); return; }
+  if (/^Digit[1-4]$/.test(code)) { const n = +code[5] - 1; if (!muffy.unlocked[n]) toast(`${FORMS[n]} is locked: ${MLOCK[n]}`); else if (muffy.setForm(n)) toast(FORMS[n]); return; }
+  if (code === 'Digit8') { const F = muffy.fwd(_mf); muffyStruck(-F.x, -F.z); return; }
+  if (code === 'Digit0') { muffy.unlocked.fill(true); toast('All forms unlocked'); return; }
   if (code === 'Digit5') { const to = muffy.size === '40m' ? '2m' : '40m'; toast(muffy.models[to] ? to.replace('m', ' m') : `${to.replace('m', ' m')} (loading)`); muffy.setSize(to).then(muffyGround).catch((e) => toast('Failed: ' + e.message)); return; }
   if (code === 'Space') muffy.move('jump');
   if (code === 'KeyF') muffy.move('powerJumpStomp');
@@ -781,8 +786,26 @@ function muffyGround() {
   muffy.root.position.set(muffy.x, muffy.y, muffy.z);
 }
 const mR = (r) => Math.max(1.3, r); // (no hit smaller than the banana's)
+const MLOCK = ['', 'get thrown by a kaiju first (8 to test)', 'take five kaiju blows as Pulse (8 to test)', ''];
+// the good guy's blows: you see and hear them, nothing breaks
+function muffyHarmless(p, R) { fx.ring(p, R * 1.4, 0.6); fx.burstDust(p, R * 0.4, 6, R * 0.3); audio.boom(Math.min(1, 0.3 + R / 80)); shake = Math.max(shake, Math.min(0.6, 0.2 + R / 80)); }
+// a blow from a kaiju (dir: the way it pushes him). Normal: thrown ~300 m (and Pulse unlocked). Pulse: a stagger, and
+// the fifth knocks him down (and unlocks Boulder). The ball is shoved; Tempest barely moves.
+function muffyStruck(dx, dz) {
+  if (!muffy.ready || muffy.toss) return;
+  const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; shake = Math.max(shake, 0.6); audio.hit(4);
+  if (muffy.form === 0) { muffy.throw_(dx, dz, 300); if (!muffy.unlocked[1]) { muffy.unlocked[1] = true; toast('Thrown! Pulse unlocked (2)'); } else toast('Thrown!'); }
+  else if (muffy.form === 1) {
+    muffy.hits++;
+    if (muffy.hits >= 5) { muffy.hits = 0; muffy.throw_(dx, dz, 120); if (!muffy.unlocked[2]) { muffy.unlocked[2] = true; toast('Knocked down! Boulder unlocked (3)'); } else toast('Knocked down!'); }
+    else { muffy.push.set(dx * 25, dz * 25); muffy.act = null; toast(`Hit ${muffy.hits} of 5`); }
+  } else muffy.push.set(dx * (muffy.ball ? 40 : 8), dz * (muffy.ball ? 40 : 8));
+}
+// the thrown body comes down: it lands in a heap, and breaks what's under it (in every form)
+muffy.onTossLand = () => { const p = new THREE.Vector3(muffy.x, 0, muffy.z); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1; shockwave(p, mR(0.5 * muffy.h), 1.2 * Math.min(1, muffy.h / 40)); };
 muffy.onHit = (key) => {
   const h = muffy.h, d = muffy.damage, F = muffy.fwd(_mf).clone(), sd = Math.sqrt(d);
+  if (muffy.form === 0) { muffyHarmless(muffy.local(0, 0.55 * h, 0.6 * h, new THREE.Vector3()), 0.3 * h); return; }
   if (key === 'smashLeft' || key === 'smashRight') {
     const p = muffy.local((key === 'smashLeft' ? 1 : -1) * 0.15 * h, 0.55 * h, 0.5 * h, new THREE.Vector3());
     kSmash(p, mR(0.28 * h * sd), F, d); kSmash(p.addScaledVector(F, 0.25 * h), mR(0.22 * h * sd), F, d);
@@ -797,22 +820,60 @@ muffy.onHit = (key) => {
 muffy.onLand = (key) => {
   const h = muffy.h, d = muffy.damage, p = new THREE.Vector3(muffy.x, 0, muffy.z); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y) + 1;
   const R = muffy.ball ? muffy.rollR * 1.1 : key === 'powerJumpStomp' ? 0.78 * h : 0.45 * h;
+  if (muffy.form === 0) { muffyHarmless(p, R); return; }
   const power = (key === 'powerJumpStomp' || muffy.ball ? 2.15 : 1.2) * Math.min(1, h / 40) * Math.sqrt(d);
   shockwave(p, mR(R), power);
   if (isWater(p.x, p.z) && h > 10) { port.surge(p.x, p.z, 0.8 * Math.min(1, h / 40)); audio.splash(1, kDist(p), 0); }
 };
+window.__muffyStruck = muffyStruck;
 muffy.onSmoke = (...bones) => { const s = muffy.h / 40; for (const b of bones) if (b) fx.burstDust(b.getWorldPosition(_mv), Math.max(0.3, 3 * s), 1, Math.max(0.5, 7 * s)); };
-// moving into the city: a big TeMuffy (or the ball) smashes through; a small one is stopped by the wall
+// moving into the city. The body is felt at its front and at the arms (not just the middle): Normal bounces off
+// what he touches, unharmed; the other forms (when big) smash through; a small one is stopped by the wall. Thrown, in any
+// form, he breaks what he flies into. The ball bowls kaiju over.
+const _mp = new THREE.Vector3();
+function muffyProbe(h) {
+  // (front of the chest and knees; the arms either side, a little ahead)
+  for (const [x, y, z] of [[0, 0.3, 0.3], [0, 0.65, 0.3], [0.3, 0.55, 0.12], [-0.3, 0.55, 0.12], [0.22, 0.3, 0.2], [-0.22, 0.3, 0.2]]) {
+    muffy.local(x * h, y * h, z * h, _mp); if (city.cellAt(_mp.x, _mp.y, _mp.z)) return _mp;
+  }
+  return null;
+}
 function muffyBody(dt, x0, z0) {
-  if ((mBodyT -= dt) > 0) return; mBodyT = 0.06;
   const h = muffy.h, F = muffy.fwd(_mf).clone(), d = muffy.damage;
-  if (muffy.ball) { if (muffy.speed > 20) kSmash(muffy.local(0, muffy.rollR, muffy.rollR * 0.6, new THREE.Vector3()), mR(muffy.rollR * 0.75), F, d); return; }
-  if (muffy.speed < 1) return;
-  const lo = muffy.local(0, 0.3 * h, 0.3 * h, new THREE.Vector3()), hi = muffy.local(0, 0.7 * h, 0.3 * h, new THREE.Vector3());
-  const touch = city.cellAt(lo.x, lo.y, lo.z) || city.cellAt(hi.x, hi.y, hi.z);
-  if (!touch) return;
-  if (h >= 10) { kSmash(lo, mR(0.3 * h), F, d); kSmash(hi, mR(0.25 * h), F, d); }
-  else { muffy.x = x0; muffy.z = z0; muffy.speed = 0; mBodyT = 0; }
+  if (muffy.toss) {
+    if ((mBodyT -= dt) > 0) return; mBodyT = 0.06;
+    const T = muffy.toss, c = new THREE.Vector3(muffy.x, muffy.y + muffy.lift + h / 2, muffy.z), v = new THREE.Vector3(T.vx, T.vy, T.vz);
+    for (const o of [0, 0.35, -0.35]) { const q = c.clone().addScaledVector(_kv.set(0, 1, 0), o * h); if (city.cellAt(q.x, q.y, q.z)) { kSmash(q, mR(0.35 * h), v.clone().normalize(), 1); break; } }
+    return;
+  }
+  if (muffy.ball) {
+    if ((mBodyT -= dt) > 0) return; mBodyT = 0.06;
+    if (muffy.speed > 20) kSmash(muffy.local(0, muffy.rollR, muffy.rollR * 0.6, new THREE.Vector3()), mR(muffy.rollR * 0.75), F, d);
+    // bowling: a rolling ball sends a kaiju flying, like the charged dash
+    if (muffy.speed > 20) for (const K of [crest, cinder]) {
+      if (!K.ready || (K.state !== 'play' && K.state !== 'stand') || (K.bowlT || 0) > performance.now()) continue;
+      if (Math.hypot(K.x - muffy.x, K.z - muffy.z) > muffy.rollR + BODY_R(K)) continue;
+      K.bowlT = performance.now() + 1500; kStruck(K, F.clone().multiplyScalar(muffy.speed), 'tail', 1, muffy.local(0, muffy.rollR, 0, new THREE.Vector3()));
+      toast(`Bowled ${K.cfg.name}!`); muffy.speed *= 0.5;
+    }
+    return;
+  }
+  if (muffy.speed < 0.5) return;
+  if (muffy.form === 0 || h < 10) {
+    // (every frame: the good guy must not sink in before he bounces)
+    const p = muffyProbe(h); if (!p) return;
+    // (he slides along a wall at his side; only what's straight ahead stops him, with a small bounce back)
+    const ax = muffy.x - p.x, az = muffy.z - p.z, al = Math.hypot(ax, az) || 1, nx = ax / al, nz = az / al;
+    const mx = muffy.x - x0, mz = muffy.z - z0, into = mx * nx + mz * nz;
+    if (into < 0) { muffy.x -= nx * into; muffy.z -= nz * into; }
+    const head = muffy.fwd(_kv).x * nx + muffy.fwd(_kv).z * nz;
+    if (head < -0.7) { if (muffy.form === 0 && h >= 10) muffy.push.set(nx * Math.max(6, muffy.speed * 0.4), nz * Math.max(6, muffy.speed * 0.4)); muffy.speed = 0; }
+    else muffy.push.set(nx * 3, nz * 3);
+    return;
+  }
+  if ((mBodyT -= dt) > 0) return; mBodyT = 0.06;
+  const p = muffyProbe(h); if (!p) return;
+  kSmash(p.clone(), mR(0.25 * h), F, d); kSmash(muffy.local(0, 0.45 * h, 0.35 * h, new THREE.Vector3()), mR(0.25 * h), F, d);
 }
 function stepMuffy(dt) {
   // (Crestback and Cinder: held still, so you can play)
@@ -831,8 +892,8 @@ function stepMuffy(dt) {
 function muffyCamera(dt) {
   camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   camR.set(Math.cos(yaw), 0, -Math.sin(yaw));
-  const h = muffy.ready ? muffy.h : 40, eye = muffy.ball ? muffy.rollR * 1.3 : h * 0.8;
-  const tgt = _p.set(muffy.x, muffy.y + eye, muffy.z);
+  const h = muffy.ready ? muffy.h : 40, eye = muffy.toss ? h * 0.5 : muffy.ball ? muffy.rollR * 1.3 : h * 0.8; // (thrown: aimed at his middle, which he tumbles about)
+  const tgt = _p.set(muffy.x, muffy.y + muffy.lift + eye, muffy.z);
   camera.position.copy(tgt).addScaledVector(camF, -(Math.max(4.5, h * 2.4) + muffy.speed * 0.3 * Math.min(1, h / 40)));
   // among buildings the camera climbs, so it looks down into the streets rather than into walls
   let walls = 0; for (let k = 2; k <= 7; k++) { const u = k / 8; if (city.cellAt(tgt.x + (camera.position.x - tgt.x) * u, tgt.y + (camera.position.y - tgt.y) * u, tgt.z + (camera.position.z - tgt.z) * u)) walls++; }
