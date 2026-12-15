@@ -15,8 +15,8 @@ const LOOP = new Set(['idle', 'walk', 'run', 'dance', 'peacock']);
 export const STRIKE = { smashLeft: [[0.06, 0.22], [0.41, 0.57]], smashRight: [[0.06, 0.22], [0.41, 0.57]], headbutt: [[0.55, 0.85]], chargeUpPunch: [[1.2, 1.78]] };
 // the one moment a move lands (clip seconds): the game's onHit
 const IMPACT = { headbutt: 0.672, chargeUpPunch: 1.725, powerJumpStomp: 1.38 };
-// (the flight: 1200 m, its frames played at 0.35x, so ~1.5 s in the air at ~800 m/s)
-export const BALL = { launch: 1.2, impact: 1.725, dist: 1200, ts: 0.35 };
+// (the flight: 800 m, its frames played at 0.35x, so ~1.5 s in the air at ~530 m/s)
+export const BALL = { launch: 1.2, impact: 1.725, dist: 800, ts: 0.35 };
 // the one-two: a click once a smash's first swing has passed (clip s) cuts into the other arm's, a little quicker;
 // a click before that waits for it. Mashed, ~6 punches a second, each able to land.
 const COMBO_AT = 0.2, COMBO_TS = 1.25;
