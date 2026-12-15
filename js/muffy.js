@@ -156,6 +156,12 @@ export class Muffy {
   // a one-off move (smashLeft, headbutt, jump, dance ...). Boulder has only its bounce.
   move(key, ts = 1) {
     if (!this.m || this.switching || this.toss) return false;
+    // (in the air, a strike can cut into the jump: the punch or headbutt plays, then the jump's pose comes back)
+    if (this.air && !this.ball && this.riseTo == null && HIT[key] !== undefined && (!this.act || this.act.phase === 'air' || LOOP.has(this.act.key))) {
+      const R = this.act?.phase === 'air' ? this.act : null, a = this.play(PRE[this.form] + key, true, ts, 0.08); if (!a) return false;
+      this.pivot.scale.set(1, 1, 1); this.act = { key, name: PRE[this.form] + key, a, done: false, loop: false, phase: null, g: R?.g, resume: R };
+      return true;
+    }
     if (this.act && !LOOP.has(this.act.key) && !(this.act.key === key && LOOP.has(key))) return false;
     if (this.ball) { if (key !== 'jump') return false; this.act = { key: 'jump', name: 'ball_jump', a: this.play('ball_jump', true), done: false }; return true; }
     const name = PRE[this.form] + key, loop = LOOP.has(key);
@@ -296,8 +302,12 @@ export class Muffy {
     // (not the poses held by hand: thrown, or in the air. three pauses a clip itself once it has played out.)
     if (cur && !this.toss && !(this.act?.a === cur && this.act.phase === 'air') && cur.loop === THREE.LoopOnce && cur.time >= cur.getClip().duration - 1e-4) {
       if (this.target !== null) { this.form = this.target; this.target = null; }
-      if (this.act?.a === cur) this.act = null;
-      this.play(this.ball ? (this.rolling ? 'ball_roll' : 'ball_idle') : PRE[this.form] + 'idle');
+      const R = this.act?.a === cur ? this.act.resume : null; if (this.act?.a === cur) this.act = null;
+      // (an air strike done, still in the air: back to the jump, its frames following the flight again)
+      if (this.air && !this.ball && this.target === null) {
+        const n = R ? R.name : PRE[this.form] + 'jump', a = this.play(n, true, 1, 0.1);
+        if (a) { a.paused = true; a.time = M.air[n]?.tp ?? a.time; if (R) { R.a = a; this.act = R; } }
+      } else this.play(this.ball ? (this.rolling ? 'ball_roll' : 'ball_idle') : PRE[this.form] + 'idle');
       M.mixer.update(0);
     }
     // Pulse smokes from the chest (and its gauntlets)

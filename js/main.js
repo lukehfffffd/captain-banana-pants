@@ -910,7 +910,7 @@ muffy.onHit = (key, A) => {
   } else if (key === 'chargeUpPunch') {
     let hit = null; for (const z of [0.6, 0.85, 1.1]) if (hit === null) hit = kPush(muffy.local(0, 0.55 * h, z * h, _mv), F, 6000 * (h / 40) * d);
     kSmash(muffy.local(0, 0.55 * h, 0.6 * h, new THREE.Vector3()), mR(0.3 * h * sd), F, d);
-    const g = muffy.local(0, 0, 0.7 * h, new THREE.Vector3()); g.y = groundHeight(g.x, g.z) + 1; shockwave(g, mR(0.35 * h * sd), Math.min(2, h / 40) * d);
+    if (!muffy.air) { const g = muffy.local(0, 0, 0.7 * h, new THREE.Vector3()); g.y = groundHeight(g.x, g.z) + 1; shockwave(g, mR(0.35 * h * sd), Math.min(2, h / 40) * d); } // (the ground shockwave: not from mid-air)
   }
 };
 muffy.onLand = (key) => {
