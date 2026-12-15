@@ -20,6 +20,9 @@ const JUMP_G = 12, TEMPEST_G = 40, SUPER_G = 40, SUPER_H = 6;
 const TOSS_G = 12;
 
 const _ax = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+// each form's shoulders and hips (Boulder has none), for the spread-eagle of a throw; their side from their rest offset
+const LIMBS = [['Arm6', 'Arm12', 'Leg9', 'Leg15', 'Elbow7', 'Elbow13', 'Knee10', 'Knee16'], ['Arm23', 'Arm30', 'Leg26', 'Leg33', 'Elbow24', 'Elbow31', 'Knee27', 'Knee34'], null,
+  ['Arm48', 'Arm54', 'Leg51', 'Leg57', 'Elbow49', 'Elbow55', 'Knee52', 'Knee58']];
 
 export class Muffy {
   constructor(scene) {
@@ -174,6 +177,14 @@ export class Muffy {
     // the tumble turns him backwards over, along the throw
     this.toss.axis = new THREE.Vector3(dz / d, 0, -dx / d);
   }
+  // thrown: arms flung out and up, legs apart, elbows and knees straight (k: 0..1, eased in over a quarter second)
+  spreadEagle(k) {
+    const L = LIMBS[this.form], B = this.m.bones; if (!L) return;
+    for (let i = 0; i < 8; i++) { const b = B[L[i]]; if (!b) continue; const side = Math.sign(b.position.x) || 1;
+      if (i < 2) b.rotation.set(b.rotation.x * (1 - k), b.rotation.y * (1 - k), b.rotation.z * (1 - k) + side * 2.1 * k);
+      else if (i < 4) b.rotation.set(b.rotation.x * (1 - k), b.rotation.y * (1 - k), b.rotation.z * (1 - k) + side * 0.55 * k);
+      else b.rotation.set(b.rotation.x * (1 - k), b.rotation.y * (1 - k), b.rotation.z * (1 - k)); }
+  }
   // the surface under him: the ground (or the water he wades in), or a roof below his feet (set by the game)
   floor(yTop) { return this.floorAt ? this.floorAt(this.x, this.z, yTop, this.h) : 0; }
   // gravity for the jump now under way
@@ -192,6 +203,7 @@ export class Muffy {
         this.onTossLand?.();
       }
       M.mixer.update(dt);
+      if (this.toss) this.spreadEagle(Math.min(1, T.t / 0.25));
       this.root.position.set(this.x, this.y, this.z); this.root.rotation.y = this.face;
       return;
     }
@@ -213,9 +225,12 @@ export class Muffy {
     }
     // steering. In the air: the velocity follows the keys (a quick, light hand), the body turns to the way he flies.
     if (this.air) {
-      if (want) { const top = run ? runV : Math.max(walkV, this.av.length()); const k = Math.min(1, dt * 1.6); this.av.x += (mx * top - this.av.x) * k; this.av.y += (mz * top - this.av.y) * k; }
+      // (Tempest flies: a firm hand, up to his run speed whichever key, and he turns fast)
+      const T4 = this.form === 3;
+      if (want) { const top = T4 ? runV : run ? runV : Math.max(walkV, this.av.length()); const k = Math.min(1, dt * (T4 ? 4 : 1.6)); this.av.x += (mx * top - this.av.x) * k; this.av.y += (mz * top - this.av.y) * k; }
+      else if (T4) this.av.multiplyScalar(Math.exp(-1.5 * dt));
       this.x += this.av.x * dt; this.z += this.av.y * dt; this.speed = this.av.length();
-      if (want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); this.face += Math.max(-4 * dt, Math.min(4 * dt, d)); }
+      if (want) { const tr = T4 ? 7 : 4; let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); this.face += Math.max(-tr * dt, Math.min(tr * dt, d)); }
     } else {
       let top = 0;
       if (want && !busy) top = this.ball ? 125 : (run ? runV : walkV);
@@ -281,6 +296,8 @@ export class Muffy {
     this.root.position.set(this.x, this.y, this.z); this.root.rotation.y = this.face;
   }
   kmh(name) { return this.m?.kmh[name] || 0; }
+  // the ball's centre in the world: the Boulder node (at the ball's foot) carries the bounce of ball_jump
+  ballCentre(out) { const b = this.m?.bones.Boulder; if (!b) return this.local(0, this.rollR, 0, out); this.root.updateMatrixWorld(); b.getWorldPosition(out); out.y += this.rollR; return out; }
   local(x, y, z, out = new THREE.Vector3()) { const c = Math.cos(this.face), s = Math.sin(this.face); return out.set(this.x + x * c + z * s, this.y + y, this.z - x * s + z * c); }
   fwd(out = new THREE.Vector3()) { return out.set(Math.sin(this.face), 0, Math.cos(this.face)); }
   hide() { this.state = 'hidden'; this.root.visible = false; this.act = null; this.speed = 0; }
