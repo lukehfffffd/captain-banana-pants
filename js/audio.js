@@ -135,9 +135,10 @@ export class Audio {
   }
   setVolume(v) { this.vol = v; this.eqSet(); }
   // kaiju mode: the collapse bangs, booms, thunder and storm duck back and dull (as if heard from further off)
-  // a big character (a kaiju, Cannon, TeMuffy at 40 m): the city's damage sits back, 60% down on top of that (dmg); the
-  // banana and a 2 m TeMuffy hear it all. bgK: floors and collapses, lower again
-  background(on) { const D = on ? 0.4 : 1; this.dmg = D; this.bg = on ? 0.3 * D : 1; this.bgD = on ? 250 : 0; this.bgK = on ? 0.2 * D : 1; this.kEQ = on; this.eqSet(); }
+  // a big character (a kaiju, Cannon, TeMuffy at 40 m): the city's crashes sit back, and the damage hits (smash, debris,
+  // claps) go 60% down on top (dmg); collapses keep their level. The banana and a 2 m TeMuffy hear it all.
+  // bgK: floors and collapses, lower again
+  background(on) { this.dmg = on ? 0.4 : 1; this.bg = on ? 0.3 : 1; this.bgD = on ? 250 : 0; this.bgK = on ? 0.2 : 1; this.kEQ = on; this.eqSet(); }
   frame(speed, rumble, beam, flow = 0, shards = 0) {
     if (!this.ctx) return;
     this.eqSet();
@@ -220,7 +221,7 @@ export class Audio {
     const k = Math.min(1, 0.35 + n * 0.12);
     if (P('hit', 'variant') > 0) { this.drywall(P('hit', 'variant'), k); return; }
     if (P('hit', 'legacy')) { this.burst(0.35, 700 + Math.random() * 900, 0.7 * k); this.thump(90, 40, 0.25, 0.6 * k); return; }
-    const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k * (this.bg ?? 1);
+    const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k * (this.bg ?? 1) * (this.dmg ?? 1);
     this.burst(P('hit', 'bodyDur') * r(), P('hit', 'bodyF') * r(), G, 'lowpass', P('hit', 'bodyQ'), undefined, 0, this.brown);
     const air = P('hit', 'airLo') + Math.random() * (P('hit', 'airHi') - P('hit', 'airLo')); // (a different treble edge on each smash)
     if (air > 0) this.burst(P('hit', 'airDur') * r(), P('hit', 'airF') * r(), G * air, 'lowpass', 0.7);
@@ -285,7 +286,7 @@ export class Audio {
     const t = this.ctx.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 300), dur = P('creak', 'dur') * (0.7 + Math.random() * 0.6);
     const r = P('creak', 'rate') * (0.7 + Math.random() * 0.6), f = P('creak', 'f') * (0.8 + Math.random() * 0.4) * (0.5 + 0.5 * far);
     const buf = this.slipTrain(dur, r, r * (1 + (Math.random() - 0.3) * P('creak', 'glide')), P('creak', 'rough'));
-    this.resonate(this.panTo(pan), buf, [[f, 1], [f * 1.9, 0.5], [f * 3.1, 0.25]], P('creak', 'q'), P('creak', 'gain') * (0.3 + 0.7 * far) * (this.dmg ?? 1), t, dur, 0.35);
+    this.resonate(this.panTo(pan), buf, [[f, 1], [f * 1.9, 0.5], [f * 3.1, 0.25]], P('creak', 'q'), P('creak', 'gain') * (0.3 + 0.7 * far), t, dur, 0.35);
   }
   strain(k = 1, dist = 100, hang = 1.5, pan = 0) {
     dist += this.bgD || 0; // (kaiju mode: the city's own crashes sit further back)
@@ -294,7 +295,7 @@ export class Audio {
     const t = this.ctx.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 300), dur = Math.max(P('strain', 'dur'), hang) * (0.8 + Math.random() * 0.4);
     const r = P('strain', 'rate') * (0.7 + Math.random() * 0.6), f = P('strain', 'f') * (0.75 + Math.random() * 0.5) * (0.6 + 0.4 * far), sp = P('strain', 'spread');
     const buf = this.slipTrain(dur, r, r * (1 - P('strain', 'glide') * Math.random()), P('strain', 'rough'));
-    this.resonate(this.panTo(pan), buf, [[f, 1], [f * sp, 0.6], [f * sp * 1.93, 0.35], [f * 0.51, 0.5]], P('strain', 'q'), P('strain', 'gain') * Math.min(1.5, Math.max(0.4, k)) * (0.3 + 0.7 * far) * (this.dmg ?? 1), t, dur, 0.7);
+    this.resonate(this.panTo(pan), buf, [[f, 1], [f * sp, 0.6], [f * sp * 1.93, 0.35], [f * 0.51, 0.5]], P('strain', 'q'), P('strain', 'gain') * Math.min(1.5, Math.max(0.4, k)) * (0.3 + 0.7 * far), t, dur, 0.7);
   }
   heave(k = 1) {
     if (!this.ctx) return;
@@ -372,7 +373,7 @@ export class Audio {
     if (!this.ctx) return;
     const now = performance.now(); if (now - (this.lastCrack || 0) < P('crack', 'gap')) return; this.lastCrack = now;
     const c = this.ctx, t = c.currentTime + P('beat', 'delay') * dist / 343, far = 1 / (1 + dist / 400), dull = 0.35 + 0.65 * far;
-    const G = P('crack', 'gain') * Math.min(1.5, Math.max(0.3, k)) * (0.35 + 0.65 * far) * (this.dmg ?? 1), n = P('crack', 'snaps'), sp = P('crack', 'spread');
+    const G = P('crack', 'gain') * Math.min(1.5, Math.max(0.3, k)) * (0.35 + 0.65 * far), n = P('crack', 'snaps'), sp = P('crack', 'spread');
     const dst = this.panTo(pan);
     { // the snaps: one noise source through one band-pass that jumps in pitch for each snap (was a filter per snap)
       const s = c.createBufferSource(); s.buffer = this.noise; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = P('crack', 'q');
