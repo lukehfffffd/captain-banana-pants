@@ -703,7 +703,8 @@ city.onDecor = (d) => {
 // right-hand side, scaled so nothing goes hard into one ear
 const _pr = new THREE.Vector3();
 function panOf(x, z) { _pr.setFromMatrixColumn(camera.matrixWorld, 0); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1; return 0.75 * (dx * _pr.x + dz * _pr.z) / l; }
-port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clank(Math.min(0.7, 0.25 + sp / 250), d, pn); audio.strain(Math.min(1.5, sp / 60), d, 0.7, pn); audio.crack(Math.min(1, sp / 120), d, pn); fx.sparks(p, 14, 1, 0.75, 0.4, 18, 0.7); if (d < 60) shake = Math.max(shake, 0.35); };
+// a crane hit: the metal clank only (its strain and crack piled up into clipping)
+port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clank(Math.min(0.7, 0.25 + sp / 250), d, pn); fx.sparks(p, 14, 1, 0.75, 0.4, 18, 0.7); if (d < 60) shake = Math.max(shake, 0.35); };
 port.onCraneFall = (p) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clap(1.5, d, pn); audio.strain(1.5, d, 2.5, pn); if (d < 400) shake = Math.max(shake, 0.8 * (1 - d / 400)); };
 port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, v, 1); city.fx.carKeep = 0; return n; };
 // two playable kaiju, loaded on first use: Crestback (K: it rises in the harbour basin) and Cinder, the gecko, who
