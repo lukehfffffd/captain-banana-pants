@@ -14,7 +14,9 @@ const LOOP = new Set(['idle', 'walk', 'run', 'dance', 'peacock', 'roll']);
 // when each strike lands, as a share of its clip
 const HIT = { smashLeft: 0.5, smashRight: 0.5, headbutt: 0.5, chargeUpPunch: 0.62 };
 const JUMPS = new Set(['jump', 'powerJumpStomp']);
-const JUMP_G = 12; // (m/s²: the 40 m jumps' fall, a little heavier than real)
+// the jumps' gravity (m/s²). At 40 m: Normal and Pulse a little heavier than real, Tempest snappier. At 2 m the clips'
+// own (fast) fall. Tempest's held leap: six times his height (600 m at 40 m, 30 m at 2 m), at SUPER_G at either size.
+const JUMP_G = 12, TEMPEST_G = 40, SUPER_G = 40, SUPER_H = 6;
 const TOSS_G = 12;
 
 const _ax = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -31,8 +33,12 @@ export class Muffy {
     this.onHit = null; this.onLand = null; this.onSmoke = null; this.onTossLand = null;
     // progress: which forms can be chosen (Pulse after his first toss, Boulder after five hits in Pulse) and Pulse's hits
     this.unlocked = [true, false, false, true]; this.hits = 0;
-    // height above the ground (a toss), the toss itself, and a little shove (a bounce off a wall, a stagger)
-    this.lift = 0; this.toss = null; this.push = new THREE.Vector2();
+    // the toss, and a little shove (a bounce off a wall, a stagger)
+    this.toss = null; this.push = new THREE.Vector2();
+    // flight: vertical speed, airborne, the velocity steered in the air; whether Space is held (set by the game)
+    this.vy = 0; this.air = false; this.av = new THREE.Vector2(); this.jumpHeld = false; this.floorAt = null;
+    // seconds left at 40 m (2 m is his own size; a kaiju's blow makes him big, or adds time)
+    this.bigT = 0;
   }
   get ready() { return !!this.m; }
   get ball() { return this.form === 2; }
@@ -75,17 +81,22 @@ export class Muffy {
           tp = best.times[pk];
         }
         M.landT[c.name] = t;
-        // The jumps in the 40 m build carry the 2 m build's timing: a 40 m rise in 0.24 s, some 150 g. In the air the
-        // clip is slowed to fall at JUMP_G (its crouch and landing at half speed); the 2 m build is left as it is for now.
-        const big = M.ex.baseHeight > 10, rise = jx[c.name].clearanceM || range, up = Math.max(0.05, tp - t0);
-        const tsAir = big ? Math.min(1, Math.sqrt(JUMP_G / (2 * rise / (up * up)))) : 1;
-        M.air[c.name] = { t0, t1: t, tp, tsAir, tsGround: big ? 0.5 : 1 };
+        // The jumps' height is the game's, not the rig's: the rise is flattened out of the hips track (between take-off
+        // and landing the hips stay no higher than at take-off), and the body is launched instead (see update). So he
+        // can land on a roof, steer, and leap higher than the clip does. The ball keeps its own clip, rise and all.
+        const rise = jx[c.name].clearanceM || range, up = Math.max(0.05, tp - t0);
+        if (best && !c.name.startsWith('ball_')) {
+          const v = best.values, T = best.times; let yb = null;
+          for (let i = 0; i < T.length; i++) { if (yb === null && T[i] >= t0) yb = v[i * 3 + 1]; if (yb !== null && T[i] <= t) v[i * 3 + 1] = Math.min(v[i * 3 + 1], yb); }
+        }
+        // (gClip: the fall the clip itself shows. The 40 m build carries the 2 m build's timing there, some 150 g.)
+        M.air[c.name] = { t0, t1: t, tp, rise, gClip: (2 * rise) / (up * up), ball: c.name.startsWith('ball_') };
       }
       // The 40 m build's walks and runs carry speeds (and cycle lengths) about three times what their steps cover: at
       // those speeds he glides, his feet sliding under him. So each loop's speed is measured off the clip itself: how
-      // fast a planted foot moves back (the median over the foot's lowest 15% of the cycle). The 2 m build is left
-      // as it is for now.
-      if (M.ex.baseHeight > 10) {
+      // fast a planted foot moves back (the median over the foot's lowest 15% of the cycle). The 2 m build has the
+      // same fault in its walks (its runs are left at their stated speeds, which play well enough).
+      {
         const feet = [['Ankle11', 'Ankle17'], ['Ankle29', 'Ankle36'], null, ['Ankle53', 'Ankle59']], P = new THREE.Vector3();
         for (let f = 0; f < 4; f++) if (feet[f]) for (const k of ['walk', 'run']) {
           const name = PRE[f] + k, clip = M.clips[name], bs = feet[f].map((n) => M.bones[n]); if (!clip || bs.some((x) => !x)) continue;
@@ -96,7 +107,7 @@ export class Muffy {
             const idx = [...Array(N).keys()].map((i) => i + 1).sort((p, q) => S[p][j][0] - S[q][j][0]).slice(0, Math.round(N * 0.15));
             const sp = idx.map((i) => -(S[i][j][1] - S[i - 1][j][1]) / (D / N)).sort((p, q) => p - q); v.push(sp[sp.length >> 1]);
           }
-          const ms = (v[0] + v[1]) / 2; if (ms > 0.5) M.kmh[name] = ms * 3.6;
+          const ms = (v[0] + v[1]) / 2; if (ms > 0.5 && (M.ex.baseHeight > 10 || k === 'walk')) M.kmh[name] = ms * 3.6;
         }
         M.mixer.stopAllAction();
       }
@@ -145,77 +156,121 @@ export class Muffy {
     if (this.act && !LOOP.has(this.act.key) && !(this.act.key === key && LOOP.has(key))) return false;
     if (this.ball) { if (key !== 'jump') return false; this.act = { key: 'jump', name: 'ball_jump', a: this.play('ball_jump', true), done: false }; return true; }
     const name = PRE[this.form] + key, loop = LOOP.has(key);
+    if (JUMPS.has(key) && this.air) return false;
     const a = this.play(name, !loop, 1, 0.12); if (!a) return false;
-    this.act = { key, name, a, done: false, loop };
+    this.act = { key, name, a, done: false, loop, phase: JUMPS.has(key) ? 'crouch' : null };
     return true;
   }
   // thrown: a ballistic arc of about `dist` metres along (dx, dz), tumbling once about his middle, landing in a heap
   throw_(dx, dz, dist) {
     if (!this.m) return;
     const d = Math.hypot(dx, dz) || 1, v = Math.sqrt((dist * TOSS_G) / Math.sin(Math.PI / 3));
-    this.toss = { vx: (dx / d) * v * Math.cos(Math.PI / 6), vz: (dz / d) * v * Math.cos(Math.PI / 6), vy: v * Math.sin(Math.PI / 6), t: 0, dur: (2 * v * Math.sin(Math.PI / 6)) / TOSS_G };
-    this.act = null; this.target = null; this.speed = 0; this.rolling = false;
-    // (held in the jump's take-off pose while he flies: its highest pose already carries the rig's own 40 m rise; the
-    // ball just flies)
+    this.toss = { vx: (dx / d) * v * Math.cos(Math.PI / 6), vz: (dz / d) * v * Math.cos(Math.PI / 6), t: 0, dur: (2 * v * Math.sin(Math.PI / 6)) / TOSS_G };
+    this.vy = v * Math.sin(Math.PI / 6); this.air = true;
+    this.act = null; this.target = null; this.speed = 0; this.rolling = false; this.pivot.scale.set(1, 1, 1);
+    // (held in the jump's take-off pose while he flies; the ball just flies)
     if (!this.ball) { const n = PRE[this.form] + 'jump', a = this.play(n, true); if (a) { a.time = this.m.air[n]?.t0 ?? 0.2; a.paused = true; } }
     const hc = this.h / 2; this.pivot.position.y = hc; this.m.scene.position.y = -hc;
     // the tumble turns him backwards over, along the throw
     this.toss.axis = new THREE.Vector3(dz / d, 0, -dx / d);
   }
+  // the surface under him: the ground (or the water he wades in), or a roof below his feet (set by the game)
+  floor(yTop) { return this.floorAt ? this.floorAt(this.x, this.z, yTop, this.h) : 0; }
+  // gravity for the jump now under way
+  jumpG(J, sup) { if (sup) return SUPER_G; if (this.h <= 10 && this.m.ex.baseHeight <= 10) return J.gClip; return this.form === 3 ? TEMPEST_G : JUMP_G; }
   update(dt, mx = 0, mz = 0, run = false) {
     const M = this.m; if (!M || this.state === 'hidden') return;
     if (this.toss) {
       const T = this.toss; T.t += dt;
-      this.x += T.vx * dt; this.z += T.vz * dt; this.lift += T.vy * dt; T.vy -= TOSS_G * dt;
+      const yPrev = this.y; this.x += T.vx * dt; this.z += T.vz * dt; this.y += this.vy * dt; this.vy -= TOSS_G * dt;
       const k = Math.min(1, T.t / T.dur); this.pivot.quaternion.setFromAxisAngle(_ax.copy(T.axis).applyAxisAngle(_up, -this.face), k * Math.PI * 2);
-      if (this.lift <= 0 && T.vy < 0) {
-        this.lift = 0; this.toss = null; this.pivot.quaternion.identity(); this.pivot.position.y = 0; M.scene.position.y = 0;
+      const f = this.floor(yPrev + 0.01);
+      if (this.y <= f && this.vy < 0) {
+        this.y = f; this.vy = 0; this.air = false; this.toss = null; this.pivot.quaternion.identity(); this.pivot.position.y = 0; M.scene.position.y = 0;
         if (this.cur) this.cur.paused = false;
         if (!this.ball) { const a = this.play(PRE[this.form] + 'land', true); if (a) this.act = { key: 'land', name: a.getClip().name, a, done: true }; }
         this.onTossLand?.();
       }
       M.mixer.update(dt);
-      this.root.position.set(this.x, this.y + this.lift, this.z); this.root.rotation.y = this.face;
+      this.root.position.set(this.x, this.y, this.z); this.root.rotation.y = this.face;
       return;
     }
     // a shove (a wall bounced off, a stagger) dies away in about half a second
     if (this.push.lengthSq() > 0.01) { this.x += this.push.x * dt; this.z += this.push.y * dt; this.push.multiplyScalar(Math.exp(-5 * dt)); } else this.push.set(0, 0);
-    const A = this.act, busy = this.switching || (A && !A.loop && !JUMPS.has(A.key));
-    // steering and speed. Speeds are the clips' own (km/h in each clip's extras), so the feet keep their grip.
-    const want = Math.hypot(mx, mz) > 0.1;
-    let top = 0;
-    if (want && !busy) top = this.ball ? 125 : (this.kmh(PRE[this.form] + (run ? 'run' : 'walk')) || 0) / 3.6;
-    if (A && A.loop && want) this.act = null;
-    // (up to speed in about a second when big, a third of that when small: the fast forms get there as quickly)
-    const big = this.h > 10, v = Math.max(top, this.speed, 5), acc = this.ball ? 125 / 1.5 : (top > this.speed ? v / (big ? 1 : 0.35) : v / (big ? 0.7 : 0.25));
-    this.speed += Math.max(-acc * dt, Math.min(acc * dt, top - this.speed));
-    if (want && !this.switching) {
-      const tgt = Math.atan2(mx, mz); let d = tgt - this.face; d = Math.atan2(Math.sin(d), Math.cos(d));
-      const turn = this.ball ? 1.6 : big ? 2.6 : 7;
-      this.face += Math.max(-turn * dt, Math.min(turn * dt, d));
+    const A = this.act, J = A && M.air[A.name] && !M.air[A.name].ball ? M.air[A.name] : null;
+    const busy = this.switching || (A && !A.loop && !JUMPS.has(A.key));
+    const ml = Math.hypot(mx, mz), want = ml > 0.1; if (want) { mx /= ml; mz /= ml; }
+    const big = this.h > 10, walkV = this.kmh(PRE[this.form] + 'walk') / 3.6, runV = this.kmh(PRE[this.form] + 'run') / 3.6;
+    // the jump: crouch (the clip, at its own pace), then the launch. The height is the game's: the clip's rise or
+    // more (Tempest, Space still held at take-off: six times his height), gravity by form and size.
+    if (J && A.phase === 'crouch') {
+      A.a.timeScale = big ? (this.form === 3 ? 0.8 : 0.5) : 1;
+      if (A.a.time >= J.t0) {
+        const sup = this.form === 3 && this.jumpHeld, H = sup ? SUPER_H * this.h : J.rise * (this.h / (this.m.ex.baseHeight * this.m.ex.formScale[this.form]));
+        A.g = this.jumpG(J, sup); A.vy0 = this.vy = Math.sqrt(2 * A.g * H); A.super = sup; A.phase = 'air'; this.air = true; A.a.paused = true;
+        this.av.set(Math.sin(this.face) * this.speed, Math.cos(this.face) * this.speed);
+      }
     }
-    this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
+    // steering. In the air: the velocity follows the keys (a quick, light hand), the body turns to the way he flies.
+    if (this.air) {
+      if (want) { const top = run ? runV : Math.max(walkV, this.av.length()); const k = Math.min(1, dt * 1.6); this.av.x += (mx * top - this.av.x) * k; this.av.y += (mz * top - this.av.y) * k; }
+      this.x += this.av.x * dt; this.z += this.av.y * dt; this.speed = this.av.length();
+      if (want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); this.face += Math.max(-4 * dt, Math.min(4 * dt, d)); }
+    } else {
+      let top = 0;
+      if (want && !busy) top = this.ball ? 125 : (run ? runV : walkV);
+      if (A && A.loop && want) this.act = null;
+      // (up to speed in about a second when big, a third of that when small: the fast forms get there as quickly)
+      const v = Math.max(top, this.speed, 5), acc = this.ball ? 125 / 1.5 : (top > this.speed ? v / (big ? 1 : 0.35) : v / (big ? 0.7 : 0.25));
+      this.speed += Math.max(-acc * dt, Math.min(acc * dt, top - this.speed));
+      if (want && !this.switching) {
+        const tgt = Math.atan2(mx, mz); let d = tgt - this.face; d = Math.atan2(Math.sin(d), Math.cos(d));
+        const turn = this.ball ? 1.6 : big ? 2.6 : 7;
+        this.face += Math.max(-turn * dt, Math.min(turn * dt, d));
+      }
+      this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
+    }
+    // height: on the ground he follows it (a step up of a tenth of his height at most); off an edge, or launched, he
+    // falls, and lands on whatever is under him, a street or a roof
+    const step = this.h * 0.1;
+    if (!this.air) { const f = this.floor(this.y + step); if (f < this.y - step) { this.air = true; this.vy = 0; this.av.set(Math.sin(this.face) * this.speed, Math.cos(this.face) * this.speed); } else this.y = f; }
+    if (this.air) {
+      const g = A?.g || (big ? JUMP_G : 30), yPrev = this.y; this.vy -= g * dt; this.y += this.vy * dt;
+      // the airborne frames follow the flight: up to the clip's highest pose by the top, then down towards landing
+      if (J && A.phase === 'air') {
+        const r = this.vy / A.vy0; A.a.time = r > 0 ? J.t0 + (J.tp - J.t0) * (1 - r) : J.tp + (J.t1 - J.tp) * 0.95 * Math.min(1, -r);
+        // Tempest's leap: stretched long on the way up, back to shape by the top
+        if (A.super) { const sy = 1 + 0.2 * Math.max(0, r), sx = 1 / Math.sqrt(sy); this.pivot.scale.set(sx, sy, sx); }
+      }
+      // (a surface he has come down through this frame counts: below where his feet were at its start)
+      const f = this.floor(yPrev + 0.01);
+      if (this.vy < 0 && this.y <= f) {
+        this.y = f; this.vy = 0; this.air = false; this.pivot.scale.set(1, 1, 1);
+        // (on landing the speed carries on along his facing)
+        const fx = Math.sin(this.face), fz = Math.cos(this.face); this.speed = Math.max(0, this.av.x * fx + this.av.y * fz);
+        if (J && A.phase === 'air') { A.phase = 'land'; A.a.paused = false; A.a.time = J.t1; A.a.timeScale = big ? 0.6 : 1; A.done = true; this.onLand?.(A.key, A); }
+      }
+    }
     // the loop: idle, walk or run (a roll for the ball), timed to the ground speed
-    if (!this.switching && (!A || A.loop) && !(A && A.loop && !want)) {
+    if (!this.switching && !this.air && (!A || A.loop) && !(A && A.loop && !want)) {
       if (this.ball) { this.rolling = this.speed > 5; this.play(this.rolling ? 'ball_roll' : 'ball_idle', false, this.rolling ? this.speed / 125 : 1, 0.15); }
       else if (this.speed < 0.6 && !A) this.play(PRE[this.form] + 'idle', false, 1, 0.25);
       else if (!A) {
-        const walkV = this.kmh(PRE[this.form] + 'walk') / 3.6, runV = this.kmh(PRE[this.form] + 'run') / 3.6, k = this.speed > (walkV + runV) / 2 ? 'run' : 'walk';
+        const k = this.speed > (walkV + runV) / 2 ? 'run' : 'walk';
         const v = k === 'run' ? runV : walkV; this.play(PRE[this.form] + k, false, Math.max(0.35, Math.min(1.3, this.speed / v)), 0.25);
       }
     }
-    // the 40 m jumps: slowed while airborne, so the fall reads at his size
-    if (A?.a && M.air[A.name]) { const J = M.air[A.name], t = A.a.time; A.a.timeScale = t >= J.t0 && t < J.t1 ? J.tsAir : J.tsGround; }
     M.mixer.update(dt);
-    // the move's moment: a strike lands, a jump comes down
+    // the move's moment: a strike lands; the ball's bounce comes down (the other jumps land above)
     if (A && !A.done && A.a) {
       const t = A.a.time, d = A.a.getClip().duration;
       if (HIT[A.key] !== undefined && t >= HIT[A.key] * d) { A.done = true; this.onHit?.(A.key, A); }
-      else if (M.landT[A.name] !== undefined && t >= M.landT[A.name]) { A.done = true; this.onLand?.(A.key, A); }
+      else if (!J && M.landT[A.name] !== undefined && t >= M.landT[A.name]) { A.done = true; this.onLand?.(A.key, A); }
     }
     // a one-off clip has run out: the next form takes over, or the loop comes back
     const cur = this.cur;
-    if (cur && cur.loop === THREE.LoopOnce && cur.time >= cur.getClip().duration - 1e-4) {
+    // (not the poses held by hand: thrown, or in the air. three pauses a clip itself once it has played out.)
+    if (cur && !this.toss && !(this.act?.a === cur && this.act.phase === 'air') && cur.loop === THREE.LoopOnce && cur.time >= cur.getClip().duration - 1e-4) {
       if (this.target !== null) { this.form = this.target; this.target = null; }
       if (this.act?.a === cur) this.act = null;
       this.play(this.ball ? (this.rolling ? 'ball_roll' : 'ball_idle') : PRE[this.form] + 'idle');
@@ -223,7 +278,7 @@ export class Muffy {
     }
     // Pulse smokes from the chest (and its gauntlets)
     if (this.form === 1 && !this.switching && this.onSmoke && (this.smokeT -= dt) <= 0) { this.smokeT = 0.12; this.onSmoke(M.bones.Chest1, M.bones.Hand25, M.bones.Hand32); }
-    this.root.position.set(this.x, this.y + this.lift, this.z); this.root.rotation.y = this.face;
+    this.root.position.set(this.x, this.y, this.z); this.root.rotation.y = this.face;
   }
   kmh(name) { return this.m?.kmh[name] || 0; }
   local(x, y, z, out = new THREE.Vector3()) { const c = Math.cos(this.face), s = Math.sin(this.face); return out.set(this.x + x * c + z * s, this.y + y, this.z - x * s + z * c); }
