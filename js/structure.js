@@ -286,7 +286,9 @@ function tornMesh(part) {
   const mesh = new THREE.InstancedMesh(geo, part.tmat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   if (src.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-  mesh.count = 0; mesh.castShadow = src.castShadow; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  // (its pieces are the source's pieces, so the source's bounds serve: off screen, it isn't drawn)
+  if (!src.boundingSphere) src.computeBoundingSphere();
+  mesh.count = 0; mesh.castShadow = src.castShadow; mesh.receiveShadow = true; mesh.boundingSphere = src.boundingSphere;
   part.group.add(mesh);
   part.torn = { mesh, slot: new Int32Array(n).fill(-1), cap };
   return part.torn;
@@ -1761,9 +1763,9 @@ export class City {
       const d = Math.hypot(cam.x - (b.aabb[0] + b.aabb[1]) / 2, cam.z - (b.aabb[2] + b.aabb[3]) / 2);
       const near = d < N, ps = b.detail.parts;
       if (ps[1].mesh) ps[1].mesh.visible = near;
-      if (ps[2].mesh) ps[2].mesh.visible = near;
+      if (ps[2].mesh) { ps[2].mesh.visible = near; if (ps[2].torn) ps[2].torn.mesh.visible = near; }
       if (ps[4] && ps[4].mesh) ps[4].mesh.visible = d < Fu;
-      for (let j = 0; j < 3; j++) if (ps[j].mesh) ps[j].mesh.castShadow = d < S;
+      for (let j = 0; j < 3; j++) if (ps[j].mesh) { ps[j].mesh.castShadow = d < S; if (ps[j].torn) ps[j].torn.mesh.castShadow = d < S; }
     }
   }
 }

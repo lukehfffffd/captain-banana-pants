@@ -544,7 +544,6 @@ export function genScatter(seed = 99) {
       trees.push([x, z, 0.8 + R() * 0.7]);
     }
   }
-  const parkN = trees.length;
   // Birrarung Marr strip
   for (let k = 0; k < 90; k++) {
     const x = 400 + R() * 500, z = 486 + R() * 24;
@@ -574,5 +573,5 @@ export function genScatter(seed = 99) {
     const [ax, az] = PROMENADE[k], [bx, bz] = PROMENADE[k + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
     for (let t = 6; t < L; t += 16) { const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L; if (Math.abs(z) < 22) continue; trees.push([x + nx * 9, z + nz * 9, 0.75], [x - nx * 9, z - nz * 9, 0.75]); }
   }
-  return { trees, houses, parkN };
+  return { trees, houses };
 }
