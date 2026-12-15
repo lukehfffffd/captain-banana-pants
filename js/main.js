@@ -760,10 +760,11 @@ function muffyEnter() {
   mmode = true; mLift = 0;
   if (muffy.state === 'hidden') {
     toast(muffy.ready ? 'You are TeMuffy.' : 'TeMuffy is on his way… (loading)');
-    muffy.appear(200, 400, Math.PI, '2m').then(() => { muffyGround(); if (mmode) { yaw = muffy.face; toast('You are TeMuffy. 1-4: form · 5: 2 m / 40 m · K: banana'); } }).catch((e) => { console.error(e); toast('TeMuffy failed to load: ' + e.message); });
-  } else toast('You are TeMuffy. 1-4: form · 5: 2 m / 40 m · K: banana');
+    muffy.appear(200, 400, Math.PI, '2m').then(() => { muffyGround(); if (mmode) { yaw = muffy.face; toast('You are TeMuffy. 1-4: form · E: eat fruit · H: hunt on/off · ]: banana'); muffyEnterHunt(); } }).catch((e) => { console.error(e); toast('TeMuffy failed to load: ' + e.message); });
+  } else { toast('You are TeMuffy. 1-4: form · E: eat fruit · H: hunt on/off · ]: banana'); muffyEnterHunt(); }
   yaw = muffy.face; pitch = -0.12;
 }
+function muffyEnterHunt() { if (!hunt.on) huntToggle(); }
 function muffyExit() {
   hunt.on = false; hunt.phase = 'off';
   mmode = false; muffy.act = null; muffy.speed = 0;
@@ -810,7 +811,7 @@ function muffyGround() {
   muffy.root.position.set(muffy.x, muffy.y, muffy.z);
 }
 const mR = (r) => Math.max(1.3, r); // (no hit smaller than the banana's)
-const MLOCK = ['', 'take two kaiju blows as a 40 m Normal (8 to test)', 'take two kaiju blows as a 40 m Pulse (8 to test)', 'take four more kaiju blows at 40 m, any form'];
+const MLOCK = ['', 'take two kaiju blows as Normal (8 to test)', 'take two kaiju blows as Pulse (8 to test)', 'take four more kaiju blows, any form'];
 // the good guy's blows: you see and hear them, nothing breaks
 function muffyHarmless(p, R) { fx.ring(p, R * 1.4, 0.6); fx.burstDust(p, R * 0.4, 6, R * 0.3); audio.boom(Math.min(1, 0.3 + R / 80)); shake = Math.max(shake, Math.min(0.6, 0.2 + R / 80)); }
 // a blow from a kaiju (dir: the way it pushes him). Normal: thrown ~300 m (and Pulse unlocked). Pulse: a stagger, and
@@ -858,13 +859,13 @@ function muffyFed() {
 function muffyStruck(dx, dz) {
   if (!muffy.ready || muffy.toss || muffy.busy) return;
   const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; shake = Math.max(shake, 0.6); audio.hit(4);
-  // (at 2 m a blow throws him 200 m, and that's all; at 40 m it throws him 300 m, adds 30 s (not as Boulder) and
-  // counts: two as Normal unlock Pulse, two as Pulse unlock Boulder, then four in any form unlock Tempest)
-  if (muffy.size === '2m') { muffy.throw_(dx, dz, 200); toast('Thrown!'); return; }
-  if (muffy.form !== 2) muffy.bigT += 30;
-  muffy.throw_(dx, dz, 300);
+  // (a blow throws him 200 m small, 300 m big; big, it adds 30 s (not as Boulder). At either size it counts: two as
+  // Normal unlock Pulse, two as Pulse unlock Boulder, then four in any form unlock Tempest)
+  const big = muffy.size === '40m';
+  if (big && muffy.form !== 2) muffy.bigT += 30;
+  muffy.throw_(dx, dz, big ? 300 : 200);
   const U = muffy.unlocked, f = muffy.form, need = !U[1] ? [0, 2, 1] : !U[2] ? [1, 2, 2] : !U[3] ? [-1, 4, 3] : null;
-  if (!need || (need[0] >= 0 && f !== need[0])) { toast(muffy.form !== 2 ? 'Thrown! +30 s big' : 'Thrown!'); return; }
+  if (!need || (need[0] >= 0 && f !== need[0])) { toast(big && muffy.form !== 2 ? 'Thrown! +30 s big' : 'Thrown!'); return; }
   if (++muffy.hits >= need[1]) { muffy.hits = 0; mUnlock(need[2]); } else toast(`Thrown! Hit ${muffy.hits} of ${need[1]}`);
 }
 // progress is kept between visits where the browser allows it (test unlocks with 0 are not)
@@ -946,6 +947,15 @@ function muffyProbe(h, wallsOnly = false) {
 function muffyBody(dt, x0, z0) {
   const h = muffy.h, F = muffy.fwd(_mf).clone(), d = muffy.damage;
   if (muffy.toss) {
+    if (h < 10) {
+      // (small and thrown, he bounces off a building: the side he hit turns his flight back, at half the speed)
+      const T = muffy.toss, occ = (x, z) => [0.2, 0.5, 0.9].some((k) => city.cellAt(x, muffy.y + k * h, z));
+      if (!occ(muffy.x, muffy.z) || occ(x0, z0)) return; // (only going in from the open: thrown from inside a wreck, he flies on out)
+      const bx = occ(muffy.x, z0), bz = occ(x0, muffy.z);
+      if (bx || !bz) T.vx *= -0.5; if (bz || !bx) T.vz *= -0.5;
+      muffy.x = x0; muffy.z = z0; audio.hit(1.5); fx.burstDust(muffy.local(0, h / 2, 0, _mv), 2, 3, 2);
+      return;
+    }
     if ((mBodyT -= dt) > 0) return; mBodyT = 0.06;
     const T = muffy.toss, c = new THREE.Vector3(muffy.x, muffy.y + h / 2, muffy.z), v = new THREE.Vector3(T.vx, muffy.vy, T.vz);
     for (const o of [0, 0.35, -0.35]) { const q = c.clone().addScaledVector(_kv.set(0, 1, 0), o * h); if (city.cellAt(q.x, q.y, q.z)) { mSmash(q, mR(0.3 * h), v.clone().normalize(), 1); break; } }
@@ -1370,7 +1380,14 @@ const HUNT_MOVES = { Crestback: [['punch', 1.1], ['head', 2.6], ['charge', 3.4],
 const huntOK = (K) => K && K.ready && (K.state === 'play' || K.state === 'stand');
 function huntToggle() {
   if (hunt.on) { hunt.on = false; hunt.phase = 'off'; toast('Hunt off'); return; }
-  const C = [crest, cinder].filter(huntOK); if (!C.length) { toast('No kaiju to hunt you'); return; }
+  const C = [crest, cinder].filter(huntOK);
+  if (!C.length) {
+    // (not risen yet: they walk out of the harbour, no cutscene, and the hunt starts once one is ready)
+    const y = Math.atan2(muffy.x + 1560, muffy.z - 640);
+    if (crest.state === 'hidden') crest.appear(-1560, 640, y).then(() => { if (mmode && !hunt.on) huntToggle(); }).catch((e) => toast('Crestback failed to load: ' + e.message));
+    if (cinder.state === 'hidden') cinderAppear(-1252, 394, y);
+    toast('The kaiju are coming…'); return;
+  }
   hunt.on = true; hunt.K = C[(Math.random() * C.length) | 0]; hunt.phase = 'wait'; hunt.t = 3; toast(`Hunt on: ${hunt.K.cfg.name} is coming`);
 }
 function huntTurnOver(why) {
@@ -1912,7 +1929,7 @@ function hud(dt) {
   // (testing readouts: in kaiju mode, the kaiju's speed)
   { const v = mmode ? muffy.speed : kmode ? kaiju.speed : H.vel.length(); setT('spd', Math.round(v * 3.6) + ' km/h · ' + Math.round(v) + ' m/s'); setT('fps', Math.round(1000 / rawMs) + ' fps'); }
   setT('alt', Math.round(H.pos.y - groundHeight(H.pos.x, H.pos.z)) + ' m');
-  setT('mbig', mmode ? [muffy.size === '40m' ? `40 m · ${Math.max(0, Math.ceil(muffy.bigT))} s` : '', mFruit ? `fruit ${mFruit}/${M_FRUIT_MAX}` : '', huntHud()].filter(Boolean).join(' · ') : '');
+  setT('mbig', mmode && muffy.ready ? [muffy.size === '40m' ? `40 m · ${Math.max(0, Math.ceil(muffy.bigT))} s` : '', mFruit ? `fruit ${mFruit}/${M_FRUIT_MAX}` : '', huntHud()].filter(Boolean).join(' · ') : '');
   const afford = UPG.filter((u) => lv(u.id) < u.costs.length && u.costs[lv(u.id)] <= wallet()).length;
   if (afford > lastAfford) toast('Upgrade ready. Press Tab.');
   lastAfford = afford;
