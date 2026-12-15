@@ -56,7 +56,7 @@ export class Audio {
     this.eqTop = c.createBiquadFilter(); this.eqTop.type = 'lowpass'; this.eqTop.Q.value = 0.5;
     this.master.connect(this.eqDip); this.eqDip.connect(this.eqTop); this.eqTop.connect(comp); // final sum: main mix + hurricane bus meet here, then a hard limiter just under full scale (no clipping)
     this.sum = c.createGain(); this.lim = c.createDynamicsCompressor(); this.lim.knee.value = 0; this.lim.ratio.value = 20; this.lim.attack.value = 0.002; this.lim.release.value = 0.15;
-    comp.connect(this.sum); this.sum.connect(this.lim);
+    comp.connect(this.sum); this.duck = c.createGain(); this.sum.connect(this.duck); this.duck.connect(this.lim); // duck: the whole game mix, lowered under the elevator music
     // safety: linear to 0.8, then a soft knee that never passes 0.98 (catches the few ms the limiter lets through)
     const sc0 = c.createWaveShaper(), sn = 2049, scv = new Float32Array(sn);
     for (let i = 0; i < sn; i++) { const x = (i / (sn - 1)) * 4 - 2, ax = Math.abs(x); scv[i] = Math.sign(x) * (ax <= 0.8 ? ax : 0.8 + 0.18 * Math.tanh((ax - 0.8) / 0.18)); }
@@ -409,10 +409,11 @@ export class Audio {
   // four bars round (F maj7, D min9, G min7, C9) at 96 bpm, until switched off
   elevator(on) {
     const c = this.ctx; if (!c) return;
-    if (!on) { const E = this.elev; if (!E) return; this.elev = null; clearInterval(E.iv); E.g.gain.setTargetAtTime(0, c.currentTime, 0.25); setTimeout(() => E.g.disconnect(), 2500); return; }
+    if (!on) { const E = this.elev; if (!E) return; this.elev = null; clearInterval(E.iv); E.g.gain.setTargetAtTime(0, c.currentTime, 0.25); this.duck.gain.setTargetAtTime(1, c.currentTime + 0.3, 0.4); setTimeout(() => E.g.disconnect(), 2500); return; }
     if (this.elev) return;
     const g = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(g);
-    g.gain.value = 0; g.gain.setTargetAtTime(0.5, c.currentTime, 0.3); g.connect(this.realMaster || this.master);
+    g.gain.value = 0; g.gain.setTargetAtTime(this.vol, c.currentTime, 0.3); g.connect(this.lim);
+    this.duck.gain.cancelScheduledValues(c.currentTime); this.duck.gain.setTargetAtTime(0.12, c.currentTime, 0.2); // (the game mix sinks to about -18 dB while it plays)
     const E = this.elev = { g, step: 0, t: c.currentTime + 0.12 }, e8 = 60 / 96 / 2;
     const tone = (m, t, dur, gain, type = 'sine') => {
       const o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12);
@@ -425,9 +426,9 @@ export class Audio {
     E.iv = setInterval(() => {
       while (E.t < c.currentTime + 0.3) {
         const i = E.step % 32, bar = (i / 8) | 0, k = i % 8, t = E.t;
-        if (k === 0 || k === 3 || k === 6) for (const m of CH[bar]) keys(m, t, k === 6 ? 0.5 : 0.35, 0.028);
-        if (k === 0 || k === 4) tone(BASS[bar][k ? 1 : 0], t, 0.5, 0.12, 'triangle');
-        if (MEL[bar][k]) keys(MEL[bar][k], t, 0.42, 0.06);
+        if (k === 0 || k === 3 || k === 6) for (const m of CH[bar]) keys(m, t, k === 6 ? 0.5 : 0.35, 0.06);
+        if (k === 0 || k === 4) tone(BASS[bar][k ? 1 : 0], t, 0.5, 0.22, 'triangle');
+        if (MEL[bar][k]) keys(MEL[bar][k], t, 0.42, 0.13);
         E.step++; E.t += e8;
       }
     }, 40);
