@@ -519,13 +519,13 @@ export class Audio {
     this.burst(0.05, 1500 * r, 0.22 * G, 'bandpass', 2.5, t, 0.002, this.noise, this.panTo(pan * 0.6));
     this.burst(0.12, 300, 0.3 * G, 'lowpass', 0.7, t, 0.005, this.brown, this.panTo(pan * 0.6));
   }
-  // a Cannon fist landing on a kaiju: a hard, slappy thwack with a short low body behind it
+  // a Cannon fist landing on a kaiju: a soft, heavy, meaty slap (a side of beef being hit), all noise, no pitch
   thwack(k = 1, dist = 100, pan = 0) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 0.9 * Math.min(1.5, k) * (0.4 + 0.6 * far), r = 0.9 + Math.random() * 0.2;
-    this.burst(0.07, 2200 * r, 0.9 * G, 'bandpass', 1.2, t, 0.001, this.noise, this.panTo(pan));
-    this.thump(320 * r, 85, 0.1, 0.8 * G, t);
-    this.thump(90, 40, 0.28, 0.6 * G, t + 0.01);
+    const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 0.9 * Math.min(1.5, k) * (0.4 + 0.6 * far), r = 0.85 + Math.random() * 0.3, pn = this.panTo(pan);
+    this.burst(0.05, 1100 * r, 0.7 * G, 'lowpass', 0.5, t, 0.001, this.noise, pn); // (the slap of skin)
+    this.burst(0.09, 550 * r, 0.6 * G, 'bandpass', 0.6, t + 0.004, 0.002, this.brown, pn); // (the wet smack)
+    this.burst(0.22, 180 * r, 1.1 * G, 'lowpass', 0.5, t + 0.006, 0.004, this.brown, pn); // (the dead weight taking it)
   }
   // a deep, long rumble from under the water
   rumble(dur = 5, dist = 200) {
