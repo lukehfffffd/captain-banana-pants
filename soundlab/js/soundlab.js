@@ -77,7 +77,7 @@ btn('Play', () => audio.hit(hitN)), btn('Rapid smashing', () => { clearTimeout(s
       ? 'max-width:760px;margin:0 auto;color:#eee;font:13px system-ui,sans-serif;padding:16px;'
       : 'position:fixed;top:10px;right:10px;width:360px;max-height:calc(100vh - 20px);overflow:auto;z-index:99;background:rgba(20,22,26,.94);color:#eee;font:12px system-ui,sans-serif;padding:10px 12px;border-radius:8px;';
     const head = document.createElement('div');
-    head.innerHTML = standalone ? '<h2 style="margin:0 0 4px;color:#ffd84a">Captain Cavendish sound lab</h2><div style="opacity:.7;margin-bottom:8px">Every sound in the game. Sliders change it live; press Play to hear it. When it sounds right, Copy settings and paste them back.</div>' : '<b>Sound lab</b> <span style="opacity:.6">(` to close)</span>';
+    head.innerHTML = standalone ? '<h2 style="margin:0 0 4px;color:#ffd84a">Captain Banana Pants sound lab</h2><div style="opacity:.7;margin-bottom:8px">Every sound in the game. Sliders change it live; press Play to hear it. When it sounds right, Copy settings and paste them back.</div>' : '<b>Sound lab</b> <span style="opacity:.6">(` to close)</span>';
     el.append(head);
     const top = document.createElement('div'); const msg = document.createElement('span'); msg.style.cssText = 'margin-left:6px;opacity:.7;';
     top.append(

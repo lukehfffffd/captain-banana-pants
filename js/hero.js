@@ -1,4 +1,4 @@
-// hero.js: Captain Cavendish. A real banana in blue budgie smugglers, one peel strip down as his cape.
+// hero.js: Captain Banana Pants. A real banana in blue budgie smugglers, one peel strip down as his cape.
 import * as THREE from 'three';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _r = new THREE.Vector3(), _d = new THREE.Vector3();

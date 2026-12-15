@@ -197,6 +197,7 @@
 - v6.56: Tab menu: "TeMuffy: all forms" unlocks Pulse, Boulder and Tempest and keeps them across reloads (testing cheat; 9 as TeMuffy resets).
 - v6.57: elevator music routed past the game mix (after the compressor) and louder; the game mix ducks to ~-18 dB while it plays. TeMuffy grows/shrinks with a ~1 s root-scale swell (camera follows). Boulder hits kaiju body spheres, tail included (flip and flatten). Small-Boulder flip swings the camera out ~150 m onto the kaiju for ~4 s. Hunt-find roar is the plain roar (no scream). Indoors at 2 m: toast "Elevate yourself! (jump)".
 - v6.58: TeMuffy strikes in mid-air (punches, charged punch, headbutt; every form but Boulder, both sizes): the strike cuts into the jump, then the jump pose resumes and he lands with the usual stomp. A mid-air charged punch skips its ground shockwave.
+- v6.59: hero renamed Captain Banana Pants (title, intro, key bars, toasts, README). Banana stands (assets/bananastand.json + -buf.txt, 2.5x = 10 m): Southbank promenade by Eureka (30, 600) facing the river; Fitzroy Gardens (1056, -62) at the end of a 5 m gravel path winding up from the Burj, tree-lined. Touching one as the hero opens the Tab menu (re-arms once he steps away). TeMuffy mid-air parry: a kaiju blow landing during an air strike is turned (no throw) and the kaiju reels.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

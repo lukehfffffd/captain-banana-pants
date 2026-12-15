@@ -1,4 +1,4 @@
-# Captain Cavendish: Melbourne Smash
+# Captain Banana Pants: Melbourne Smash
 
 A 3D browser destruction game in three.js. You play a banana superhero smashing a Melbourne-CBD-like city (Hoddle Grid, the Yarra, Docklands, Southbank). Buildings have structural interiors and collapse by load path: floors pancake, sections tip and break into tumbling, crumbling chunks.
 

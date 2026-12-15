@@ -532,6 +532,19 @@ export function tramLanes() {
 }
 
 // Decorative scatter: trees
+// Captain Banana Pants's banana stands: touch one and the upgrades open. One on the Southbank promenade by Eureka
+// (facing the river), one in Fitzroy Gardens at the end of a gravel path that winds up from the Burj, lined with trees.
+export const BANANA_STANDS = [{ x: 30, z: 600, face: Math.PI }, { x: 1056, z: -62, face: 0 }];
+export const FITZ_PATH = (() => {
+  const P = [[1080, 192], [1098, 130], [1068, 64], [1088, 4], [1060, -44]], out = [];
+  // (a Catmull-Rom curve through those points, a point every ~4 m)
+  for (let k = 0; k < P.length - 1; k++) {
+    const a = P[Math.max(0, k - 1)], b = P[k], c = P[k + 1], d = P[Math.min(P.length - 1, k + 2)], n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 4);
+    for (let i = 0; i < n; i++) { const t = i / n, t2 = t * t, t3 = t2 * t, f = (j) => 0.5 * (2 * b[j] + (-a[j] + c[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (-a[j] + 3 * b[j] - 3 * c[j] + d[j]) * t3); out.push([f(0), f(1)]); }
+  }
+  out.push(P[P.length - 1]); return out;
+})();
+const nearPath = (x, z, r) => FITZ_PATH.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < r * r);
 export function genScatter(seed = 99) {
   const R = mulberry(seed);
   const trees = [], houses = [];
@@ -572,6 +585,12 @@ export function genScatter(seed = 99) {
   for (let k = 0; k < PROMENADE.length - 1; k++) {
     const [ax, az] = PROMENADE[k], [bx, bz] = PROMENADE[k + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
     for (let t = 6; t < L; t += 16) { const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L; if (Math.abs(z) < 22) continue; trees.push([x + nx * 9, z + nz * 9, 0.75], [x - nx * 9, z - nz * 9, 0.75]); }
+  }
+  // (clear round the stands and off the path; then the path's own avenue: a tree each side every ~16 m)
+  for (let i = trees.length - 1; i >= 0; i--) { const [x, z] = trees[i]; if (nearPath(x, z, 6) || BANANA_STANDS.some((b) => Math.hypot(b.x - x, b.z - z) < 16)) trees.splice(i, 1); }
+  for (let i = 2; i < FITZ_PATH.length - 3; i += 4) {
+    const [ax, az] = FITZ_PATH[i - 1], [bx, bz] = FITZ_PATH[i + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L, nz = (bx - ax) / L, [x, z] = FITZ_PATH[i];
+    trees.push([x + nx * 8, z + nz * 8, 0.85], [x - nx * 8, z - nz * 8, 0.85]);
   }
   return { trees, houses };
 }
