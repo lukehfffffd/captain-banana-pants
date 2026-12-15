@@ -17,9 +17,12 @@ export const STRIKE = { smashLeft: [[0.06, 0.22], [0.41, 0.57]], smashRight: [[0
 const IMPACT = { headbutt: 0.672, chargeUpPunch: 1.725, powerJumpStomp: 1.38 };
 // (the flight: 800 m, its frames played at 0.35x, so ~1.5 s in the air at ~530 m/s)
 export const BALL = { launch: 1.2, impact: 1.725, dist: 800, ts: 0.35 };
-// the one-two: a click once a smash's first swing has passed (clip s) cuts into the other arm's, a little quicker;
-// a click before that waits for it. Mashed, ~6 punches a second, each able to land.
-const COMBO_AT = 0.2, COMBO_TS = 1.25;
+// the one-two: a click once a smash's first swing has passed (clip s) cuts into the other arm's at double speed;
+// a click before that waits for it. Mashed, ~10 punches a second, each able to land.
+const COMBO_AT = 0.16, COMBO_TS = 2.0;
+// the cannonball's wind-up, held like the kaiju's charged punch: the crouch stops at 1.0 s and fills over 3 s; the
+// flight goes 30% of the way on a quick hold, all 800 m on a full one
+export const HOLD = { at: 1.0, full: 3, min: 0.3 };
 // body spheres (bone, radius m, offset from the bone in its own frame): what he hits the city and the kaiju with.
 // Chassis and head are boxes ~20 m and ~26 m on a side; the legs are short posts; three points down each arm.
 const SPH = [['Chassis', 14, [0, 13, 0]], ['Head', 13, [0, 13, 0]], ['Leg_L', 5, [0, -6, 0]], ['Leg_R', 5, [0, -6, 0]],
@@ -83,7 +86,7 @@ export class Cannon {
     this.cur = a; return a;
   }
   // a move: idle loops (dance, peacock) give way to anything; in the air, a smash or headbutt cuts into the jump
-  move(key, ts = 1) {
+  move(key, ts = 1, hold = false) {
     if (!this.m || this.state !== 'play') return false;
     if (/^smash/.test(key) && /^smash/.test(this.act?.key)) {
       key = this.act.key === 'smashLeft' ? 'smashRight' : 'smashLeft'; // (a combo always swaps arms)
@@ -99,7 +102,16 @@ export class Cannon {
     const loop = LOOP.has(key), a = this.play(key, !loop, ts, 0.12); if (!a) return false;
     // (the cannonball is named apart from the kaiju's charged push, whose lunge must not smash: his whole body does)
     this.act = { key, name: key === 'chargeUpPunch' ? 'cannonball' : key, a, done: false, loop, hitK: new Set() };
+    if (key === 'chargeUpPunch') Object.assign(this.act, { holding: hold, charge: 0, pow: hold ? HOLD.min : 1 });
     return true;
+  }
+  // let go of the wind-up: the power is set by how long it was held
+  release() {
+    const A = this.act; if (!A?.holding) return false;
+    A.holding = false; A.pow = HOLD.min + (1 - HOLD.min) * Math.min(1, A.charge / HOLD.full); return true;
+  }
+  // the wind-up's fill, 0..1 (-1: not winding up)
+  get charge() { const A = this.act; return A?.holding ? Math.min(1, A.charge / HOLD.full) : -1;
   }
   smash(key, ts) {
     const air = this.act?.air || this.air, a = this.play(key, true, ts, 0.05); if (!a) return false;
@@ -128,8 +140,9 @@ export class Cannon {
       // the cannonball: aimed while he crouches, then fired straight ahead; the clip moves nothing, so the flight is here
       const t = A.a.time;
       if (t < BALL.launch && want) { let d = Math.atan2(mx, mz) - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); this.face += Math.max(-2 * dt, Math.min(2 * dt, d)); }
-      const fly = t >= BALL.launch && t < BALL.impact; A.a.timeScale = fly ? BALL.ts : 1;
-      this.speed = fly ? (BALL.dist / (BALL.impact - BALL.launch)) * BALL.ts : 0;
+      if (A.holding) { A.charge += dt; if (t >= HOLD.at) A.a.time = HOLD.at; }
+      const fly = t >= BALL.launch && t < BALL.impact; A.a.timeScale = A.holding && t >= HOLD.at ? 0 : fly ? BALL.ts : 1;
+      this.speed = fly ? (BALL.dist * A.pow / (BALL.impact - BALL.launch)) * BALL.ts : 0;
       this.x += Math.sin(this.face) * this.speed * dt; this.z += Math.cos(this.face) * this.speed * dt;
     } else if (this.air) {
       // (in the air: the velocity follows the keys, gently; he turns to the way he flies)

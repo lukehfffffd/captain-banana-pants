@@ -875,19 +875,22 @@ function stepCannon(dt) {
   const r = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
   const x0 = cannon.x, z0 = cannon.z;
+  // holding the button past 0.3 s starts the cannonball's wind-up (from the ground, when he's free); letting go fires it
+  if (lmb && lmbT > 0.3 && !cannon.air && !menuOpen && (!cannon.act || cannon.act.loop)) cannon.move('chargeUpPunch', 1, true);
+  // (his damage follows Boulder's rules: the buildings he hits crumble away 60 s after the last blow)
+  city.smashTag = true;
   cannon.update(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'));
   // the body meets the city as a kaiju's does (the same sweep, run as him): limbs moving fast smash what they pass
   // through (a windmilling arm, the legs and chassis in the cannonball), the chassis and legs walking into a
   // building break it
   const prev = kaiju; kaiju = cannon; try { kSphereHits(dt, x0, z0); } finally { kaiju = prev; }
-  cStrikes(); cPredetail();
+  cStrikes(); cPredetail(); city.smashTag = false;
   // the banana rides along unseen (sound and the rest of the game measure from H.pos)
   cannon.local(0, 40, 0, H.pos); H.vel.set(0, 0, 0);
 }
 // the first blow on a building turns it into pieces (buildDetail), a few ms each; the cannonball meets ~10 in half a
 // second, a run a few a second. So the buildings ahead are turned early, at most one a frame: the whole flight path
 // while he crouches (~1.2 s), and 1-2 s ahead of him at a run. (A detailed building looks the same until it's hit.)
-// (the same for a kaiju you play and a 40 m TeMuffy at speed)
 function cPredetail(C = cannon) {
   const A = C.act, crouch = C === cannon && A && A.key === 'chargeUpPunch' && A.a.time < BALL.launch;
   if (!crouch && C.speed < 25) return;
@@ -915,7 +918,7 @@ function cStrikes() {
 }
 function cStrike(K, key, at) {
   const dir = _kv.set(K.x - cannon.x, 0, K.z - cannon.z).normalize().add(cannon.fwd(_kd)).normalize().clone();
-  if (key === 'chargeUpPunch') { kStruck(K, dir, 'cannon', 1, at.clone()); toast(`Cannonball! ${K.cfg.name} goes flying`); }
+  if (key === 'chargeUpPunch') { kStruck(K, dir, 'cannon', cannon.act?.pow ?? 1, at.clone()); toast(`Cannonball! ${K.cfg.name} goes flying`); }
   else if (key === 'headbutt') kStruck(K, dir, 'push', 0.7, at.clone());
   else kStruck(K, dir, 'smash', 1.5, at.clone()); // (half a stagger each: a combo keeps it in reach to take the next)
 }
@@ -1260,7 +1263,7 @@ function kSmash(p, r, dir, k = 1, ry = r) {
   city.heroActing = true; const n = city.smash(p, r, dir, 2, 63, ry); city.heroActing = false;
   _kv.copy(dir || _kd.set(0, 0, 0)).multiplyScalar(30 * k);
   port.shove(p, r, _kv, 2 * k); traffic.hit(p, r * 1.2, dir); wrecks.hit(p, r * 1.2, dir);
-  if (n) { audio.hit(Math.min(6, n * 0.3)); shake = Math.max(shake, 0.3); }
+  if (n) { audio.hit(Math.min(6, n * 0.3), true); shake = Math.max(shake, 0.3); }
   return n;
 }
 // push: force on the building at p; enough of it and the building goes over whole
@@ -1402,7 +1405,7 @@ function kSphereHits(dt, x0, z0) {
       const R = TAIL_R[S.n] || S.r, L = S.p.distanceTo(S.q), n = Math.min(8, Math.max(1, Math.ceil(L / R)));
       for (let k = 1; k <= n; k++) {
         const p = _kp.copy(S.q).lerp(S.p, k / n);
-        if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { const kk = kDrag(); city.heroActing = true; const c = city.smash(p, R * 0.95, dir, kaiju.tailOn ? 2 : 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25)); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; kaiju.kb.multiplyScalar(0.97); } S.cd = 0.06; }
+        if (city.cellAt(p.x, p.y, p.z) || city.cellAt(p.x + dir.x * R, p.y, p.z + dir.z * R)) { const kk = kDrag(); city.heroActing = true; const c = city.smash(p, R * 0.95, dir, kaiju.tailOn ? 2 : 1); city.heroActing = false; if (c) { audio.hit(Math.min(5, c * 0.25), true); shake = Math.max(shake, 0.25); kaiju.speed *= 1 - Math.min(0.2, c * 0.004) * kk; kaiju.kb.multiplyScalar(0.97); } S.cd = 0.06; }
       }
     } else if (TRUNK.includes(S.n) && kaiju.speed > 0.5 && city.cellAt(S.p.x + kaiju.fwd(_kd).x * S.r, S.p.y, S.p.z + _kd.z * S.r)) {
       // walking into anything smashes it (pushing is for the mouse: click and hold)
@@ -1442,8 +1445,9 @@ function kStruck(B, dir, kind, power, p) {
   // (Cannon's cannonball: a tail launch and more, ~1.1 km, and no jumping over it)
   const push = kind === 'push', can = kind === 'cannon', tail = kind === 'tail' || can, R = Math.random();
   // knockback (m/s) and lift: a push throws it up to ~200 m with the charge; a tail swipe launches it ~800 m, tumbling
-  const v = push ? 60 + 190 * Math.min(1.2, power) : tail ? (can ? 340 : 320) + 40 * R : 12 * power, // (a punch only rocks it back: combos keep landing)
-    vy = push ? 30 : tail ? (can ? 155 : 150) + 25 * R : 0; // (a tail launch: ~800 m, ~130 m up; a full push ~200 m)
+  const cs = can ? Math.sqrt(Math.min(1, power)) : 1; // (a part-charged cannonball throws it a shorter way: range ~ power)
+  const v = push ? 60 + 190 * Math.min(1.2, power) : tail ? ((can ? 340 : 320) + 40 * R) * cs : 12 * power, // (a punch only rocks it back: combos keep landing)
+    vy = push ? 30 : tail ? ((can ? 155 : 150) + 25 * R) * cs : 0; // (a tail launch: ~800 m, ~130 m up; a full push ~200 m)
   const d = _kd.set(dir.x, 0, dir.z); if (d.lengthSq() < 1e-4) B.fwd(d).negate(); d.normalize();
   B.kb.addScaledVector(d, v); if (push || tail) B.speed = 0; if (vy && !(B.cfg.climber && B.mode2 !== 'ground')) B.kbY = Math.max(B.kbY, vy); B.act = null; B.tailOn = false; if (B.ai) B.ai.cd = 0.8 + Math.random() * 0.6; // (knocked out of whatever it was doing)
   if (B.cfg.climber && B.mode2 !== 'ground') { // (the gecko is knocked off its wall, or on through the air)
@@ -1849,7 +1853,7 @@ canvas.addEventListener('mousedown', (e) => {
 addEventListener('mouseup', (e) => {
   if (e.button === 0) {
     if (lmb && started && !menuOpen && mmode) { if (performance.now() - kDown > 300) muffy.move('chargeUpPunch'); else muffy.move((kSide ^= 1) ? 'smashLeft' : 'smashRight'); }
-    else if (lmb && started && !menuOpen && cmode) { if (performance.now() - kDown > 300) cannon.move('chargeUpPunch'); else cannon.move((kSide ^= 1) ? 'smashLeft' : 'smashRight'); }
+    else if (lmb && started && !menuOpen && cmode) { if (!cannon.release() && performance.now() - kDown <= 300) cannon.move((kSide ^= 1) ? 'smashLeft' : 'smashRight'); } // (a hold winds up the cannonball in stepCannon)
     else if (lmb && started && !menuOpen && kmode) { const tap = performance.now() - kDown < 180 && (locked || dragMoved < 6); if (kaiju.act?.holding && tap) { kaiju.act = null; kPunch(); } else if (kaiju.act?.holding) kaiju.release(); else if (tap || locked || dragMoved < 6) kPunch(); } // (the charge starts on mouse-down; a quick tap turns it into a punch)
     else if (lmb && started && !menuOpen) {
       if (lv('charge') > 0 && lmbT > 0.2) punch(Math.min(1, lmbT / 1.2));
@@ -1910,7 +1914,7 @@ function smashAt(p, r, dir, fxl = 2, ry = r) {
     city.shatter(p, r * 1.8, dir, 0.25);
     fx.debris.push(p, r * 3, 14);
     frags.blast(p, r * 3, 10);
-    audio.hit(Math.min(6, n * 0.5)); lastSmashMs = performance.now(); // (no glass sound on smashes; this just marks when you last hit something, for the passing-glass tinkle)
+    audio.hit(Math.min(6, n * 0.5), true); lastSmashMs = performance.now(); // (no glass sound on smashes; this just marks when you last hit something, for the passing-glass tinkle)
   }
   return n;
 }
@@ -2162,8 +2166,8 @@ function hud(dt) {
   { const c = kaiju.cine; if (c !== hud.cine) { hud.cine = c; $('hud').style.opacity = c ? 0 : ""; } } // (the cutscene plays clean)
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   // the bar: every frame, it moves
-  const kc = !kmode ? -1 : kaiju.act?.holding ? Math.min(1, (kaiju.act.charge || 0) / 1.0) : kaiju.tailCool > 0 ? 1 - kaiju.tailCool / 10 : -1; // (the kaiju's wind-up and the tail's recharge use the same bar)
-  const charging = kc >= 0 || (!kmode && lv('charge') && lmb && lmbT > 0.1);
+  const kc = cmode ? cannon.charge : !kmode ? -1 : kaiju.act?.holding ? Math.min(1, (kaiju.act.charge || 0) / 1.0) : kaiju.tailCool > 0 ? 1 - kaiju.tailCool / 10 : -1; // (the kaiju's wind-up and the tail's recharge use the same bar)
+  const charging = kc >= 0 || (!kmode && !cmode && lv('charge') && lmb && lmbT > 0.1);
   if (charging !== hud.chg) { hud.chg = charging; $('chargeWrap').classList.toggle('on', !!charging); }
   { const w = charging ? Math.min(100, (kc >= 0 ? kc : lmbT / 1.2) * 100).toFixed(1) + '%' : '0%'; if (w !== hud.w) { hud.w = w; $('charge').style.width = w; } }
   // the readouts: ten times a second is plenty
@@ -2327,7 +2331,7 @@ function frame(now) {
   }
   audio.frame(sp, city.rumble, H.heat, city.flow, shardsWithMe);
   if (city.blocks.length) { let near = 1e9; for (const c of city.blocks) near = Math.min(near, c.pos.distanceTo(H.pos)); const fall = Math.max(0, 1 - near / 450); shake = Math.max(shake, Math.min(0.7, city.rumble * 0.004) * fall * fall); } // collapse rumble fades out by 450 m
-  lodT -= dt; if (lodT <= 0) { const bm = mmode && muffy.form === 2; city.lodNear = bm ? 250 : 380; city.lodFurn = bm ? 80 : 130; city.shadowFar = bm ? 180 : Infinity; city.lod(camera.position); lodT = 0.5; }
+  lodT -= dt; if (lodT <= 0) { const bm = (mmode && muffy.form === 2) || cmode; city.lodNear = bm ? 250 : 380; city.lodFurn = bm ? 80 : 130; city.shadowFar = bm ? 180 : Infinity; city.lod(camera.position); lodT = 0.5; }
   // adaptive resolution
   if (++frames % 60 === 0) {
     if (frameMs > 24 && dpr > 0.6) { dpr = Math.max(0.6, dpr - 0.1); resize(); }

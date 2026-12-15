@@ -136,9 +136,10 @@ export class Audio {
   setVolume(v) { this.vol = v; this.eqSet(); }
   // kaiju mode: the collapse bangs, booms, thunder and storm duck back and dull (as if heard from further off)
   // a big character (a kaiju, Cannon, TeMuffy at 40 m): the city's crashes sit back, and the damage hits (smash, debris,
-  // claps) go 60% down on top (dmg); collapses keep their level. The banana and a 2 m TeMuffy hear it all.
+  // claps) go 60% down on top (dmg); wall damage (city smash hits and debris) drops to 5% (wall); collapses keep
+  // their level. The banana and a 2 m TeMuffy hear it all.
   // bgK: floors and collapses, lower again
-  background(on) { this.dmg = on ? 0.4 : 1; this.bg = on ? 0.3 : 1; this.bgD = on ? 250 : 0; this.bgK = on ? 0.2 : 1; this.kEQ = on; this.eqSet(); }
+  background(on) { this.dmg = on ? 0.4 : 1; this.wall = on ? 0.05 : 1; this.bg = on ? 0.3 : 1; this.bgD = on ? 250 : 0; this.bgK = on ? 0.2 : 1; this.kEQ = on; this.eqSet(); }
   frame(speed, rumble, beam, flow = 0, shards = 0) {
     if (!this.ctx) return;
     this.eqSet();
@@ -213,15 +214,15 @@ export class Audio {
     g.gain.exponentialRampToValueAtTime(0.001, t + atk + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
   }
-  hit(n) {
+  hit(n, wall = false) {
     if (!this.ctx) return;
     const now = performance.now();
     if (now - this.lastHit < P('hit', 'gap')) return;
     this.lastHit = now;
-    const k = Math.min(1, 0.35 + n * 0.12);
+    const f = wall ? (this.wall ?? 1) : (this.dmg ?? 1), k = Math.min(1, 0.35 + n * 0.12) * f;
     if (P('hit', 'variant') > 0) { this.drywall(P('hit', 'variant'), k); return; }
     if (P('hit', 'legacy')) { this.burst(0.35, 700 + Math.random() * 900, 0.7 * k); this.thump(90, 40, 0.25, 0.6 * k); return; }
-    const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k * (this.bg ?? 1) * (this.dmg ?? 1);
+    const v = P('hit', 'vary'), r = () => 1 + (Math.random() * 2 - 1) * v, G = P('hit', 'gain') * k * (this.bg ?? 1);
     this.burst(P('hit', 'bodyDur') * r(), P('hit', 'bodyF') * r(), G, 'lowpass', P('hit', 'bodyQ'), undefined, 0, this.brown);
     const air = P('hit', 'airLo') + Math.random() * (P('hit', 'airHi') - P('hit', 'airLo')); // (a different treble edge on each smash)
     if (air > 0) this.burst(P('hit', 'airDur') * r(), P('hit', 'airF') * r(), G * air, 'lowpass', 0.7);
@@ -402,7 +403,7 @@ export class Audio {
     const now = performance.now();
     if (now - (this.lastDeb || 0) < P('debris', 'gap')) return;
     this.lastDeb = now;
-    const far = 1 / (1 + dist / 150), G = P('debris', 'gain') * (0.3 + 0.7 * far) * (0.6 + Math.random() * 0.6) * (this.dmg ?? 1);
+    const far = 1 / (1 + dist / 150), G = P('debris', 'gain') * (0.3 + 0.7 * far) * (0.6 + Math.random() * 0.6) * (this.wall ?? 1);
     this.burst(P('debris', 'dur') * (0.7 + Math.random() * 0.6), P('debris', 'f') * (0.6 + 0.4 * far) * (0.8 + Math.random() * 0.4), G, 'lowpass', 0.7, undefined, 0.005, this.brown, this.panTo(pan * 0.7));
     this.thump(P('debris', 'thumpF') * (0.8 + Math.random() * 0.4), 30, 0.2, P('debris', 'thump') * G);
   }
