@@ -864,16 +864,26 @@ const _mp = new THREE.Vector3();
 function mSmash(p, r, dir, d) { return kSmash(p, r, dir, d, Math.min(r, Math.max(0.5, p.y - muffy.y))); }
 const M_NEAR = [[0, 0.3, 0.18], [0, 0.6, 0.18], [0.22, 0.5, 0.1], [-0.22, 0.5, 0.1]], M_FEET = [[0, 0.05, 0.16], [0.1, 0.05, 0.1], [-0.1, 0.05, 0.1]];
 function muffyAt(h, pts) { for (const [x, y, z] of pts) { muffy.local(x * h, y * h, z * h, _mp); if (city.cellAt(_mp.x, _mp.y, _mp.z)) return _mp; } return null; }
-function kFlatten(K) {
-  K.flat = { t: 0 }; K.act = null; K.speed = 0; audio.hit(6); shake = Math.max(shake, 0.8); toast(`Flattened ${K.cfg.name}!`);
+const _fq = new THREE.Quaternion(), _fy = new THREE.Quaternion(), _fa = new THREE.Vector3(), _fs = new THREE.Matrix4(), _fm = new THREE.Matrix4();
+function kFlatten(K, D) {
+  K.flat = { t: 0, dx: D.x, dz: D.z }; K.act = null; K.speed = 0; audio.hit(6); shake = Math.max(shake, 0.8); toast(`Flattened ${K.cfg.name}!`);
 }
 function kFlatStep(dt) {
-  // (squashed to 7% in a tenth of a second, held flat, then a springy wobble back up)
+  // (knocked flat on his back along the ball's path, squashed to 7% against the road, held, sprung back, then up again)
   for (const K of [crest, cinder]) {
-    const F = K.flat; if (!F) continue; F.t += dt; let sy;
-    if (F.t < 0.1) sy = 1 - 0.93 * F.t / 0.1; else if (F.t < 2.5) sy = 0.07;
-    else if (F.t < 4) { const u = F.t - 2.5; sy = 1 - 0.93 * Math.exp(-3 * u) * Math.cos(10 * u); } else { sy = 1; K.flat = null; }
-    const sx = 1 + 0.4 * (1 - sy); K.root.scale.set(sx, sy, sx);
+    const F = K.flat; if (!F) continue; F.t += dt; const t = F.t, e = (u) => u * u * (3 - 2 * u), c = (u) => Math.min(1, Math.max(0, u));
+    let fall, sy;
+    if (t < 0.35) fall = (t / 0.35) ** 2; else if (t < 4.4) fall = 1; else fall = 1 - e(c((t - 4.4) / 0.6));
+    if (t < 0.25) sy = 1; else if (t < 0.4) sy = 1 - 0.93 * (t - 0.25) / 0.15; else if (t < 2.9) sy = 0.07;
+    else { const u = t - 2.9; sy = 1 - 0.93 * Math.exp(-3 * u) * Math.cos(10 * u); }
+    const R = K.root;
+    if (t >= 5) { K.flat = null; R.matrixAutoUpdate = true; R.scale.set(1, 1, 1); continue; }
+    // (the root's matrix by hand: squash in world space, about the road, after the fall)
+    R.matrixAutoUpdate = false; R.scale.set(1, 1, 1);
+    _fy.setFromAxisAngle(_fa.set(0, 1, 0), R.rotation.y); _fq.setFromAxisAngle(_fa.set(F.dz, 0, -F.dx), fall * Math.PI / 2).multiply(_fy);
+    const sx = 1 + 0.4 * (1 - sy), lift = 0.4 * BODY_R(K) * fall;
+    _fm.makeRotationFromQuaternion(_fq).premultiply(_fs.makeTranslation(0, lift, 0)).premultiply(_fs.makeScale(sx, sy, sx));
+    _fm.premultiply(_fs.makeTranslation(R.position.x, R.position.y, R.position.z)); R.matrix.copy(_fm); R.matrixWorldNeedsUpdate = true;
   }
 }
 function muffyProbe(h, wallsOnly = false) {
@@ -894,22 +904,13 @@ function muffyBody(dt, x0, z0) {
   }
   if (muffy.ball) {
     if ((mBodyT -= dt) > 0) return; mBodyT = 0.06;
-    // (the ball's true centre: the Boulder node, so a bounce carries it up off the roofs. It breaks only what it touches.)
     const R = muffy.rollR, c = muffy.ballCentre(new THREE.Vector3()), big = muffy.size === '40m';
-    if (muffy.speed > 3) {
-      const S = _kv.set(F.z, 0, -F.x);
-      for (const [f, sd, u] of [[0.95, 0, 0], [0.7, 0.6, 0], [0.7, -0.6, 0], [0.75, 0, -0.6]]) {
-        const q = c.clone().addScaledVector(F, f * R).addScaledVector(S, sd * R); q.y += u * R;
-        if (!city.cellAt(q.x, q.y, q.z)) continue;
-        const p = c.clone().addScaledVector(F, 0.45 * R), r = mR(0.55 * R);
-        kSmash(p, r, F, d, Math.min(r, Math.max(0.5, p.y - (c.y - R)))); muffy.speed *= 0.9; break;
-      }
-    }
+    if (muffy.speed > 20) kSmash(muffy.local(0, R, R * 0.6, new THREE.Vector3()), mR(R * 0.75), F, d);
     // (at 40 m he no longer bowls a kaiju over: he rolls it flat)
     if (big && muffy.speed > 8) for (const K of [crest, cinder]) {
       if (!K.ready || K.flat || (K.state !== 'play' && K.state !== 'stand')) continue;
       if (Math.hypot(K.x - c.x, K.z - c.z) > R + BODY_R(K) || c.y - R > K.root.position.y + 20) continue;
-      kFlatten(K);
+      kFlatten(K, F);
     }
     return;
   }
