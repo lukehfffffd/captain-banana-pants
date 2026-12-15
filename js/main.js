@@ -766,6 +766,7 @@ function muffyEnter() {
 }
 function muffyEnterHunt() { if (!hunt.on) huntToggle(); }
 function muffyExit() {
+  audio.elevator(false); if (muffy.riseTo != null) { muffy.y = muffy.riseTo; muffy.riseTo = null; }
   hunt.on = false; hunt.phase = 'off';
   mmode = false; muffy.act = null; muffy.speed = 0;
   // (the banana comes back beside him, a little above head height)
@@ -780,7 +781,7 @@ function muffyKey(code) {
   if (code === 'Digit0') { muffy.unlocked.fill(true); mFruit = M_FRUIT_MAX; toast('All forms unlocked, 5 fruit'); return; }
   if (code === 'KeyE') { muffyEat(); return; }
   if (code === 'KeyH') { huntToggle(); return; }
-  if (code === 'Space') muffy.move('jump');
+  if (code === 'Space') { if (!muffyRiseOut()) muffy.move('jump'); }
   if (code === 'KeyF') muffy.move('powerJumpStomp');
   if (code === 'KeyR') muffy.move('headbutt');
   if (code === 'Digit6' || code === 'Digit7') { if (muffy.act?.loop) muffy.act = null; muffy.move(code === 'Digit6' ? 'dance' : 'peacock'); }
@@ -950,7 +951,10 @@ function muffyBody(dt, x0, z0) {
     if (h < 10) {
       // (small and thrown, he bounces off a building: the side he hit turns his flight back, at half the speed)
       const T = muffy.toss, occ = (x, z) => [0.2, 0.5, 0.9].some((k) => city.cellAt(x, muffy.y + k * h, z));
-      if (!occ(muffy.x, muffy.z) || occ(x0, z0)) return; // (only going in from the open: thrown from inside a wreck, he flies on out)
+      if (!occ(muffy.x, muffy.z)) return;
+      // (Normal smashes his way through, a little slowed; the other forms bounce off, unless already inside a wreck)
+      if (muffy.form === 0) { mSmash(muffy.local(0, h / 2, 0, new THREE.Vector3()), mR(1.6), _kv.set(T.vx, 0, T.vz).normalize().clone(), 1); T.vx *= 0.9; T.vz *= 0.9; return; }
+      if (occ(x0, z0)) return;
       const bx = occ(muffy.x, z0), bz = occ(x0, muffy.z);
       if (bx || !bz) T.vx *= -0.5; if (bz || !bx) T.vz *= -0.5;
       muffy.x = x0; muffy.z = z0; audio.hit(1.5); fx.burstDust(muffy.local(0, h / 2, 0, _mv), 2, 3, 2);
@@ -968,7 +972,7 @@ function muffyBody(dt, x0, z0) {
     // (small, he rolls into a kaiju's feet and flips it onto its head)
     if (!big && muffy.speed > 8) for (const K of [crest, cinder]) {
       if (!K.ready || K.flat || K.flip || K.state !== 'play' || Math.hypot(K.x - c.x, K.z - c.z) > 0.6 * BODY_R(K) + R) continue;
-      kFlip(K, F);
+      kFlip(K, F, c);
     }
     // (at 40 m he no longer bowls a kaiju over: he rolls it flat)
     if (big && muffy.speed > 8) for (const K of [crest, cinder]) {
@@ -989,6 +993,8 @@ function muffyBody(dt, x0, z0) {
   if (muffy.form === 0 || h < 10) {
     // (every frame: the good guy must not sink in before he bounces. Small, only wall panels stop him.)
     const p = muffyProbe(h, h < 10); if (!p) return;
+    // (indoors, small: the wall gives way as he walks into it, barely slowing him; outside, walls still stop him)
+    if (h < 10 && mIndoors()) { mSmash(p.clone(), mR(1.4), F, 1); muffy.speed *= 0.97; return; }
     // (he slides along a wall at his side; only what's straight ahead stops him, with a small bounce back)
     const ax = muffy.x - p.x, az = muffy.z - p.z, al = Math.hypot(ax, az) || 1, nx = ax / al, nz = az / al;
     const mx = muffy.x - x0, mz = muffy.z - z0, into = mx * nx + mz * nz;
@@ -1006,7 +1012,12 @@ function muffyBody(dt, x0, z0) {
 }
 function stepMuffy(dt) {
   // (Crestback and Cinder: held still, so you can play)
-  for (const K of [crest, cinder]) if (K.ready && K.state === 'play' && !(hunt.on && K === hunt.K) && !K.flip) K.control(dt, 0, 0, false, K.face);
+  for (const K of [crest, cinder]) {
+    if (!K.ready || K.state !== 'play' || (hunt.on && K === hunt.K && hunt.phase !== 'thrown') || K.flip || K.flat) continue;
+    // (not hunting: it dances and struts rather than standing about)
+    if (!K.act && (K.danceT = (K.danceT ?? 1) - dt) <= 0) { K.move(Math.random() < 0.5 ? 'dance' : 'peacock'); K.danceT = 0.5 + Math.random() * 1.5; }
+    K.control(dt, 0, 0, false, K.face);
+  }
   if (!muffy.ready || muffy.state !== 'play') return;
   stepHunt(dt); muffyTraffic(dt);
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -1394,6 +1405,19 @@ function huntTurnOver(why) {
   const O = other(hunt.K); if (huntOK(O)) hunt.K = O;
   hunt.phase = 'wait'; hunt.t = 0; toast(`${why ? why + ' ' : ''}${hunt.K.cfg.name} takes up the hunt`);
 }
+// small TeMuffy indoors: a floor or roof over his head. Space then takes him straight up through it all to the roof
+// (stuck inside after a throw, he is never trapped); in a building of 10 floors or more, to elevator music.
+function mIndoors() { return muffy.size === '2m' && city.cellAt(muffy.x, muffy.y + muffy.h + 1.2, muffy.z) ? city.hitB : null; }
+function muffyRiseOut() {
+  if (muffy.toss || muffy.air || muffy.riseTo != null || muffy.switching) return false;
+  const b = mIndoors(); if (!b) return false;
+  const top = muffyFloor(muffy.x, muffy.z, 1e5, muffy.h); if (top < muffy.y + 2) return false;
+  const floors = b.ny || Math.round(b.H / b.ch), d = top - muffy.y;
+  muffy.rise(top, Math.max(6, d / 12)); if (floors >= 10) audio.elevator(true);
+  toast(floors >= 10 ? `Going up… ${floors} floors` : 'Up and out');
+  return true;
+}
+muffy.onRiseEnd = () => { audio.elevator(false); };
 // small TeMuffy in the road: a moving car or tram that touches him knocks him flying, like a kaiju's blow
 let mCarT = 0; const _mc = new THREE.Vector3();
 function muffyTraffic(dt) {
@@ -1426,30 +1450,20 @@ function mHitKaiju(p, r, F, kind, power) {
 }
 // small Boulder rolls into a kaiju's feet: it goes up and over, onto its head, limp, then flops back onto its feet
 const _fpA = new THREE.Vector3(), _fpQ = new THREE.Quaternion(), _fpY = new THREE.Quaternion();
-function kFlip(K, D) {
-  K.root.updateMatrixWorld(); let hk = 20; for (const S of K.sph || []) hk = Math.max(hk, S.p.y - K.root.position.y);
-  K.flip = { t: 0, dx: D.x, dz: D.z, hk }; K.act = null; K.speed = 0; K.ragKick(1); K.hitsTaken++;
+function kFlip(K, D, p) {
+  // launched, with a spin from where the ball struck (low: feet forward, head back), limp from the first frame
+  K.act = null; K.speed = 0; K.kb.set(D.x, 0, D.z).multiplyScalar(14); K.kbY = Math.max(K.kbY, 100); K.tumble = 1; K.flungT = 3;
+  K.ragSpin(p, D, 6); K.play('idle', 0.15, 0); K.flip = { t: 0 }; K.hitsTaken++;
   audio.hit(5); shake = Math.max(shake, 0.6); toast(`Flipped ${K.cfg.name}!`);
 }
-function kFlipStep(dt) {
-  for (const K of [crest, cinder]) {
-    const F = K.flip; if (!F) continue; F.t += dt; const t = F.t, e = (u) => u * u * (3 - 2 * Math.min(1, Math.max(0, u)));
-    let a, air = 0;
-    if (t < 0.9) { a = Math.PI * e(t / 0.9); air = 30 * Math.sin(Math.PI * t / 0.9); } else if (t < 2.3) { a = Math.PI; if (t < 1.0) K.ragKick(0.8); } else if (t < 3) a = Math.PI + Math.PI * e((t - 2.3) / 0.7); else a = 2 * Math.PI;
-    const R = K.root;
-    if (t >= 3) { K.flip = null; R.matrixAutoUpdate = true; continue; }
-    R.matrixAutoUpdate = false;
-    _fpY.setFromAxisAngle(_fpA.set(0, 1, 0), R.rotation.y); _fpQ.setFromAxisAngle(_fpA.set(F.dz, 0, -F.dx), a).multiply(_fpY);
-    const lift = F.hk * 0.5 * (1 - Math.cos(a)) + air;
-    R.matrix.compose(_fpA.set(R.position.x, R.position.y + lift, R.position.z), _fpQ, _kv.set(1, 1, 1)); R.matrixWorldNeedsUpdate = true;
-  }
-}
+function kFlipStep(dt) { for (const K of [crest, cinder]) if (K.flip && (K.flip.t += dt) > 0.5 && K.lift <= 0) K.flip = null; }
 function stepHunt(dt) {
   if (!hunt.on) return;
   let K = hunt.K; if (!huntOK(K) && K?.state !== 'sleep') { const O = other(K); if (huntOK(O)) hunt.K = K = O; else return; }
   if (hunt.phase === 'thrown') { if (!muffy.toss) huntTurnOver(); return; }
   if (K.flat || K.flip || K.state === 'sleep') { if (hunt.phase !== 'wait') huntTurnOver(`${K.cfg.name} is down!`); return; }
   if (K.state === 'stand') K.enter();
+  if (K.act && (K.act.name === 'dance' || K.act.name === 'peacock')) K.act = null; // (back to the hunt)
   const ai = hunt.ai; ai.cd -= dt;
   const dx = muffy.x - K.x, dz = muffy.z - K.z, d = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz);
   let mx = 0, mz = 0, run = false, face = K.face;

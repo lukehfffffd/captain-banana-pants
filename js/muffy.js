@@ -39,7 +39,7 @@ export class Muffy {
     // the toss, and a little shove (a bounce off a wall, a stagger)
     this.toss = null; this.push = new THREE.Vector2();
     // flight: vertical speed, airborne, the velocity steered in the air; whether Space is held (set by the game)
-    this.vy = 0; this.air = false; this.av = new THREE.Vector2(); this.jumpHeld = false; this.floorAt = null;
+    this.vy = 0; this.air = false; this.av = new THREE.Vector2(); this.jumpHeld = false; this.floorAt = null; this.riseTo = null; this.riseV = 0; this.onRiseEnd = null;
     // seconds left at 40 m (2 m is his own size; a kaiju's blow makes him big, or adds time)
     this.bigT = 0;
   }
@@ -119,7 +119,7 @@ export class Muffy {
   }
   // show the given build (2m / 40m), keeping place, facing and form
   async setSize(size) {
-    if (this.busy) return; this.busy = true;
+    if (this.busy) return; this.busy = true; if (this.riseTo != null) { this.riseTo = null; this.onRiseEnd?.(); }
     try {
       const M = await this.load(size);
       if (this.m !== M) {
@@ -170,7 +170,7 @@ export class Muffy {
     const d = Math.hypot(dx, dz) || 1, v = Math.sqrt((dist * TOSS_G) / Math.sin(Math.PI / 3));
     this.toss = { vx: (dx / d) * v * Math.cos(Math.PI / 6), vz: (dz / d) * v * Math.cos(Math.PI / 6), t: 0, dur: (2 * v * Math.sin(Math.PI / 6)) / TOSS_G };
     this.vy = v * Math.sin(Math.PI / 6); this.air = true;
-    this.act = null; this.target = null; this.speed = 0; this.rolling = false; this.pivot.scale.set(1, 1, 1);
+    this.act = null; this.target = null; this.speed = 0; this.rolling = false; this.pivot.scale.set(1, 1, 1); if (this.riseTo != null) { this.riseTo = null; this.onRiseEnd?.(); }
     // (held in the jump's take-off pose while he flies; the ball just flies)
     if (!this.ball) { const n = PRE[this.form] + 'jump', a = this.play(n, true); if (a) { a.time = this.m.air[n]?.t0 ?? 0.2; a.paused = true; } }
     const hc = this.h / 2; this.pivot.position.y = hc; this.m.scene.position.y = -hc;
@@ -186,11 +186,14 @@ export class Muffy {
       else b.rotation.set(b.rotation.x * (1 - k), b.rotation.y * (1 - k), b.rotation.z * (1 - k)); }
   }
   // the surface under him: the ground (or the water he wades in), or a roof below his feet (set by the game)
+  // straight up to height `to`, at v m/s, ignoring what's in the way (he holds still meanwhile)
+  rise(to, v) { this.riseTo = to; this.riseV = v; this.act = null; this.speed = 0; this.air = false; this.vy = 0; this.av.set(0, 0); this.play(PRE[this.form] + 'idle'); }
   floor(yTop) { return this.floorAt ? this.floorAt(this.x, this.z, yTop, this.h) : 0; }
   // gravity for the jump now under way
   jumpG(J, sup) { if (sup) return SUPER_G; if (this.h <= 10 && this.m.ex.baseHeight <= 10) return J.gClip; return this.form === 3 ? TEMPEST_G : JUMP_G; }
   update(dt, mx = 0, mz = 0, run = false) {
     const M = this.m; if (!M || this.state === 'hidden') return;
+    if (this.riseTo != null) { mx = mz = 0; this.speed = 0; }
     if (this.toss) {
       const T = this.toss; T.t += dt;
       const yPrev = this.y; this.x += T.vx * dt; this.z += T.vz * dt; this.y += this.vy * dt; this.vy -= TOSS_G * dt;
@@ -248,6 +251,11 @@ export class Muffy {
     // height: on the ground he follows it (a step up of a tenth of his height at most); off an edge, or launched, he
     // falls, and lands on whatever is under him, a street or a roof
     const step = this.h * 0.1;
+    if (this.riseTo != null) {
+      // rising up through a building to its roof (stuck inside: Space): straight up, through everything, then he stands
+      this.y = Math.min(this.riseTo, this.y + this.riseV * dt); this.air = false; this.vy = 0;
+      if (this.y >= this.riseTo) { this.riseTo = null; this.onRiseEnd?.(); }
+    } else {
     if (!this.air) { const f = this.floor(this.y + step); if (f < this.y - step) { this.air = true; this.vy = 0; this.av.set(Math.sin(this.face) * this.speed, Math.cos(this.face) * this.speed); } else this.y = f; }
     if (this.air) {
       const g = A?.g || (big ? JUMP_G : 30), yPrev = this.y; this.vy -= g * dt; this.y += this.vy * dt;
@@ -265,6 +273,7 @@ export class Muffy {
         const fx = Math.sin(this.face), fz = Math.cos(this.face); this.speed = Math.max(0, this.av.x * fx + this.av.y * fz);
         if (J && A.phase === 'air') { A.phase = 'land'; A.a.paused = false; A.a.time = J.t1; A.a.timeScale = big ? 0.6 : 1; A.done = true; this.onLand?.(A.key, A); }
       }
+    }
     }
     // the loop: idle, walk or run (a roll for the ball), timed to the ground speed
     if (!this.switching && !this.air && (!A || A.loop) && !(A && A.loop && !want)) {

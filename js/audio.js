@@ -405,6 +405,33 @@ export class Audio {
   }
   // the AI kaiju's wrecking, heard muffled: while muffleOn() is in force, every sound that would go to the master
   // bus goes instead through two lowpasses (~260 and ~420 Hz) at 3/4 level: the low end of it only, as if far off
+  // elevator music (TeMuffy rising through a tall building): a soft bossa loop, e-piano chords, bass and a tune,
+  // four bars round (F maj7, D min9, G min7, C9) at 96 bpm, until switched off
+  elevator(on) {
+    const c = this.ctx; if (!c) return;
+    if (!on) { const E = this.elev; if (!E) return; this.elev = null; clearInterval(E.iv); E.g.gain.setTargetAtTime(0, c.currentTime, 0.25); setTimeout(() => E.g.disconnect(), 2500); return; }
+    if (this.elev) return;
+    const g = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(g);
+    g.gain.value = 0; g.gain.setTargetAtTime(0.5, c.currentTime, 0.3); g.connect(this.realMaster || this.master);
+    const E = this.elev = { g, step: 0, t: c.currentTime + 0.12 }, e8 = 60 / 96 / 2;
+    const tone = (m, t, dur, gain, type = 'sine') => {
+      const o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12);
+      a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(gain, t + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(a); a.connect(lp); o.start(t); o.stop(t + dur + 0.05);
+    };
+    const keys = (m, t, dur, gain) => { tone(m, t, dur, gain); tone(m + 12, t, dur * 0.3, gain * 0.22); };
+    const CH = [[53, 57, 60, 64], [50, 53, 57, 60, 64], [55, 58, 62, 65], [52, 58, 62, 67]], BASS = [[41, 48], [38, 45], [43, 50], [36, 43]];
+    const MEL = [[72, 0, 69, 72, 0, 76, 74, 0], [72, 0, 69, 65, 0, 67, 69, 0], [70, 0, 67, 70, 0, 74, 72, 0], [70, 69, 0, 67, 0, 64, 65, 0]];
+    E.iv = setInterval(() => {
+      while (E.t < c.currentTime + 0.3) {
+        const i = E.step % 32, bar = (i / 8) | 0, k = i % 8, t = E.t;
+        if (k === 0 || k === 3 || k === 6) for (const m of CH[bar]) keys(m, t, k === 6 ? 0.5 : 0.35, 0.028);
+        if (k === 0 || k === 4) tone(BASS[bar][k ? 1 : 0], t, 0.5, 0.12, 'triangle');
+        if (MEL[bar][k]) keys(MEL[bar][k], t, 0.42, 0.06);
+        E.step++; E.t += e8;
+      }
+    }, 40);
+  }
   muffleOn(level = 0.75) {
     if (!this.ctx) return;
     if (!this.muf) { const c = this.ctx, a = c.createBiquadFilter(), b = c.createBiquadFilter(), g = c.createGain(); a.type = b.type = 'lowpass'; a.frequency.value = 260; b.frequency.value = 420; a.Q.value = 0.6; b.Q.value = 0.5; g.gain.value = 0.75; a.connect(b); b.connect(g); g.connect(this.master); this.muf = a; this.mufG = g; this.mufD = 0; }

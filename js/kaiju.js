@@ -114,6 +114,9 @@ export class Kaiju {
     this.R = { P, D, rods, on: false, out: false, dirty: false, w: 0, big: false, t: 0, up: 0, pp: new THREE.Vector3(), pa: new THREE.Vector3(), Q: new THREE.Quaternion() };
   }
   // a blow (main.js): k ~0.45 a punch, 1 a launch. The push itself comes from kb, read on the next step.
+  // a blow that spins it (main.js: the small Boulder at its feet): at hit point p, along D (unit, flat), at w rad/s.
+  // The spin goes into the ragdoll's points from the first frame, so it pinwheels limp, head over heels, as it flies.
+  ragSpin(p, D, w) { this.spinQ = { p: p.clone(), D: D.clone(), w }; this.ragKick(1); }
   ragKick(k = 1) { if (!this.R) return; this.hitK = Math.max(this.hitK || 0, Math.min(1, k)); if (k >= 0.7) this.R.big = true; }
   // undo last frame's bone changes before the mixer runs (it only rewrites what its clip animates)
   ragRestore() { const R = this.R; R.dirty = false; this.bone[R.P[0].n].position.copy(R.pp); for (const d of R.D) d.b.quaternion.copy(d.q); }
@@ -131,8 +134,17 @@ export class Kaiju {
       const big = hk >= 0.7, lo = big ? 0 : 0.2, mag = big ? 70 : 20; // (a big blow takes the top of the body over its feet)
       let fm = 0; for (const q of P) { q.f = lo + (1 - lo) * Math.min(1, Math.max(0, (q.p.y - gy) / top)); fm += q.f; } fm /= P.length;
       // (minus the average: the knockback already moves the body, so the blow here only turns and bends it)
-      for (const q of P) { const f = q.f - fm; q.v.x += dx * mag * hk * f; q.v.z += dz * mag * hk * f; }
+      if (!this.spinQ) for (const q of P) { const f = q.f - fm; q.v.x += dx * mag * hk * f; q.v.z += dz * mag * hk * f; }
       R.t = R.up = 0; R.out = false;
+    }
+    if (this.spinQ) {
+      // spin about the body's middle: the hit point is driven along D (low hit: feet forward, head back), the more the
+      // further it is from the middle
+      const S = this.spinQ; this.spinQ = null;
+      _ca.set(0, 0, 0); for (const q of P) _ca.add(q.p); _ca.divideScalar(P.length);
+      let span = 1; for (const q of P) span = Math.max(span, Math.abs(q.p.y - _ca.y));
+      _v.subVectors(S.p, _ca); _w.crossVectors(_v, S.D); const l = _w.length() || 1; _w.multiplyScalar((S.w * Math.min(1, Math.max(0.5, l / span))) / l);
+      for (const q of P) { _v.subVectors(q.p, _ca); q.v.add(_u.crossVectors(_w, _v)); }
     }
     R.t += dt;
     const air = this.lift > 0 || this.mode2 === 'air' || this.jumpT >= 0, limp = this.state === 'sleep' || (air && R.big);
