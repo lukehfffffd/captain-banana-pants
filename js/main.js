@@ -703,7 +703,7 @@ city.onDecor = (d) => {
 // right-hand side, scaled so nothing goes hard into one ear
 const _pr = new THREE.Vector3();
 function panOf(x, z) { _pr.setFromMatrixColumn(camera.matrixWorld, 0); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1; return 0.75 * (dx * _pr.x + dz * _pr.z) / l; }
-port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clank(Math.min(1.2, 0.4 + sp / 120), d, pn); audio.strain(Math.min(1.5, sp / 60), d, 0.7, pn); audio.crack(Math.min(1, sp / 120), d, pn); fx.sparks(p, 14, 1, 0.75, 0.4, 18, 0.7); if (d < 60) shake = Math.max(shake, 0.35); };
+port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clank(Math.min(0.7, 0.25 + sp / 250), d, pn); audio.strain(Math.min(1.5, sp / 60), d, 0.7, pn); audio.crack(Math.min(1, sp / 120), d, pn); fx.sparks(p, 14, 1, 0.75, 0.4, 18, 0.7); if (d < 60) shake = Math.max(shake, 0.35); };
 port.onCraneFall = (p) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clap(1.5, d, pn); audio.strain(1.5, d, 2.5, pn); if (d < 400) shake = Math.max(shake, 0.8 * (1 - d / 400)); };
 port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, v, 1); city.fx.carKeep = 0; return n; };
 // two playable kaiju, loaded on first use: Crestback (K: it rises in the harbour basin) and Cinder, the gecko, who
@@ -960,8 +960,12 @@ function kHitCannon(A, p, r, dir) {
   if (cannon.striking()) { audio.hit(4); shake = Math.max(shake, 0.5); kStruck(A, _kd.set(A.x - cannon.x, 0, A.z - cannon.z).normalize().clone(), 'smash', 2, p.clone()); toast(`Parried! ${A.cfg.name} reels`); return true; }
   const d = Math.hypot(dir.x, dir.z) || 1; cannon.push.set((dir.x / d) * 45, (dir.z / d) * 45); // (knocked back ~11 m)
   if (cannon.act && !cannon.act.loop && cannon.act.key !== 'jump' && !cannon.flying) cannon.act = null;
-  audio.clank(1, kDist(p), panOf(p.x, p.z)); shake = Math.max(shake, 0.8); fx.burstDust(p, 8, 6, 10);
-  huntTurnOver(`${A.cfg.name} lands a blow! Cannon staggers.`);
+  audio.clear(() => audio.clank(1.2, kDist(p), panOf(p.x, p.z))); // (his own hull: heard clear, not through the AI's muffle) shake = Math.max(shake, 0.8); fx.burstDust(p, 8, 6, 10);
+  // the hunter keeps at him until he's down: the 4th blow (within 15 s of the last) floors him for 2.5 s, then it
+  // hands over
+  const now = performance.now() / 1000; cannon.blows = now - (cannon.blowT || 0) > 15 ? 1 : (cannon.blows || 0) + 1; cannon.blowT = now;
+  if (cannon.blows >= 4) { cannon.blows = 0; cannon.down(2.5); shake = Math.max(shake, 1.1); huntTurnOver(`${A.cfg.name} floors Cannon!`); }
+  else toast(`${A.cfg.name} lands a blow! (${cannon.blows}/4)`);
   return true;
 }
 // the surface under (x, z) no higher than yTop: the ground (in water, he wades; a small TeMuffy swims, head out), or

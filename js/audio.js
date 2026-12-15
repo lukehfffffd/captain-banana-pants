@@ -442,6 +442,8 @@ export class Audio {
     if (!this.muf) { const c = this.ctx, a = c.createBiquadFilter(), b = c.createBiquadFilter(), g = c.createGain(); a.type = b.type = 'lowpass'; a.frequency.value = 260; b.frequency.value = 420; a.Q.value = 0.6; b.Q.value = 0.5; g.gain.value = 0.75; a.connect(b); b.connect(g); g.connect(this.master); this.muf = a; this.mufG = g; this.mufD = 0; }
     if (!this.mufD++) { this.mufG.gain.value = level; this.realMaster = this.master; this.master = this.muf; }
   }
+  // run fn with the muffle lifted (a sound that belongs to you, made inside the AI kaiju's muffled turn)
+  clear(fn) { if (!this.mufD) return fn(); const m = this.master; this.master = this.realMaster; try { return fn(); } finally { this.master = m; } }
   muffleOff() { if (this.mufD && !--this.mufD) this.master = this.realMaster; }
   // the kaiju's roar: one voice. A single pitch line (low saws, plus their 4th harmonics for the scream) shares one
   // vibrato (on detune, so the harmonics stay locked to the root), one rough 29 Hz flutter and one envelope; breath
@@ -531,7 +533,8 @@ export class Audio {
   // a blow on the Cannon: a big, deep clank of a steel hull (bar-like, inharmonic partials) over a dull thud
   clank(k = 1, dist = 100, pan = 0) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 1.6 * Math.min(1.5, k) * (0.4 + 0.6 * far), f = 62 * (0.9 + Math.random() * 0.2), pn = this.panTo(pan);
+    const now = performance.now(); if (now - (this.lastClank || 0) < 110) return; this.lastClank = now; // (a run of hits rings once, not in a pile)
+    const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 1.1 * Math.min(1.3, k) * (0.4 + 0.6 * far), f = 62 * (0.9 + Math.random() * 0.2), pn = this.panTo(pan);
     this.burst(0.03, 3000, 0.5 * G, 'bandpass', 0.8, t, 0.001, this.noise, pn); // (the strike)
     this.resonate(pn, this.noise, [[f, 1], [f * 2.76, 0.7], [f * 5.4, 0.45], [f * 8.93, 0.25]], 40, 0.5 * G, t, 1.6, 0.01); // (the hull ringing)
     this.thump(70, 32, 0.35, 0.9 * G, t);

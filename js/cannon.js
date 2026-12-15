@@ -88,7 +88,7 @@ export class Cannon {
   }
   // a move: idle loops (dance, peacock) give way to anything; in the air, a smash or headbutt cuts into the jump
   move(key, ts = 1, hold = false) {
-    if (!this.m || this.state !== 'play') return false;
+    if (!this.m || this.state !== 'play' || this.downT > 0) return false;
     if (/^smash/.test(key) && /^smash/.test(this.act?.key)) {
       key = this.act.key === 'smashLeft' ? 'smashRight' : 'smashLeft'; // (a combo always swaps arms)
       if (this.act.a.time < COMBO_AT) { this.queued = key; return true; }
@@ -106,6 +106,8 @@ export class Cannon {
     if (key === 'chargeUpPunch') Object.assign(this.act, { holding: hold, charge: 0, pow: hold ? HOLD.min : 1 });
     return true;
   }
+  // floored for t s: no moves, no walking; he sinks into the landing crouch and holds it
+  down(t) { this.downT = t; this.queued = null; if (!this.air) { this.act = { key: 'land', name: 'land', a: this.play('land', true, 0.25, 0.08), done: true }; } }
   // let go of the wind-up: the power is set by how long it was held
   release() {
     const A = this.act; if (!A?.holding) return false;
@@ -129,6 +131,7 @@ export class Cannon {
   update(dt, mx = 0, mz = 0, run = false) {
     const M = this.m; if (!M || this.state !== 'play') return;
     if (this.push.lengthSq() > 0.01) { this.x += this.push.x * dt; this.z += this.push.y * dt; this.push.multiplyScalar(Math.exp(-4 * dt)); } else this.push.set(0, 0);
+    if (this.downT > 0) { this.downT -= dt; mx = mz = 0; }
     const A = this.act, ml = Math.hypot(mx, mz), want = ml > 0.1; if (want) { mx /= ml; mz /= ml; }
     const walkV = this.kmh('walk') / 3.6, runV = this.kmh('run') / 3.6;
     // the jump: the crouch clip, then up, the air clip looping till he lands
