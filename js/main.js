@@ -1008,7 +1008,7 @@ function stepMuffy(dt) {
   // (Crestback and Cinder: held still, so you can play)
   for (const K of [crest, cinder]) if (K.ready && K.state === 'play' && !(hunt.on && K === hunt.K) && !K.flip) K.control(dt, 0, 0, false, K.face);
   if (!muffy.ready || muffy.state !== 'play') return;
-  stepHunt(dt);
+  stepHunt(dt); muffyTraffic(dt);
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
@@ -1374,7 +1374,7 @@ function stepRoam(K, dt) {
 // ---------- as TeMuffy: one kaiju hunts him at a time ----------
 // It searches (a slow, wandering walk), then runs at him for half the gap, and again, until it is within 200 m;
 // then it roars and goes for him with its whole move set. A blow that lands, or a flatten, flip or knockout, ends its
-// turn: the other kaiju waits 45 s (time to find fruit), then starts its own hunt. H turns the hunt on and off.
+// turn: the other kaiju takes up the hunt at once (its search gives him time to find fruit). H turns the hunt on and off.
 const hunt = { on: false, K: null, phase: 'off', t: 0, gx: 0, gz: 0, head: 0, ai: { cd: 0, hold: 0 } };
 const HUNT_MOVES = { Crestback: [['punch', 1.1], ['head', 2.6], ['charge', 3.4], ['tail', 3.4], ['stomp', 3.8]], Cinder: [['punch', 0.9], ['head', 2.4], ['charge', 3.2], ['tail', 3.4], ['leap', 3]] };
 const huntOK = (K) => K && K.ready && (K.state === 'play' || K.state === 'stand');
@@ -1392,7 +1392,21 @@ function huntToggle() {
 }
 function huntTurnOver(why) {
   const O = other(hunt.K); if (huntOK(O)) hunt.K = O;
-  hunt.phase = 'wait'; hunt.t = 45; if (why) toast(`${why} ${hunt.K.cfg.name} hunts in 45 s`);
+  hunt.phase = 'wait'; hunt.t = 0; toast(`${why ? why + ' ' : ''}${hunt.K.cfg.name} takes up the hunt`);
+}
+// small TeMuffy in the road: a moving car or tram that touches him knocks him flying, like a kaiju's blow
+let mCarT = 0; const _mc = new THREE.Vector3();
+function muffyTraffic(dt) {
+  if ((mCarT -= dt) > 0 || muffy.size !== '2m' || muffy.toss || muffy.y > groundHeight(muffy.x, muffy.z) + 3) return;
+  const c0 = muffy.local(0, 1, 0, _mc);
+  for (const c of traffic.list) {
+    if (c.gone > 0 || c.lane.speed < 3 || Math.abs(c.pos.x - c0.x) > 2.6 || Math.abs(c.pos.z - c0.z) > 2.6 || Math.hypot(c.pos.x - c0.x, c.pos.z - c0.z) > 2.4) continue;
+    mCarT = 2; toast('Hit by a car!'); muffyStruck(c.lane.dx, c.lane.dz); return;
+  }
+  for (const tr of trams.list) {
+    if (tr.state !== 'route' || Math.abs(tr.v) < 2 || !tr.cars.length || tr.cars[0].pos.distanceToSquared(c0) > 70 * 70 || !trams.hits(tr, c0, 0.8)) continue;
+    const v = trams.routeVel(tr, _kv); mCarT = 2; toast('Hit by a tram!'); muffyStruck(v.x, v.z); return;
+  }
 }
 // a kaiju's strike and TeMuffy: it reaches down at him (he is small beside it); his jump or leap can carry him clear
 function kHitMuffy(A, p, r, dir) {
