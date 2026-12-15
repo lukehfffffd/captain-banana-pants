@@ -206,6 +206,7 @@
 - v6.65: fixed the cannonball hold in play (the hold timer only ran for the hero, so it never started). Cannon footsteps: quick clockwork patter synced to the walk (6 steps/clip) and run (8) leg contacts. Thwack sound when his punches or headbutt land on a kaiju. Cranes keep bending (lean up to ~17 degrees) and only fall past 3000 damage from a blow over 150.
 - v6.66: thwack remade as a soft meaty slap (noise only: skin slap, wet smack, dull body), no pitched drum thump.
 - v6.67: Cannon punches and headbutts no longer also play the generic body-blow clap and wall-damage hit (kStruck.quiet), so the thwack is heard alone.
+- v6.68: thwack 4x louder. Cannon can strike a downed (sleeping) kaiju; so can 40 m TeMuffy and his blast and stomp. A kaiju blow on Cannon plays a deep steel clank and knocks him ~9 m (push 45). Cannon and kaiju bodies shove apart (cVersus, kaiju gives 3/4; not during the cannonball). Splashes at the 5% wall level in big modes, except the rise cutscene. Crane hits clank.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

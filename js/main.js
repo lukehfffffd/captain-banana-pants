@@ -703,7 +703,7 @@ city.onDecor = (d) => {
 // right-hand side, scaled so nothing goes hard into one ear
 const _pr = new THREE.Vector3();
 function panOf(x, z) { _pr.setFromMatrixColumn(camera.matrixWorld, 0); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1; return 0.75 * (dx * _pr.x + dz * _pr.z) / l; }
-port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.strain(Math.min(1.5, sp / 60), d, 0.7, pn); audio.crack(Math.min(1, sp / 120), d, pn); fx.sparks(p, 14, 1, 0.75, 0.4, 18, 0.7); if (d < 60) shake = Math.max(shake, 0.35); };
+port.onCraneHit = (p, sp) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clank(Math.min(1.2, 0.4 + sp / 120), d, pn); audio.strain(Math.min(1.5, sp / 60), d, 0.7, pn); audio.crack(Math.min(1, sp / 120), d, pn); fx.sparks(p, 14, 1, 0.75, 0.4, 18, 0.7); if (d < 60) shake = Math.max(shake, 0.35); };
 port.onCraneFall = (p) => { const d = p.distanceTo(H.pos), pn = panOf(p.x, p.z); audio.clap(1.5, d, pn); audio.strain(1.5, d, 2.5, pn); if (d < 400) shake = Math.max(shake, 0.8 * (1 - d / 400)); };
 port.onCarve = (p, r, v) => { city.fx.carKeep = 0.5; const n = city.smash(p, r, v, 1); city.fx.carKeep = 0; return n; };
 // two playable kaiju, loaded on first use: Crestback (K: it rises in the harbour basin) and Cinder, the gecko, who
@@ -725,7 +725,7 @@ cinder.onCatch = (K) => { audio.heave?.(0.6); shake = Math.max(shake, 0.3); };
 cinder.onGrip = (K) => { shake = Math.max(shake, 0.08); };
 const kaijuOn = (k) => k.state !== 'hidden' && k.ready;
 kaiju.onRumble = (k) => { audio.rumble(6, k.dist); shake = Math.max(shake, 0.25); };
-kaiju.onBreach = (k) => { audio.splash(1.3, k.dist, 0); shake = Math.max(shake, 0.5); };
+kaiju.onBreach = (k) => { audio.splash(1.3, k.dist, 0, true); shake = Math.max(shake, 0.5); };
 kaiju.onRoar = (k) => { const h = k.head(); audio.roar(h.distanceTo(camera.position), panOf(h.x, h.z)); shake = Math.max(shake, 0.9); };
 // Cinder waits on the shore, between the basin and the stadium, a little to one side: the first dry, open ground
 function cinderAppear(x, z, yaw) {
@@ -884,7 +884,7 @@ function stepCannon(dt) {
   // through (a windmilling arm, the legs and chassis in the cannonball), the chassis and legs walking into a
   // building break it
   const prev = kaiju; kaiju = cannon; try { kSphereHits(dt, x0, z0); } finally { kaiju = prev; }
-  cStrikes(); cPredetail(); city.smashTag = false;
+  cVersus(); cStrikes(); cPredetail(); city.smashTag = false;
   // the banana rides along unseen (sound and the rest of the game measure from H.pos)
   cannon.local(0, 40, 0, H.pos); H.vel.set(0, 0, 0);
 }
@@ -905,7 +905,7 @@ function cPredetail(C = cannon) {
 function cStrikes() {
   const A = cannon.act, L = cannon.striking(); if (!L) return;
   for (const K of [crest, cinder]) {
-    if (!K.ready || !K.sph || K.state !== 'play' || K.flat || K.flip || A.hitK.has(K)) continue;
+    if (!K.ready || !K.sph || !(K.state === 'play' || K.state === 'sleep') || K.flat || K.flip || A.hitK.has(K)) continue; // (a kaiju down is still fair game)
     let at = null;
     for (const S of cannon.sph) {
       if (!L.test(S.n)) continue;
@@ -938,7 +938,7 @@ cannon.onHit = (key, A) => {
   // (kaiju near it: the cannonball's landing throws them as the flight does; the stomp knocks them back and over)
   const R = key === 'chargeUpPunch' ? 45 : 110;
   for (const K of [crest, cinder]) {
-    if (!K.ready || K.state !== 'play' || K.flat || K.flip || A.hitK?.has(K) || Math.hypot(K.x - g.x, K.z - g.z) > R + BODY_R(K)) continue;
+    if (!K.ready || !(K.state === 'play' || K.state === 'sleep') || K.flat || K.flip || A.hitK?.has(K) || Math.hypot(K.x - g.x, K.z - g.z) > R + BODY_R(K)) continue;
     A.hitK?.add(K);
     if (key === 'chargeUpPunch') cStrike(K, key, K.local(0, 30, 0, _kp.clone()));
     else kStruck(K, _kv.set(K.x - g.x, 0, K.z - g.z).normalize().clone(), 'push', 0.45, K.local(0, 20, 0, _kp.clone()));
@@ -948,7 +948,7 @@ cannon.onLand = () => {
   const g = cannon.local(0, 0, 0, new THREE.Vector3()); g.y = Math.max(groundHeight(g.x, g.z), WATER_Y) + 1;
   shockwave(g, 40, 1.4); shake = Math.max(shake, 0.8);
   if (isWater(g.x, g.z)) { port.surge(g.x, g.z, 0.7); audio.splash(1, kDist(g), 0); }
-  for (const K of [crest, cinder]) if (K.ready && K.state === 'play' && !K.flat && !K.flip && Math.hypot(K.x - g.x, K.z - g.z) < 60 + BODY_R(K)) kStruck(K, _kv.set(K.x - g.x, 0, K.z - g.z).normalize().clone(), 'smash', 2, K.local(0, 10, 0, _kp.clone()));
+  for (const K of [crest, cinder]) if (K.ready && (K.state === 'play' || K.state === 'sleep') && !K.flat && !K.flip && Math.hypot(K.x - g.x, K.z - g.z) < 60 + BODY_R(K)) kStruck(K, _kv.set(K.x - g.x, 0, K.z - g.z).normalize().clone(), 'smash', 2, K.local(0, 10, 0, _kp.clone()));
 };
 // a kaiju's blow on Cannon: it must reach one of his spheres. He doesn't fly: a shove and a stagger, unless a strike
 // of his own is in the swing, which parries it (the kaiju reels). After a landed blow the other kaiju takes over.
@@ -958,9 +958,9 @@ function kHitCannon(A, p, r, dir) {
   if (!hit) return false;
   if (A.act) A.act.hitK = true;
   if (cannon.striking()) { audio.hit(4); shake = Math.max(shake, 0.5); kStruck(A, _kd.set(A.x - cannon.x, 0, A.z - cannon.z).normalize().clone(), 'smash', 2, p.clone()); toast(`Parried! ${A.cfg.name} reels`); return true; }
-  const d = Math.hypot(dir.x, dir.z) || 1; cannon.push.set((dir.x / d) * 22, (dir.z / d) * 22);
+  const d = Math.hypot(dir.x, dir.z) || 1; cannon.push.set((dir.x / d) * 45, (dir.z / d) * 45); // (knocked back ~11 m)
   if (cannon.act && !cannon.act.loop && cannon.act.key !== 'jump' && !cannon.flying) cannon.act = null;
-  audio.hit(5); shake = Math.max(shake, 0.8); fx.burstDust(p, 8, 6, 10);
+  audio.clank(1, kDist(p), panOf(p.x, p.z)); shake = Math.max(shake, 0.8); fx.burstDust(p, 8, 6, 10);
   huntTurnOver(`${A.cfg.name} lands a blow! Cannon staggers.`);
   return true;
 }
@@ -1496,6 +1496,17 @@ function kBowl() {
     H.vel.multiplyScalar(-0.3);
   }
 }
+// the Cannon and a kaiju can't stand in one place either: they shove apart, the kaiju giving 3/4 of the way (he's
+// the heavier); not while he flies as the cannonball (that goes through, and hits), nor one well above the other
+const C_BODY = 22;
+function cVersus() {
+  if (!cannon.ready || cannon.state !== 'play' || cannon.flying) return;
+  for (const K of [crest, cinder]) {
+    if (!K.ready || K.state === 'hidden' || K.state === 'rise' || K.mode2 === 'wall' || Math.abs(K.root.position.y - cannon.y) > 45) continue;
+    const dx = K.x - cannon.x, dz = K.z - cannon.z, d = Math.hypot(dx, dz) || 1, o = C_BODY + BODY_R(K) - d; if (o <= 0) continue;
+    const ux = dx / d, uz = dz / d; K.x += ux * o * 0.75; K.z += uz * o * 0.75; cannon.x -= ux * o * 0.25; cannon.z -= uz * o * 0.25;
+  }
+}
 // two kaiju can't stand in one place: their bodies push apart (unless the gecko is up a wall or over its head)
 function kVersus() {
   const A = crest, B = cinder; if (!kmode || !A.ready || !B.ready || A.state === 'hidden' || B.state === 'hidden') return;
@@ -1663,7 +1674,7 @@ function kHitMuffy(A, p, r, dir) {
 function mHitKaiju(p, r, F, kind, power) {
   if (muffy.size !== '40m') return;
   for (const K of [crest, cinder]) {
-    if (!K.ready || K.state !== 'play' || !K.sph || K.flat || K.flip) continue;
+    if (!K.ready || !(K.state === 'play' || K.state === 'sleep') || !K.sph || K.flat || K.flip) continue;
     if (K.sph.some((S) => S.p.distanceToSquared(p) < (r + S.r) ** 2)) kStruck(K, F, kind, power, p.clone());
   }
 }

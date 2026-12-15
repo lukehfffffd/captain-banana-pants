@@ -496,9 +496,10 @@ export class Audio {
     this.tLvl = Math.min(P('rumble', 'max'), this.tLvl + 0.3 * far);
   }
   // something huge breaking the surface: a soft low whoomp, a broad wash of water, a long hiss of falling spray
-  splash(k = 1, dist = 200, pan = 0) {
+  // (a big character's splashes sit at the wall-damage level, 5%; a cutscene's (full) keeps its own)
+  splash(k = 1, dist = 200, pan = 0, full = false) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime + dist / 343 * 0.5, far = 1 / (1 + dist / 500), G = 0.6 * k * (0.3 + 0.7 * far), dst = this.panTo(pan);
+    const t = this.ctx.currentTime + dist / 343 * 0.5, far = 1 / (1 + dist / 500), G = 0.6 * k * (0.3 + 0.7 * far) * (full ? 1 : this.wall ?? 1), dst = this.panTo(pan);
     this.thump(65, 32, 0.9, 0.45 * G, t, 0.04);
     this.burst(1.4, 380, 0.5 * G, 'lowpass', 0.7, t, 0.06, this.brown, dst);
     this.burst(2.6, 1500 * (0.6 + 0.4 * far), 0.75 * G, 'bandpass', 0.55, t + 0.05, 0.15, this.noise, dst);
@@ -522,10 +523,18 @@ export class Audio {
   // a Cannon fist landing on a kaiju: a soft, heavy, meaty slap (a side of beef being hit), all noise, no pitch
   thwack(k = 1, dist = 100, pan = 0) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 0.9 * Math.min(1.5, k) * (0.4 + 0.6 * far), r = 0.85 + Math.random() * 0.3, pn = this.panTo(pan);
+    const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 3.6 * Math.min(1.5, k) * (0.4 + 0.6 * far), r = 0.85 + Math.random() * 0.3, pn = this.panTo(pan);
     this.burst(0.05, 1100 * r, 0.7 * G, 'lowpass', 0.5, t, 0.001, this.noise, pn); // (the slap of skin)
     this.burst(0.09, 550 * r, 0.6 * G, 'bandpass', 0.6, t + 0.004, 0.002, this.brown, pn); // (the wet smack)
     this.burst(0.22, 180 * r, 1.1 * G, 'lowpass', 0.5, t + 0.006, 0.004, this.brown, pn); // (the dead weight taking it)
+  }
+  // a blow on the Cannon: a big, deep clank of a steel hull (bar-like, inharmonic partials) over a dull thud
+  clank(k = 1, dist = 100, pan = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 1.6 * Math.min(1.5, k) * (0.4 + 0.6 * far), f = 62 * (0.9 + Math.random() * 0.2), pn = this.panTo(pan);
+    this.burst(0.03, 3000, 0.5 * G, 'bandpass', 0.8, t, 0.001, this.noise, pn); // (the strike)
+    this.resonate(pn, this.noise, [[f, 1], [f * 2.76, 0.7], [f * 5.4, 0.45], [f * 8.93, 0.25]], 40, 0.5 * G, t, 1.6, 0.01); // (the hull ringing)
+    this.thump(70, 32, 0.35, 0.9 * G, t);
   }
   // a deep, long rumble from under the water
   rumble(dur = 5, dist = 200) {
