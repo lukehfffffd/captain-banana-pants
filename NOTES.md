@@ -203,6 +203,7 @@
 - v6.62: cannonball 1200 m (flight frames at 0.35x: ~1.5 s at ~800 m/s). Big-character audio: only damage hits 60% down (audio.hit, debris, clap); collapse sounds (collapse, floors, booms, rumble, crack, creak, strain) back to their v6.60 levels.
 - v6.63: cannonball 800 m (~1.5 s at ~530 m/s).
 - v6.64: big modes (kaiju, Cannon, 40 m TeMuffy) hear wall damage (city smash hits, debris) at 5%; body blows stay at 40%, collapses unchanged. Fixed: the default drywall hit sound skipped the damage factor. Cannonball wind-up is held like the kaiju charge: hold LMB, the crouch waits, the charge bar fills over 3 s, range 30–100% of 800 m. Cannon damage follows Boulder rules (smashTag crumble, Boulder LOD). Combo cuts in sooner (0.16) at double speed: ~10 punches/s.
+- v6.65: fixed the cannonball hold in play (the hold timer only ran for the hero, so it never started). Cannon footsteps: quick clockwork patter synced to the walk (6 steps/clip) and run (8) leg contacts. Thwack sound when his punches or headbutt land on a kaiju. Cranes keep bending (lean up to ~17 degrees) and only fall past 3000 damage from a blow over 150.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

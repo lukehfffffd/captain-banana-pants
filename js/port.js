@@ -121,7 +121,8 @@ export class Port {
       P.needsUpdate = true; g.computeVertexNormals();
     }
   }
-  // something hits the cranes at p (radius r) with vel: dents where it touches; past ~250 of damage, over it goes
+  // something hits the cranes at p (radius r) with vel: dents where it touches, and it leans further with each blow.
+  // It almost never goes over: only a crane already bent past ~3000 of damage, struck very hard (>150)
   craneHit(p, r, vel, k = 1) {
     const sp = vel.length() * k; if (sp < 6) return 0; let n = 0;
     for (const C of this.cranesL) {
@@ -135,7 +136,7 @@ export class Port {
       this.dent(C, lp, ld, Math.min(6, sp * 0.05), 5 + Math.min(10, sp * 0.06));
       C.dmg += sp; const h = _s.copy(vel).setY(0); if (h.lengthSq() > 1e-4) C.lean.addScaledVector(h.normalize(), sp);
       this.onCraneHit?.(p, sp);
-      if (C.dmg > 250) this.topple(C);
+      if (C.dmg > 3000 && sp > 150) this.topple(C);
     }
     return n;
   }
@@ -148,8 +149,8 @@ export class Port {
   }
   craneUpdate(dt) {
     for (const C of this.cranesL) {
-      if (!C.fall) { // damage shows as a lean, up to ~4 degrees
-        if (C.dmg > 0) { const L = Math.min(0.07, C.dmg / 250 * 0.07), ax = _v.set(0, 1, 0).cross(_s.copy(C.lean).setY(0).normalize()); if (ax.lengthSq() > 1e-6) C.g.quaternion.setFromAxisAngle(ax.normalize(), L); }
+      if (!C.fall) { // damage shows as a lean: 4 degrees at 250, growing towards ~17
+        if (C.dmg > 0) { const L = 0.3 * (1 - Math.exp(-C.dmg / 1200)), ax = _v.set(0, 1, 0).cross(_s.copy(C.lean).setY(0).normalize()); if (ax.lengthSq() > 1e-6) C.g.quaternion.setFromAxisAngle(ax.normalize(), L); }
         continue;
       }
       if (C.down) continue;

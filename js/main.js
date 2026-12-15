@@ -876,7 +876,7 @@ function stepCannon(dt) {
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
   const x0 = cannon.x, z0 = cannon.z;
   // holding the button past 0.3 s starts the cannonball's wind-up (from the ground, when he's free); letting go fires it
-  if (lmb && lmbT > 0.3 && !cannon.air && !menuOpen && (!cannon.act || cannon.act.loop)) cannon.move('chargeUpPunch', 1, true);
+  if (lmb && performance.now() - kDown > 300 && !cannon.air && !menuOpen && (!cannon.act || cannon.act.loop)) cannon.move('chargeUpPunch', 1, true);
   // (his damage follows Boulder's rules: the buildings he hits crumble away 60 s after the last blow)
   city.smashTag = true;
   cannon.update(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'));
@@ -918,10 +918,16 @@ function cStrikes() {
 }
 function cStrike(K, key, at) {
   const dir = _kv.set(K.x - cannon.x, 0, K.z - cannon.z).normalize().add(cannon.fwd(_kd)).normalize().clone();
+  if (key !== 'chargeUpPunch') audio.thwack(key === 'headbutt' ? 1.3 : 1, kDist(at), panOf(at.x, at.z)); // (a fist or the head landing)
   if (key === 'chargeUpPunch') { kStruck(K, dir, 'cannon', cannon.act?.pow ?? 1, at.clone()); toast(`Cannonball! ${K.cfg.name} goes flying`); }
   else if (key === 'headbutt') kStruck(K, dir, 'push', 0.7, at.clone());
   else kStruck(K, dir, 'smash', 1.5, at.clone()); // (half a stagger each: a combo keeps it in reach to take the next)
 }
+cannon.onStep = (bone) => {
+  const p = cannon.m.bones[bone].getWorldPosition(_kp); p.y = Math.max(groundHeight(p.x, p.z), WATER_Y);
+  audio.patter?.(kDist(p), panOf(p.x, p.z), cannon.speed > 80 ? 1.2 : 1); shake = Math.max(shake, 0.08);
+  if (isWater(p.x, p.z)) { if (Math.random() < 0.3) waterRipple(p.x, p.z, 0.3); } else if (Math.random() < 0.4) fx.burstDust(p, 2, 3, 4);
+};
 // a move's moment: the headbutt's blow; the cannonball's landing (a crater, and whatever kaiju is there); the stomp
 cannon.onHit = (key, A) => {
   const F = cannon.fwd(_kd).clone();

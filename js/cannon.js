@@ -29,7 +29,8 @@ const SPH = [['Chassis', 14, [0, 13, 0]], ['Head', 13, [0, 13, 0]], ['Leg_L', 5,
   ['L_arm_4', 4, [0, 0, 0]], ['L_arm_8', 5, [0, 0, 0]], ['L_arm_12', 7, [0, 0, 0]], ['R_arm_4', 4, [0, 0, 0]], ['R_arm_8', 5, [0, 0, 0]], ['R_arm_12', 7, [0, 0, 0]]];
 // which spheres a strike swings
 export const LIMB = { smashLeft: /^L_arm/, smashRight: /^R_arm/, headbutt: /^Head/, chargeUpPunch: /./ };
-const G = 30, JUMP_V = 55; // (a jump: ~50 m up, ~3.7 s in the air)
+const G = 30, JUMP_V = 55;
+const FEET = { walk: [0.115, 0.12], run: [0.08, 0.09] }; // (the first footfall, and the time between footfalls, clip s) // (a jump: ~50 m up, ~3.7 s in the air)
 
 export class Cannon {
   constructor(scene) {
@@ -178,6 +179,8 @@ export class Cannon {
       else if (!B) { const k = this.speed > (walkV + runV) / 2 ? 'run' : 'walk', v = k === 'run' ? runV : walkV; this.play(k, false, Math.max(0.35, Math.min(1.4, this.speed / v)), 0.25); }
     }
     M.mixer.update(dt);
+    // footfalls: walk and run each put 6-8 quick steps in their 0.72 s, alternating feet (measured off the leg bones)
+    { const c = this.cur, F = c && FEET[c.getClip().name]; if (F && !this.air) { const ph = Math.floor((((c.time - F[0]) % 0.72) + 0.72) % 0.72 / F[1]); if (ph !== this.stepPh) { if (this.stepPh !== undefined) this.onStep?.(ph % 2 ? 'Leg_R' : 'Leg_L'); this.stepPh = ph; } } else this.stepPh = undefined; }
     if (this.queued && /^smash/.test(this.act?.key) && this.act.a.time >= COMBO_AT) this.smash(this.queued, COMBO_TS);
     else if (this.queued && !/^smash/.test(this.act?.key)) this.queued = null;
     if (B && !B.done && B.a && IMPACT[B.key] !== undefined && B.a.time >= IMPACT[B.key]) { B.done = true; this.onHit?.(B.key, B); }
