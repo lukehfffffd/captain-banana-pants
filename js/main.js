@@ -1983,6 +1983,8 @@ $('upgrades').addEventListener('click', (e) => {
   save.spent += u.costs[l]; save.lv[id] = l + 1; persist(); renderMenu();
 });
 $('sandbox').addEventListener('click', () => { for (const u of UPG) save.lv[u.id] = u.costs.length; persist(); renderMenu(); toast('Sandbox: everything unlocked'); });
+// (cheat, for testing: all four TeMuffy forms, kept between visits; 9 as TeMuffy resets them)
+$('mcheat').addEventListener('click', () => { muffy.unlocked.fill(true); try { localStorage.setItem(M_SAVE, JSON.stringify([true, true, true, true])); } catch (e) { /* this visit only */ } toast('TeMuffy: all four forms unlocked'); });
 $('resetUp').addEventListener('click', () => { save.lv = {}; save.spent = 0; save.earned = 0; city.tonnes = 0; persist(); renderMenu(); });
 $('q').addEventListener('change', (e) => { settings.quality = e.target.value; store.set('settings', settings); $('qnote').textContent = 'Reload the page to apply.'; });
 $('ts').addEventListener('change', (e) => { setDay(e.target.value); });
