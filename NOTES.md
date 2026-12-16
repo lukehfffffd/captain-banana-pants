@@ -229,6 +229,7 @@
 - v6.88: Act 3 entrance: the defender (only the coin-toss one; the other is locked out for the act) dances at least twice and on through his lines; camera from 1 m on the ground looking up, then a slow rising circle; kaiju frozen, your input held (Esc skips); his lines stay up 1.8x longer; the hunt starts after.
 - v6.89: upgrades total 400k; Act 1 at 600k, Act 2 at 1.3M; Cinder dances twice on the last roof; kaiju taunts on 6 and 7 (as TeMuffy and Seb-bot).
 - v6.90: every story line that moves on by itself stays on screen at least 4 s (Enter still skips).
+- v6.91: after Cinder's Act 2 entrance you take him over: 'Go get that ugly kaiju!'
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

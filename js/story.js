@@ -22,6 +22,9 @@ export const LINES = {
   act2: [
     { who: '', text: 'What?!! Another kaiju has arrived! WHAT IS NEXT??' },
   ],
+  act2go: [
+    { who: '', text: 'Go get that ugly kaiju!' },
+  ],
   act3: [
     { who: '', text: 'This place is getting trashed! Will anyone save the city??' },
   ],

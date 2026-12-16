@@ -937,7 +937,7 @@ function muffyEnter() {
 // (TeMuffy's sound follows his size: at 2 m the banana's full, open mix; at 40 m a big character's)
 function mAudio() { if (mmode) audio.background(muffy.size === '40m'); }
 function muffyEnterHunt() { mAudio(); if (!hunt.on && !holdHunt) huntToggle(); }
-let holdHunt = false; // (Act 3: the hunt waits until the defender has said his piece)
+let holdHunt = false, cinderIntroWas = false; // (Act 3: the hunt waits until the defender has said his piece)
 function muffyExit() {
   audio.elevator(false); if (muffy.riseTo != null) { muffy.y = muffy.riseTo; muffy.riseTo = null; }
   mGrow = null; muffy.root.scale.setScalar(1);
@@ -2700,6 +2700,9 @@ function frame(now) {
   updateCamera(Math.max(dt, 1e-3));
   if (epic.t > 0) epicLook();
   if (started) { if (dt > 0) introStep(dt); arriveLook(Math.max(dt, 1e-3)); introLook(Math.max(dt, 1e-3)); }
+  { const was = cinderIntroWas; cinderIntroWas = !!cinder.intro; // (Act 2: Cinder's entrance over, the camera back, you take him over)
+    if (was && !cinderIntroWas && story.phase === 'act2' && !story.s.seen.cinderGo && !mmode && !cmode && cinder.ready && cinder.state !== 'hidden') {
+      story.s.seen.cinderGo = true; story.save(); if (!kmode) kaijuEnter(); if (kmode && kaiju !== cinder) kaijuSwitch(cinder); story.say('act2go'); } }
   updateGroundPatch(camera.position);
   if (dt > 0) {
     city.update(dt);
