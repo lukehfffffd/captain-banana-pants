@@ -41,6 +41,12 @@ export const LINES = {
   act1fly: [
     { who: 'Captain Banana Pants', text: 'Bored of your kaiju? Press B and fly about as me for a while.' },
   ],
+  tipCinder: [
+    { who: '', text: 'Klimba climbs! Hold jump to climb buildings, and once on top, jump down to ultra smash!' },
+  ],
+  tipCrest: [
+    { who: '', text: 'Stompa stomps! And likes to hear himself roar!' },
+  ],
   act2pause: [
     { who: '', text: 'Need a breather? Press H to pause the fight and smash around.' },
   ],
@@ -62,7 +68,7 @@ export const LINES = {
 // a line that stays up on screen through an act (under the dialogue box)
 export const STICKY = { act2: 'Switch fighters with K, mash till they crash!' };
 
-export const STORY = { hint: 6000, act1: 800000, act2: 1500000, act2Time: 300, act3Time: 600, act3KOs: 3, act3Hint: 180, act1Fly: 120, act2Pause: 75, act3Pause: 100, cityFalls: 0.6 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
+export const STORY = { hint: 6000, act1: 800000, act2: 1500000, act2Time: 300, act3Time: 600, act3KOs: 3, act3Hint: 180, act1Fly: 120, act2Pause: 100, tipAfter: 12, act3Pause: 100, cityFalls: 0.6 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
 // codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
 export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', ACT2: 'act2', ACT3: 'act3', FIGHT3: 'act3', FREEPLAY: 'free' };
 
@@ -132,6 +138,8 @@ export class Story {
     } else if (S.phase === 'act2') {
       if (!S.seen.act2) { this.startAct2(); return; }
       if (!g.banana) S.t += dt;
+      { const k = g.as === 'Cinder' ? 'tipCinder' : g.as === 'Crestback' ? 'tipCrest' : ''; // (each kaiju's trick, the first time you've had him a little while)
+        if (k && !S.seen[k] && !this.line) { this.tipT = this.tipK === k ? (this.tipT || 0) + dt : 0; this.tipK = k; if (this.tipT >= STORY.tipAfter) { S.seen[k] = true; this.save(); this.say(k); } } }
       if (S.t >= STORY.act2Pause && !S.seen.act2pause && !this.line) { S.seen.act2pause = true; this.save(); this.say('act2pause'); }
       const ko = S.ko || {}; if (!this.line && (S.t >= STORY.act3Time || Math.max(ko.Crestback || 0, ko.Cinder || 0) >= STORY.act3KOs)) this.startAct3();
     } else if (S.phase === 'act3') {

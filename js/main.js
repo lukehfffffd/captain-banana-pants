@@ -890,7 +890,7 @@ let kLift = 0;
 let fightOff = false; // (kaiju mode, H: the other kaiju leaves you be)
 let kmode = false, kDown = 0, kSide = 0, kHeld = null;
 const _kv = new THREE.Vector3(), _kd = new THREE.Vector3(), _kp = new THREE.Vector3();
-kaiju.onRisen = () => { if (started) { kaijuEnter(); meet('crest'); if (kmode && kaiju === crest) { keys.clear(); Object.assign(intro, { D: crest, last: crest, t: 0, dance: 0, len: 0, skip: false, said: true, fall: false, high: false, n: 2, h: 74 * (crest.cfg.k || 1), w: 1 }); } } }; // (then two dances, the camera in front of him, while his song plays; Esc skips)
+kaiju.onRisen = () => { if (started) { kaijuEnter(); meet('crest'); if (kmode && kaiju === crest) { keys.clear(); Object.assign(intro, { D: crest, last: crest, t: 0, dance: 0, len: 0, skip: false, said: true, fall: false, high: false, n: 1, h: 74 * (crest.cfg.k || 1), w: 1 }); } } }; // (then a dance, the camera in front of him, while his song plays; Esc skips)
 function kaijuEnter() {
   kaiju = crest;
   if (!kaiju.ready || !['stand', 'play', 'sleep'].includes(kaiju.state)) return;
@@ -2102,7 +2102,7 @@ function meetStats(who) {
 }
 function meet(who) {
   const S = meetStats(who), el = $('meet'), p = MEET_POW[who] || 50;
-  el.querySelector('.mname').textContent = S.name;
+  el.querySelector('.mname').textContent = who === 'banana' ? 'Captain\nBanana\nPants' : S.name; // (a tall card, not a wide one)
   el.querySelector('.mstats').innerHTML = `<span class="ms">Height <b>${S.h}</b></span><span class="ms">Top speed <b>${S.v}</b></span><span class="ms">Power <b>${p}%</b><span class="pw"><i style="width:${p}%"></i></span></span>`;
   el.classList.add('on'); clearTimeout(meetT); meetT = setTimeout(() => el.classList.remove('on'), 4550); // (slides in, 4 s, slides out to the left)
 }
@@ -2711,9 +2711,9 @@ $('go').addEventListener('click', () => {
   for (const n of ['stompa', 'klimba', 'sebbot', 'temuffy']) audio.songLoad(n).catch(() => {}); // (decoded ahead, so each starts on its cue)
   requestLock();
 });
-// the title screen's taiko: tried at once (browsers usually hold audio until a click or key), else from the first one
+// the title screen's taiko: starts with the click on the Click for Adventure! overlay (browsers hold sound until a click)
 function titleDrums() { if (started) return; audio.start(); audio.setVolume(settings.volume); audio.taiko(true); }
-titleDrums(); for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, titleDrums, { once: true, capture: true });
+$('gate').addEventListener('click', () => { $('gate').classList.add('gone'); titleDrums(); setTimeout(() => $('gate').remove(), 600); }); // (the click browsers want before any sound: the drums start with it)
 setInterval(persist, 5000);
 addEventListener('beforeunload', () => { persist(); badges.save(); }); // (badge counts too: they're saved only now and then while playing)
 
@@ -2757,7 +2757,7 @@ function frame(now) {
   if (started && dt > 0) { if (mmode) stepMuffy(dt); else if (cmode) stepCannon(dt); else if (kmode) stepKaiju(dt); else { stepHero(dt); standStep(); kBowl(); for (const K of [crest, cinder]) { if (K.ready && K.state === 'stand' && !K.cine) K.enter(); if (K.state === 'play' && !K.intro) stepRoam(K, dt); } } stepIntro(dt); }
   if (started && dt > 0) badgeTick(dt);
   fightHud(); gearHud(dt);
-  if (started) story.update(dt, { banana: !kmode && !mmode && !cmode, kaijuUp: kmode && crest.state === 'play', bothDown: [crest, cinder].every((K) => K.ready && K.state === 'sleep' && !K.wakeTo), cityGone: city.cells / city.totalCells });
+  if (started) story.update(dt, { banana: !kmode && !mmode && !cmode, as: kmode && !intro.D ? kaiju.cfg.name : '', kaijuUp: kmode && crest.state === 'play', bothDown: [crest, cinder].every((K) => K.ready && K.state === 'sleep' && !K.wakeTo), cityGone: city.cells / city.totalCells });
   updateCamera(Math.max(dt, 1e-3));
   if (epic.t > 0) epicLook();
   if (started) { if (dt > 0) introStep(dt); arriveLook(Math.max(dt, 1e-3)); introLook(Math.max(dt, 1e-3)); }

@@ -95,11 +95,17 @@ button.ghost{background:transparent;color:var(--paper);border:1px solid rgba(255
 #gear .gk.cur{border-color:var(--ban);color:var(--ban)}
 #gear .gk.new{border-color:var(--ban);background:rgba(255,210,63,.25);animation:blink .7s ease-in-out infinite}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
-#meet{position:fixed;left:clamp(12px,3vw,40px);top:20%;background:#fff;border:4px solid var(--ink);border-radius:16px;padding:14px 22px 18px;box-shadow:8px 8px 0 var(--blue);transform:translateX(calc(-100% - 80px)) rotate(-2deg);pointer-events:none;z-index:4;text-align:left;transition:transform .55s cubic-bezier(.2,1.25,.4,1)}
+#gate{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(circle at 50% 45%,rgba(20,30,70,.55),rgba(5,8,20,.88));border:0;cursor:pointer;color:var(--ban);font-family:Bangers,Impact,sans-serif;width:100%;transition:opacity .5s}
+#gate .g1{font-size:clamp(44px,8vw,110px);letter-spacing:.03em;-webkit-text-stroke:3px var(--ink);paint-order:stroke;text-shadow:6px 7px 0 var(--blue);animation:gpulse 1.6s ease-in-out infinite}
+#gate .g2{font:600 clamp(14px,1.6vw,20px) Archivo,sans-serif;color:#fff;opacity:.85}
+#gate.gone{opacity:0;pointer-events:none}
+@keyframes gpulse{50%{transform:scale(1.05)}}
+@media(prefers-reduced-motion:reduce){#gate .g1{animation:none}}
+#meet{position:fixed;left:12px;top:10px;background:#fff;border:4px solid var(--ink);border-radius:16px;padding:12px 18px 16px;box-shadow:8px 8px 0 var(--blue);transform:translateX(calc(-100% - 80px)) rotate(-2deg);pointer-events:none;z-index:4;text-align:left;transition:transform .55s cubic-bezier(.2,1.25,.4,1)}
 #meet.on{transform:translateX(0) rotate(-2deg)}
 #meet .mcap{display:inline-block;font-family:Bangers,Impact,sans-serif;font-size:clamp(22px,2.6vw,34px);letter-spacing:.14em;color:var(--ink);background:var(--ban);border:3px solid var(--ink);padding:0 14px;transform:rotate(-4deg);box-shadow:4px 4px 0 var(--blue)}
-#meet .mname{font-family:Bangers,Impact,sans-serif;font-size:clamp(48px,7vw,104px);line-height:.95;letter-spacing:.03em;color:var(--ban);-webkit-text-stroke:3px var(--ink);paint-order:stroke;text-shadow:6px 7px 0 var(--blue),0 0 30px rgba(0,0,0,.5);white-space:nowrap;margin-top:4px}
-#meet .mstats{display:flex;gap:10px;justify-content:flex-start;margin-top:10px;flex-wrap:wrap}
+#meet .mname{font-family:Bangers,Impact,sans-serif;font-size:clamp(36px,5.25vw,78px);line-height:.92;letter-spacing:.03em;color:var(--ban);-webkit-text-stroke:3px var(--ink);paint-order:stroke;text-shadow:6px 7px 0 var(--blue),0 0 30px rgba(0,0,0,.5);white-space:pre-line;margin-top:4px}
+#meet .mstats{display:flex;flex-direction:column;align-items:flex-start;gap:7px;margin-top:10px}
 #meet .ms{font:800 14px Archivo,sans-serif;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:8px;padding:4px 10px;box-shadow:3px 3px 0 var(--blue);display:flex;align-items:center;gap:8px}
 #meet .ms b{font-family:Bangers,Impact,sans-serif;font-weight:400;font-size:20px;letter-spacing:.04em}
 #meet .pw{display:inline-block;width:90px;height:10px;border:2px solid var(--ink);border-radius:5px;background:#fff;overflow:hidden}
@@ -189,6 +195,7 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
 </div>
 <div id="gear"><div class="gup">Gear up!</div><div class="gkeys"></div></div>
 <div id="meet" aria-live="polite"><div class="mcap">Meet</div><div class="mname"></div><div class="mstats"></div></div>
+<button id="gate" type="button" autofocus><span class="g1">Click for Adventure!</span><span class="g2">(and turn your sound up)</span></button>
 <div id="intro"><div class="card tcard">
   <svg class="logo" viewBox="-20 30 560 130" role="img" aria-label="Captain Banana Pants">
     <defs><path id="arc" d="M-10 158 Q260 0 530 158"/></defs>

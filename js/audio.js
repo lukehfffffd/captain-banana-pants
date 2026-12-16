@@ -158,7 +158,7 @@ export class Audio {
       if (this.songWant !== want) return; // (another song was asked for while this one loaded)
       const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), lv = Math.pow(10, (LVL[name] || 0) / 20), end = t + buf.duration;
       s.buffer = buf; s.connect(g); g.connect(this.musBus);
-      g.gain.setValueAtTime(lv, t); g.gain.setValueAtTime(lv, Math.max(t, end - 2)); g.gain.linearRampToValueAtTime(0.0001, end); // (the last 2 s fade out)
+      g.gain.setValueAtTime(lv, t); g.gain.setValueAtTime(lv, Math.max(t, end - 4)); g.gain.linearRampToValueAtTime(0.0001, end); // (the last 4 s fade out)
       s.start(t); this.songNow = { s, g }; s.onended = () => { if (this.songNow?.s === s) this.songNow = null; };
     }).catch((e) => console.warn('song', e));
   }
