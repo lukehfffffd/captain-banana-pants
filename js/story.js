@@ -25,13 +25,34 @@ export const LINES = {
   act3: [
     { who: '', text: 'This place is getting trashed! Will anyone save the city??' },
   ],
+  act3muffy: [
+    { who: 'TeMuffy', text: "Hi! I'm TeMuffy. Two metres of trouble." },
+    { who: 'TeMuffy', text: 'Find fruit and press E to eat it. Eat enough and I grow to 40 m: big enough to floor a kaiju.' },
+    { who: 'TeMuffy', text: 'Keys 1 to 4 switch my forms, once I have earned them.' },
+    { who: 'TeMuffy', text: 'Good luck on the growing to the occasion!' },
+    { who: '', text: 'THE HUNT HAS BEGUN' },
+  ],
+  act3seb: [
+    { who: 'Seb-bot', text: 'bot bot bot… bot bot.' },
+  ],
+  act3hint: [
+    { who: '', text: 'Floor both kaiju at the same time to save the city!' },
+  ],
+  endWin: [
+    { who: '', text: 'Both kaiju are down! Melbourne is saved… more or less.' },
+    { who: '', hold: true, text: 'The End. Free play from here: everyone is unlocked, smash on.' },
+  ],
+  endLose: [
+    { who: '', text: 'The city has fallen. Most of Melbourne is rubble.' },
+    { who: '', hold: true, text: 'The End. Free play from here: everyone is unlocked, smash on.' },
+  ],
 };
 // a line that stays up on screen through an act (under the dialogue box)
 export const STICKY = { act2: 'Switch fighters with K, mash till they crash!' };
 
-export const STORY = { hint: 6000, act1: 300000, act2: 500000, act2Time: 300, act3Time: 600, act3KOs: 3 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
+export const STORY = { hint: 6000, act1: 300000, act2: 500000, act2Time: 300, act3Time: 600, act3KOs: 3, act3Hint: 180, cityFalls: 0.6 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
 // codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
-export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', ACT2: 'act2', FREEPLAY: 'free' };
+export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', ACT2: 'act2', ACT3: 'act3', FIGHT3: 'act3', FREEPLAY: 'free' };
 
 const ORDER = ['prologue', 'act1', 'act2', 'act3', 'free'];
 
@@ -100,6 +121,11 @@ export class Story {
       const ko = S.ko || {}; if (!this.line && (S.t >= STORY.act3Time || Math.max(ko.Crestback || 0, ko.Cinder || 0) >= STORY.act3KOs)) this.startAct3();
     } else if (S.phase === 'act3') {
       if (!S.seen.act3) { this.startAct3(); return; }
+      if (!g.banana) S.t += dt;
+      if (this.line) return;
+      if (g.bothDown) this.end(true); // (both kaiju out cold at once: the city is saved)
+      else if (g.cityGone >= STORY.cityFalls) this.end(false);
+      else if (S.t >= STORY.act3Hint && !S.seen.act3hint) { S.seen.act3hint = true; this.save(); this.say('act3hint'); }
     }
     // (as the banana mid-act, the act waits: every 45 s a reminder of the way back into the fight)
     if (g.banana && (S.phase === 'act1' || S.phase === 'act2') && (this.bt = (this.bt || 0) + dt) > 45) { this.bt = 0; this.api.toast?.('Hit K to get back in the fight (B is the banana)'); }
@@ -112,8 +138,13 @@ export class Story {
   kos(name) { return (this.s.ko || {})[name] || 0; }
   startAct3() {
     const S = this.s; if (S.phase !== 'act3') this.go('act3');
-    S.seen.act3 = true; this.save();
-    this.say('act3', {}, () => this.api.act3?.());
+    S.seen.act3 = true; S.def = S.def || (Math.random() < 0.5 ? 'muffy' : 'seb'); this.save(); // (who comes to save the city: a coin toss)
+    this.beatT = performance.now() + 2200; // (the world holds its breath while the title is up)
+    this.say('act3', {}, () => this.api.act3?.(S.def));
+  }
+  end(won) {
+    const S = this.s; S.won = won; this.go('free'); this.stick('');
+    this.say(won ? 'endWin' : 'endLose', {}, () => this.api.end?.(won));
   }
   startAct2() {
     const S = this.s; if (S.phase !== 'act2') this.go('act2');

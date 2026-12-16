@@ -936,11 +936,12 @@ function muffyEnter() {
 }
 // (TeMuffy's sound follows his size: at 2 m the banana's full, open mix; at 40 m a big character's)
 function mAudio() { if (mmode) audio.background(muffy.size === '40m'); }
-function muffyEnterHunt() { mAudio(); if (!hunt.on) huntToggle(); }
+function muffyEnterHunt() { mAudio(); if (!hunt.on && !holdHunt) huntToggle(); }
+let holdHunt = false; // (Act 3: the hunt waits until the defender has said his piece)
 function muffyExit() {
   audio.elevator(false); if (muffy.riseTo != null) { muffy.y = muffy.riseTo; muffy.riseTo = null; }
   mGrow = null; muffy.root.scale.setScalar(1);
-  hunt.on = false; hunt.phase = 'off';
+  huntOff();
   mmode = false; muffy.act = null; muffy.speed = 0;
   // (the banana comes back beside him, a little above head height)
   kmode = true; kaijuExit();
@@ -977,15 +978,15 @@ function cannonEnter() {
   else { audio.background(true); setCutout(true); warmUp(); wrecks.velScale = 0.34; port.velScale = 0.5; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld(); }
   for (const K of [crest, cinder]) if (K.ready && K.state === 'play') { K.act = null; K.roam = null; K.ai = null; }
   cmode = true; mLift = 0;
-  const hello = () => { toast('You are Cannon. Click: smash · hold: cannonball · R: headbutt · F: stomp · B: Captain Banana Pants'); if (!hunt.on) huntToggle(); };
+  const hello = () => { toast('You are Seb-bot. Click: smash · hold: cannonball · R: headbutt · F: stomp · B: Captain Banana Pants'); if (!hunt.on && !holdHunt) huntToggle(); };
   if (cannon.state === 'hidden') {
-    toast('Cannon is on his way… (loading)');
-    cannon.appear(H.pos.x, H.pos.z, yaw).then(() => { if (cmode) { yaw = cannon.face; hello(); } }).catch((e) => { console.error(e); toast('Cannon failed to load: ' + e.message); });
+    toast('Seb-bot is on his way… (loading)');
+    cannon.appear(H.pos.x, H.pos.z, yaw).then(() => { if (cmode) { yaw = cannon.face; hello(); } }).catch((e) => { console.error(e); toast('Seb-bot failed to load: ' + e.message); });
   } else hello();
   yaw = cannon.face; pitch = -0.12;
 }
 function cannonExit() {
-  hunt.on = false; hunt.phase = 'off';
+  huntOff();
   cmode = false; cannon.act = null; cannon.speed = 0;
   // (the banana comes back above and behind him)
   kmode = true; kaijuExit();
@@ -1003,7 +1004,7 @@ function cannonKey(code) {
 function stepCannon(dt) {
   kIdle(dt);
   if (!cannon.ready || cannon.state !== 'play') return;
-  stepHunt(dt);
+  stepHunt(dt); stepHunt(dt, hunt2);
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
@@ -1087,18 +1088,18 @@ cannon.onLand = () => {
 // a kaiju's blow on Cannon: it must reach one of his spheres. He doesn't fly: a shove and a stagger, unless a strike
 // of his own is in the swing, which parries it (the kaiju reels). After a landed blow the other kaiju takes over.
 function kHitCannon(A, p, r, dir) {
-  if (!hunt.on || A !== hunt.K || hunt.phase !== 'attack' || !cannon.ready || (A.act && A.act.hitK)) return false;
+  const h = huntOf(A); if (!h || h.phase !== 'attack' || !cannon.ready || (A.act && A.act.hitK)) return false;
   let hit = false; for (const S of cannon.sph) if (S.p.distanceToSquared(p) < (r + S.r) ** 2) { hit = true; break; }
   if (!hit) return false;
   if (A.act) A.act.hitK = true;
   if (cannon.striking()) { audio.hit(4); shake = Math.max(shake, 0.5); kStruck(A, _kd.set(A.x - cannon.x, 0, A.z - cannon.z).normalize().clone(), 'smash', 2, p.clone()); toast(`Parried! ${A.cfg.name} reels`); badges.add('argue'); return true; }
   const d = Math.hypot(dir.x, dir.z) || 1; cannon.push.set((dir.x / d) * 45, (dir.z / d) * 45); // (knocked back ~11 m)
   if (cannon.act && !cannon.act.loop && cannon.act.key !== 'jump' && !cannon.flying) cannon.act = null;
-  audio.clear(() => audio.clank(1.2, kDist(p), panOf(p.x, p.z))); // (his own hull: heard clear, not through the AI's muffle) shake = Math.max(shake, 0.8); fx.burstDust(p, 8, 6, 10);
+  audio.clear(() => audio.clank(1.2, kDist(p), panOf(p.x, p.z))); shake = Math.max(shake, 0.8); fx.burstDust(p, 8, 6, 10); // (his own hull: heard clear, not through the AI's muffle)
   // the hunter keeps at him until he's down: the 4th blow (within 15 s of the last) floors him for 2.5 s, then it
   // hands over
   const now = cannon.clock || 0; cannon.blows = now - (cannon.blowT || 0) > 15 ? 1 : (cannon.blows || 0) + 1; cannon.blowT = now;
-  if (cannon.blows >= 4) { cannon.blows = 0; cannon.down(2.5); shake = Math.max(shake, 1.1); huntTurnOver(`${A.cfg.name} floors Cannon!`); }
+  if (cannon.blows >= 4) { cannon.blows = 0; cannon.down(2.5); shake = Math.max(shake, 1.1); huntTurnOver(`${A.cfg.name} floors Seb-bot!`, h); }
   else toast(`${A.cfg.name} lands a blow! (${cannon.blows}/4)`);
   return true;
 }
@@ -1345,7 +1346,7 @@ function muffyBody(dt, x0, z0) {
 function kIdle(dt) {
   for (const K of [crest, cinder]) {
     if (K.ready && K.state === 'stand' && !K.cine) K.enter(); // (standing by: in the world, milling about)
-    if (!K.ready || K.state !== 'play' || K.intro || (hunt.on && K === hunt.K && hunt.phase !== 'thrown') || K.flip || K.flat) continue;
+    if (!K.ready || K.state !== 'play' || K.intro || (huntOf(K) && huntOf(K).phase !== 'thrown') || K.flip || K.flat) continue;
     kMill(K, dt);
   }
 }
@@ -1378,7 +1379,7 @@ function stepMuffy(dt) {
   if (inside && !mIn && mInT <= 0) { toast('Elevate yourself! (jump)'); mInT = 4; } mIn = inside;
   kIdle(dt);
   if (!muffy.ready || muffy.state !== 'play') return;
-  stepHunt(dt); muffyTraffic(dt);
+  stepHunt(dt); stepHunt(dt, hunt2); muffyTraffic(dt);
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
@@ -1813,11 +1814,17 @@ function stepRoam(K, dt) {
 // then it roars and goes for him with its whole move set. A blow that lands, or a flatten, flip or knockout, ends its
 // turn: the other kaiju takes up the hunt at once (its search gives him time to find fruit). H turns the hunt on and off.
 const hunt = { on: false, K: null, phase: 'off', t: 0, gx: 0, gz: 0, head: 0, ai: { cd: 0, hold: 0 } };
+// Act 3: both kaiju hunt at once, each with its own hunt (hunt2 is the second), and their combos come quicker
+const HUNT1 = hunt;
+const hunt2 = { on: false, K: null, phase: 'off', t: 0, gx: 0, gz: 0, head: 0, ai: { cd: 0, hold: 0 } };
+const huntBoth = () => story.phase === 'act3';
+const huntOf = (K) => (hunt.on && hunt.K === K ? hunt : hunt2.on && hunt2.K === K ? hunt2 : null);
+function huntOff() { for (const h of [hunt, hunt2]) { h.on = false; h.phase = 'off'; } }
 const HUNT_MOVES = { Crestback: [['punch', 1.1], ['head', 2.6], ['charge', 3.4], ['tail', 3.4], ['stomp', 3.8]], Cinder: [['punch', 0.9], ['head', 2.4], ['charge', 3.2], ['tail', 3.4], ['leap', 3]] };
 const prey = () => (cmode ? cannon : muffy); // (whom the kaiju hunt: TeMuffy, or Cannon)
 const huntOK = (K) => K && K.ready && !K.intro && (K.state === 'play' || K.state === 'stand');
 function huntToggle() {
-  if (hunt.on) { hunt.on = false; hunt.phase = 'off'; toast('Hunt off'); return; }
+  if (hunt.on) { huntOff(); toast('Hunt off'); return; }
   const C = [crest, cinder].filter(huntOK);
   if (!C.length) {
     // (not risen yet: they walk out of the harbour, no cutscene, and the hunt starts once one is ready)
@@ -1826,11 +1833,15 @@ function huntToggle() {
     if (cinder.state === 'hidden') cinderArrive().catch((e) => { console.error(e); toast('Cinder failed to load: ' + e.message); });
     toast('The kaiju are coming…'); return;
   }
+  if (huntBoth() && C.length === 2) { // (both at once, from either side)
+    Object.assign(hunt, { on: true, K: crest, phase: 'wait', t: 2 }); Object.assign(hunt2, { on: true, K: cinder, phase: 'wait', t: 4 });
+    toast('THE HUNT HAS BEGUN: Crestback and Cinder are both coming'); return; }
   hunt.on = true; hunt.K = C[(Math.random() * C.length) | 0]; hunt.phase = 'wait'; hunt.t = 3; toast(`Hunt on: ${hunt.K.cfg.name} is coming`);
 }
-function huntTurnOver(why) {
-  const O = other(hunt.K); if (huntOK(O)) hunt.K = O;
-  hunt.phase = 'wait'; hunt.t = 0; toast(`${why ? why + ' ' : ''}${hunt.K.cfg.name} takes up the hunt`);
+function huntTurnOver(why, h = hunt) {
+  if (hunt2.on) { h.phase = 'wait'; h.t = 3; if (why) toast(why); return; } // (both hunting: it backs off a moment, then comes again)
+  const O = other(h.K); if (huntOK(O)) h.K = O;
+  h.phase = 'wait'; h.t = 0; toast(`${why ? why + ' ' : ''}${h.K.cfg.name} takes up the hunt`);
 }
 // small TeMuffy indoors: a floor or roof over his head. Space then takes him straight up through it all to the roof
 // (stuck inside after a throw, he is never trapped); in a building of 10 floors or more, to elevator music.
@@ -1861,7 +1872,7 @@ function muffyTraffic(dt) {
 }
 // a kaiju's strike and TeMuffy: it reaches down at him (he is small beside it); his jump or leap can carry him clear
 function kHitMuffy(A, p, r, dir) {
-  if (!hunt.on || A !== hunt.K || hunt.phase !== 'attack' || !muffy.ready || muffy.toss || (A.act && A.act.hitK)) return false;
+  const hh = huntOf(A); if (!hh || hh.phase !== 'attack' || !muffy.ready || muffy.toss || (A.act && A.act.hitK)) return false;
   const h = muffy.h, br = Math.max(3, 0.3 * h);
   if (Math.hypot(p.x - muffy.x, p.z - muffy.z) > r + br || muffy.y > p.y + r || muffy.y + h < p.y - r - 60) return false;
   if (A.act) A.act.hitK = true;
@@ -1870,7 +1881,7 @@ function kHitMuffy(A, p, r, dir) {
     audio.hit(4); shake = Math.max(shake, 0.5); fx.ring(_kp.set(muffy.x, muffy.y + h * 0.6, muffy.z), Math.max(6, h * 0.8), 0.5);
     kStruck(A, _kd.set(A.x - muffy.x, 0, A.z - muffy.z).normalize(), 'smash', 1, _kp.clone()); toast(`Parried! ${A.cfg.name} reels`); badges.add('argue'); return true;
   }
-  muffyStruck(dir.x, dir.z); hunt.phase = 'thrown'; return true;
+  muffyStruck(dir.x, dir.z); hh.phase = 'thrown'; return true;
 }
 // TeMuffy's strikes at 40 m land on a kaiju they reach
 function mHitKaiju(p, r, F, kind, power) {
@@ -1892,11 +1903,12 @@ function kFlip(K, D, p) {
   audio.hit(5); shake = Math.max(shake, 0.6); toast(`Flipped ${K.cfg.name}!`);
 }
 function kFlipStep(dt) { for (const K of [crest, cinder]) if (K.flip && (K.flip.t += dt) > 0.5 && K.lift <= 0) K.flip = null; }
-function stepHunt(dt) {
+function stepHunt(dt, hunt = HUNT1) {
   if (!hunt.on) return;
-  let K = hunt.K; if (!huntOK(K) && K?.state !== 'sleep') { const O = other(K); if (huntOK(O)) hunt.K = K = O; else return; }
-  if (hunt.phase === 'thrown') { if (!muffy.toss) huntTurnOver(); return; }
-  if (K.flat || K.flip || K.state === 'sleep') { if (hunt.phase !== 'wait') huntTurnOver(`${K.cfg.name} is down!`); return; }
+  if (hunt === HUNT1 && huntBoth() && !hunt2.on && hunt.K && huntOK(other(hunt.K))) { Object.assign(hunt2, { on: true, K: other(hunt.K), phase: 'wait', t: 3 }); toast(`${hunt2.K.cfg.name} joins the hunt!`); } // (Act 3: the second one, once it's ready)
+  let K = hunt.K; if (!huntOK(K) && K?.state !== 'sleep') { const O = other(K); if (!hunt2.on && huntOK(O)) hunt.K = K = O; else return; }
+  if (hunt.phase === 'thrown') { if (!muffy.toss) huntTurnOver('', hunt); return; }
+  if (K.flat || K.flip || K.state === 'sleep') { if (hunt.phase !== 'wait') huntTurnOver(`${K.cfg.name} is down!`, hunt); return; }
   if (K.state === 'stand') K.enter();
   if (K.act && (K.act.name === 'dance' || K.act.name === 'peacock')) K.act = null; // (back to the hunt)
   const ai = hunt.ai; ai.cd -= dt;
@@ -1933,7 +1945,7 @@ function stepHunt(dt) {
             const P = HUNT_MOVES[K.cfg.name], [m, wait] = P[(Math.random() * P.length) | 0];
             if (m === 'punch') kPunch(); else if (m === 'head') kHeadbutt(); else if (m === 'tail') { if (K.tailCool <= 0) kTail(); else kPunch(); }
             else if (m === 'charge') { kChargeStart(); ai.hold = 1.2; } else if (m === 'stomp') kStomp(); else if (m === 'leap') K.jumpPress(a);
-            ai.cd = wait;
+            ai.cd = wait * (hunt2.on ? 0.7 : 1); // (Act 3: quicker combos)
           }
         }
       }
@@ -1946,7 +1958,8 @@ function stepHunt(dt) {
   else K.control(dt, 0, 0, false, K.face);
 }
 const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
-function huntHud() {
+function huntHud() { return [hunt, hunt2].map(huntHud1).filter(Boolean).join(' · '); }
+function huntHud1(hunt) {
   if (!hunt.on || !hunt.K) return '';
   const K = hunt.K, n = K.cfg.name;
   if (hunt.phase === 'wait') return `${n} hunts in ${Math.ceil(hunt.t)} s`;
@@ -2038,7 +2051,8 @@ const story = new Story({
   load: () => store.get('story', null), save: (s) => store.set('story', s),
   act1: () => { if (crest.state === 'hidden') kaijuRise(false); else if (!kmode) kaijuEnter(); },
   toast: (t) => toast(t),
-  act3: () => toast('TeMuffy and Seb-bot are unlocked: [ and ]'), // (Act 3 proper, the defender's entrance, is still to come)
+  act3: (def) => act3Begin(def),
+  end: (won) => { holdHunt = false; huntOff(); toast(won ? 'Melbourne is saved!' : 'Melbourne has fallen'); },
   act2: () => { // (Crestback up if he isn't, then Cinder drops in over Flagstaff and goes for him)
     if (crest.state === 'hidden') kaijuRise(true); // (he rises, you take him over, and Cinder follows)
     else { if (!kmode && !mmode && !cmode && ['stand', 'play', 'sleep'].includes(crest.state)) kaijuEnter(); // (you're Crestback when Cinder comes for him)
@@ -2049,10 +2063,25 @@ function storyCode(c) {
   const ph = CODES[c.trim().toUpperCase()]; if (!ph) return 'Unknown code';
   if (ph === 'prologue') { save.lv = {}; save.spent = 0; save.earned = 0; city.tonnes = 0; story.s = { phase: 'prologue', seen: {}, t: 0, base: 0 }; story.save(); persist(); renderMenu(); return 'New story: starts when you go back'; }
   if (ph !== 'act1') { for (const u of UPG) save.lv[u.id] = u.costs.length; save.spent = UPG.reduce((a, u) => a + u.costs.reduce((x, y) => x + y, 0), 0); save.earned = Math.max(save.earned, save.spent - city.tonnes); } // (from Act 2 on, and in free play: the banana maxed out)
-  save.earned = Math.max(save.earned, (ph === 'act2' || ph === 'free' ? STORY.act2 : STORY.act1) - city.tonnes); // (and the tonnage the story would have by then)
+  save.earned = Math.max(save.earned, (ph === 'act1' ? STORY.act1 : STORY.act2) - city.tonnes); // (and the tonnage the story would have by then)
   story.s = { phase: ph === 'free' ? 'free' : 'prologue', seen: { intro: true, hint: true, act1b: ph === 'act2' }, t: 0, base: 0 };
-  if (ph === 'act1') story.startAct1(); else if (ph === 'act2') story.startAct2(); story.save(); persist(); renderMenu();
-  return ph === 'free' ? 'Free play: everyone unlocked' : ph === 'act2' ? 'Act 2 begins when you go back (banana maxed)' : 'Act 1 begins when you go back';
+  if (ph === 'act3') Object.assign(story.s.seen, { act1: true, act1b: true, act2: true });
+  if (ph === 'act1') story.startAct1(); else if (ph === 'act2') story.startAct2(); else if (ph === 'act3') story.startAct3(); story.save(); persist(); renderMenu();
+  return ph === 'free' ? 'Free play: everyone unlocked' : ph === 'act3' ? 'Act 3 begins when you go back (banana maxed)' : ph === 'act2' ? 'Act 2 begins when you go back (banana maxed)' : 'Act 1 begins when you go back';
+}
+// ---------- Act 3: the defender dances in (TeMuffy or Seb-bot, a coin toss), says his piece, then both kaiju hunt him ----------
+async function act3Begin(def) {
+  holdHunt = true;
+  const A = kmode ? kaiju : crest, sp = A.ready ? A.local(0, 0, -220, new THREE.Vector3()) : H.pos.clone(); // (a little way behind the fight)
+  for (let i = 0; i < 60 && isWater(sp.x, sp.z); i++) { const d = Math.hypot(sp.x, sp.z) || 1; sp.x -= (sp.x / d) * 40; sp.z -= (sp.z / d) * 40; } // (in the bay: in toward the city till it's dry land)
+  if (def === 'muffy') {
+    if (muffy.state === 'hidden') { await muffy.appear(sp.x, sp.z, A.face, '2m'); muffyGround(); }
+    muffyEnter();
+  } else { if (cannon.state === 'hidden') H.pos.set(sp.x, H.pos.y, sp.z); cannonEnter(); }
+  const D = def === 'muffy' ? muffy : cannon;
+  for (let i = 0; i < 120 && !D.ready; i++) await new Promise((r) => setTimeout(r, 250));
+  for (let i = 0; i < 40 && D.ready && !D.move('dance'); i++) await new Promise((r) => setTimeout(r, 100)); // (dances in)
+  story.say(def === 'muffy' ? 'act3muffy' : 'act3seb', {}, () => { holdHunt = false; if ((mmode || cmode) && !hunt.on) huntToggle(); });
 }
 // ---------- the fight bar: health (blows left before a knockout) and knockouts this act, street-fighter style ----------
 let fightKey = '';
@@ -2620,6 +2649,7 @@ function frame(now) {
   // bullet time: a charge held in the air slows the world to ~0.45x (eased in and out), while the kaiju hangs
   { const bw = kmode && kaiju.airborne && kaiju.act?.holding ? 0.45 : 1; bTime += (bw - bTime) * Math.min(1, dt * 6); dt *= bTime; kaiju.bTime = bTime; }
   if (epic.t > 0) { epic.t -= dt; dt *= 0.35; } // (the epic camera: slow motion)
+  if (story.beatT > performance.now()) dt *= 0.05; // (Act 3's title: the world all but stops for a beat)
   if (slowMo > 0) { slowMo -= dt; const k = Math.max(0, slowMo / SLOW); dt *= 1 - 0.75 * Math.min(1, k * 1.6); }
   U.time.value += dt;
   fx.frameStart();
@@ -2627,7 +2657,7 @@ function frame(now) {
   if (started && dt > 0) { if (mmode) stepMuffy(dt); else if (cmode) stepCannon(dt); else if (kmode) stepKaiju(dt); else { stepHero(dt); standStep(); kBowl(); for (const K of [crest, cinder]) { if (K.ready && K.state === 'stand' && !K.cine) K.enter(); if (K.state === 'play' && !K.intro) stepRoam(K, dt); } } stepIntro(dt); }
   if (started && dt > 0) badgeTick(dt);
   fightHud();
-  if (started) story.update(dt, { banana: !kmode && !mmode && !cmode, kaijuUp: kmode && crest.state === 'play' });
+  if (started) story.update(dt, { banana: !kmode && !mmode && !cmode, kaijuUp: kmode && crest.state === 'play', bothDown: [crest, cinder].every((K) => K.ready && K.state === 'sleep' && !K.wakeTo), cityGone: city.cells / city.totalCells });
   updateCamera(Math.max(dt, 1e-3));
   if (epic.t > 0) epicLook();
   if (started) arriveLook(Math.max(dt, 1e-3));

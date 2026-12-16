@@ -224,6 +224,7 @@
 - v6.83: upgrades back to 150k total; Act 1 at 300k, Act 2 at 500k.
 - v6.84: container badge at 2,500 moved.
 - v6.85: Car Kicker counts cars moved (traffic, car parks, grabbed; each once), 250.
+- v6.86: Act 3: title with a beat of near-stop, coin-toss defender (TeMuffy or Seb-bot) dances in and speaks, then both kaiju hunt at once with quicker combos; hint at 3 min; ends on a double knockout (saved) or 60% of the city gone (fallen), then free play. ACT3/FIGHT3 codes. Cannon shown as Seb-bot. Car badge 600. Fixed Seb-bot hit shake/dust lost in a comment.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
