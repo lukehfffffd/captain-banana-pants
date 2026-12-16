@@ -803,25 +803,28 @@ function stepIntro(dt) {
     const tr = 3 * dt; K.face += Math.max(-tr, Math.min(tr, d)); K.mdir = K.yaw = K.face; K.root.rotation.y = K.face;
     if ((Math.abs(d) < 0.05 && I.t > 0.5) || I.t > 2.5) {
       if (!I.goal.charge && !cinderArcClear(K, I.goal.x, I.goal.z, I.goal.y)) { I.goal = null; I.t = 0; return; } // (something's in the way from here: pick again)
-      if (cinderHop(K, I.goal)) { I.phase = 'hop'; I.t = 0; } else K.intro = null;
+      if (cinderHop(K, I.goal)) { I.phase = 'hop'; I.t = 0; } else cinderEnd(K, I);
     }
   } else if (I.phase === 'hop') { // (Space held all the way: a soft landing, no pound)
     K.control(dt, 0, 0, false, K.face);
     if (K.mode2 !== 'air') {
       K.noGrip = 0; K.speed = 0; K.vel?.set(0, 0, 0); const roof = K.y > groundHeight(K.x, K.z) + 15, last = I.goal.charge; // (stops dead where he lands)
       I.goal = null; I.t = 0;
-      if (last || !roof) K.intro = null; // (down in the street: the fight is on)
+      if (last || !roof) cinderEnd(K, I); // (down in the street: the fight is on, once he's had his dance)
       else { I.hops = (I.hops || 0) + 1; I.phase = 'turn'; } // (the next roof; on the last one, a dance first)
     }
   } else if (I.phase === 'dance') { // (on the last roof, facing Crestback: a dance, then he charges)
     if (I.t < 0.1) { const T = crest; K.face = K.mdir = K.yaw = Math.atan2(T.x - K.x, T.z - K.z); K.root.rotation.y = K.face; }
-    if (K.act?.name !== 'dance' && (I.dn || 0) < 2) { if (K.move('dance')) { I.dn = (I.dn || 0) + 1; I.danced = true; if (I.dn === 1) toast('Cinder dances on the rooftop…'); } } // (twice over)
-    if ((I.danced && !K.act && I.dn >= 2) || I.t > 9 || (!I.danced && I.t > 1) || K.mode2 !== 'ground') { K.act = null; I.phase = 'charge'; I.t = 0; I.goal = null; }
+    if (!K.act && (I.dn === 1 || I.dn === 2) && (I.gap = (I.gap || 0) + dt) < 0.5) { K.control(dt, 0, 0, false, K.face); return; } // (a beat between each, so they read as three)
+    if (K.act?.name !== 'dance' && (I.dn || 0) < 3) { if (K.move('dance')) { I.dn = (I.dn || 0) + 1; I.gap = 0; I.danced = true; if (I.dn === 1) toast('Cinder dances on the rooftop…'); } } // (three times over)
+    if ((I.danced && !K.act && I.dn >= 3) || I.t > 14 || (!I.danced && I.t > 3) || K.mode2 !== 'ground') { K.act = null; I.t = 0; I.goal = null; if (I.after) K.intro = null; else I.phase = 'charge'; }
     else K.control(dt, 0, 0, false, K.face);
   } else if (I.phase === 'charge') { // (the leap down at Crestback)
     I.phase = 'turn'; I.goal = cinderChargeAt(K); I.t = 0;
   }
 }
+// the entrance would end before his dance (a hop landed in the street, or no hop was possible): dance there first, then the fight
+function cinderEnd(K, I) { if (I.danced || K.mode2 !== 'ground') { K.intro = null; return; } I.phase = 'dance'; I.t = 0; I.after = true; }
 // Cinder's next rooftop, toward Crestback where it can: an intact building 50-220 m on, not back the way he came, a roof no more than
 // ~40 m above this one (a jump reaches 60 m) and flat enough to land on. peek: only ask whether there is one
 function cinderNextRoof(K, I) {
