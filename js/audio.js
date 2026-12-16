@@ -163,6 +163,35 @@ export class Audio {
     }).catch((e) => console.warn('song', e));
   }
   // play fn's sounds into a priority bus (panners made by panTo inside it land there too)
+  // the title screen: a 30 s taiko loop (96 bpm, 12 bars), big odaiko, the shime's "ka", and Seb-bot's own clank
+  // in the gaps. Synthesised, scheduled half a second ahead; taiko(false, fade) eases it out.
+  taiko(on, fade = 2.5) {
+    if (!this.ctx) return; const c = this.ctx;
+    if (!on) { const k = this.tk; if (!k) return; this.tk = null; clearInterval(k.iv); const t = c.currentTime; k.bus.gain.cancelScheduledValues(t); k.bus.gain.setValueAtTime(k.bus.gain.value, t); k.bus.gain.linearRampToValueAtTime(0.0001, t + fade); setTimeout(() => k.bus.disconnect(), fade * 1000 + 3000); return; }
+    if (this.tk) return;
+    const bus = c.createGain(); bus.gain.value = 0.0001; bus.connect(this.sum); bus.gain.setTargetAtTime(0.2 * this.vol / 0.7, c.currentTime, 0.4);
+    if (!this.tScore) { // [beat, kind, velocity]; a beat is 0.625 s, the loop 48 beats = 30 s
+      const E = [], add = (b, k, v) => E.push([b, k, v]);
+      for (let bar = 0; bar < 12; bar++) { const B = bar * 4;
+        if (bar < 4) { add(B, 'don', bar ? 0.8 : 1.1); add(B + 2, 'don', 0.55); add(B + 2.5, 'ka', 0.6); add(B + 3.5, 'ka', 0.7); if (bar === 3) { add(B + 3, 'don', 0.6); add(B + 3.25, 'don', 0.7); } }
+        else if (bar < 10) { add(B, 'don', 1); add(B + 0.75, 'don', 0.6); add(B + 1, 'ka', 0.6); add(B + 2, 'don', 0.9); add(B + 2.5, 'don', 0.65); add(B + 3, 'ka', 0.7); add(B + 3.75, 'ka', 0.5);
+          if (bar % 2 === 1) add(B + 1.5, 'metal', bar === 9 ? 1 : 0.75); else add(B + 3.5, 'ka', 0.55); }
+        else if (bar === 10) { for (let i = 0; i < 8; i++) add(B + i / 2, i % 2 ? 'ka' : 'don', 0.6 + i * 0.05); add(B + 2, 'metal', 0.8); }
+        else { for (let i = 0; i < 14; i++) add(B + i / 4, 'don', 0.35 + i * 0.025); add(B + 3.5, 'metal', 1.1); } // (the roll up, and a clank into the top)
+      }
+      this.tScore = E.sort((a, b) => a[0] - b[0]).map(([b, k, v]) => [b * 0.625, k, v]);
+    }
+    const S = this.tScore, k = this.tk = { bus, t0: c.currentTime + 0.2, i: 0, n: 0 };
+    const tick = () => { const now = c.currentTime; for (let g = 0; g < 64; g++) { const e = S[k.i], at = k.t0 + k.n * 30 + e[0]; if (at > now + 0.5) break; if (at > now - 0.05) this.taikoHit(e[1], e[2], at, bus); if (++k.i >= S.length) { k.i = 0; k.n++; } } };
+    tick(); k.iv = setInterval(tick, 100);
+  }
+  taikoHit(kind, v, t, bus) {
+    this.via(bus, () => {
+      if (kind === 'don') { this.thump(108 * (0.97 + Math.random() * 0.06), 48, 0.9, 1.1 * v, t); this.burst(0.08, 650, 0.5 * v, 'lowpass', 0.7, t, 0.001, this.noise, bus); }
+      else if (kind === 'ka') { this.burst(0.04, 2300, 0.55 * v, 'bandpass', 3, t, 0.0005, this.noise, bus); this.thump(520, 380, 0.06, 0.25 * v, t); }
+      else { const f = 31 * (0.95 + Math.random() * 0.1); this.burst(0.06, 1500, 0.5 * v, 'bandpass', 0.8, t, 0.002, this.noise, bus); this.resonate(bus, this.noise, [[f, 1], [f * 2.76, 0.7], [f * 5.4, 0.45], [f * 8.93, 0.25]], 40, 0.55 * v, t, 2.2, 0.01); this.thump(38, 22, 0.5, 0.45 * v, t); } // (Seb-bot's clank, as clank0 plays it)
+    });
+  }
   via(bus, fn) { if (!bus) return fn(); const m = this.master; this.master = bus; try { return fn(); } finally { this.master = m; } }
   // pull a duck gain down to lvl now, hold it, then let it back up (a deeper or longer duck already running wins)
   duckNode(n, lvl, hold, rel = 0.35) {

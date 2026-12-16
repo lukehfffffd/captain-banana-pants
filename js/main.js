@@ -884,9 +884,10 @@ function kaijuRise(withCinder = true) {
 // LMB punch and the held charged punch PUSH (a whole building goes over); running into things, the headbutt, the
 // tail and the stomp SMASH. F bites a container, car or tram and F again flings it. K hands back to the banana.
 const kbar = (L) => L.map(([k, n]) => `<span class="ab"><b>${k}</b> ${n}</span>`).join('');
-const KBAR = kbar([['WASD', 'Walk'], ['Shift', 'Run'], ['Click', 'Punch'], ['Hold', 'Charged push'], ['Space', 'Jump & stomp'], ['F', 'Bite'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['E', 'Roar'], ['6 7', 'Taunt'], ['K', 'Next kaiju'], ['B', 'Heroes']]);
-const GBAR = kbar([['WASD', 'Run · climb'], ['Space', 'Jump · wall jump'], ['Hold Space', 'Soft landing, no damage'], ['Let go', 'Dive'], ['Jump at a wall', 'Cling'], ['Click', 'Punch'], ['Hold', 'Charged push'], ['F', 'Bite'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['6 7', 'Taunt'], ['K', 'Next kaiju'], ['B', 'Heroes']]);
+const KBAR = kbar([['WASD', 'Walk'], ['Shift', 'Run'], ['Click', 'Punch'], ['Hold', 'Charged push'], ['Space', 'Jump & stomp'], ['F', 'Bite'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['E', 'Roar'], ['6 7', 'Taunt'], ['H', 'Pause fight'], ['K', 'Next kaiju'], ['B', 'Heroes']]);
+const GBAR = kbar([['WASD', 'Run · climb'], ['Space', 'Jump · wall jump'], ['Hold Space', 'Soft landing, no damage'], ['Let go', 'Dive'], ['Jump at a wall', 'Cling'], ['Click', 'Punch'], ['Hold', 'Charged push'], ['F', 'Bite'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['6 7', 'Taunt'], ['H', 'Pause fight'], ['K', 'Next kaiju'], ['B', 'Heroes']]);
 let kLift = 0;
+let fightOff = false; // (kaiju mode, H: the other kaiju leaves you be)
 let kmode = false, kDown = 0, kSide = 0, kHeld = null;
 const _kv = new THREE.Vector3(), _kd = new THREE.Vector3(), _kp = new THREE.Vector3();
 kaiju.onRisen = () => { if (started) { kaijuEnter(); meet('crest'); if (kmode && kaiju === crest) { keys.clear(); Object.assign(intro, { D: crest, last: crest, t: 0, dance: 0, len: 0, skip: false, said: true, fall: false, high: false, n: 2, h: 74 * (crest.cfg.k || 1), w: 1 }); } } }; // (then two dances, the camera in front of him, while his song plays; Esc skips)
@@ -1411,7 +1412,8 @@ function stepMuffy(dt) {
   muffy.local(0, Math.max(2, muffy.h), 0, H.pos); H.vel.set(0, 0, 0);
 }
 function muffyCamera(dt, C = muffy) {
-  camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  const pt = pitch - (C === cannon ? 0.13 : 0); // (Seb-bot: tilted down a little more, to see the ground he's smashing)
+  camF.set(Math.sin(yaw) * Math.cos(pt), Math.sin(pt), Math.cos(yaw) * Math.cos(pt));
   camR.set(Math.cos(yaw), 0, -Math.sin(yaw));
   const h = (C.ready ? C.h : 40) * C.root.scale.y, eye = C.toss ? h * 0.5 : C.ball ? C.rollR * 1.3 : h * 0.8; // (thrown: aimed at his middle, which he tumbles about)
   const tgt = _p.set(C.x, C.y + eye, C.z), big = C === cannon; // (Cannon: kaiju-sized, the camera a little closer for his size)
@@ -1799,7 +1801,7 @@ function kSwat(K, p, r, dir) {
   H.vel.set(dir.x, 0, dir.z).normalize().multiplyScalar(90).setY(35); shake = Math.max(shake, 0.8);
   audio.clap(1, kDist(p), panOf(p.x, p.z)); fx.burstDust(H.pos, 6, 4, 8); toast(`Swatted by ${K.cfg.label}!`);
 }
-function stepRoam(K, dt) {
+function stepRoam(K, dt, calm = false) { // (calm: the fight's paused, it ignores you and wanders where it is)
   const ai = K.roam || (K.roam = { route: [], cd: 1, wait: Math.random() * 2 }); ai.cd -= dt;
   const prev = kaiju; kaiju = K; kAI = true; audio.muffleOn(0.4); roamS = 0.5;
   try {
@@ -1807,7 +1809,7 @@ function stepRoam(K, dt) {
     const hx = H.pos.x - K.x, hz = H.pos.z - K.z, hd = Math.hypot(hx, hz), hy = H.pos.y - K.root.position.y;
     const taunt = K.act && (K.act.name === 'dance' || K.act.name === 'peacock');
     ai.eng = ai.eng || 200 + Math.random() * 200; // (how far off it notices you: 200-400 m)
-    if (hd < ai.eng && hy < 160) { // (the banana's near: go for it and swat)
+    if (!calm && hd < ai.eng && hy < 160) { // (the banana's near: go for it and swat)
       face = Math.atan2(hx, hz); if (taunt) K.act = null; ai.route.length = 0;
       const kk = K.cfg.k || 1;
       if (hd > 70 * kk && !K.act) { mx = hx / hd; mz = hz / hd; run = hd > 150; }
@@ -1816,7 +1818,7 @@ function stepRoam(K, dt) {
       if (ai.wait > 0) ai.wait -= dt;
       else if (ai.encore) { ai.encore = false; K.move(Math.random() < 0.5 ? 'dance' : 'peacock'); ai.wait = 1; } // (and often dances again)
       else {
-        if (!ai.route.length) { const tx = H.pos.x + (Math.random() - 0.5) * 260, tz = H.pos.z + (Math.random() - 0.5) * 260; ai.route = Math.random() < 0.5 ? [[tx, K.z], [tx, tz]] : [[K.x, tz], [tx, tz]]; }
+        if (!ai.route.length) { const cx = calm ? K.x : H.pos.x, cz = calm ? K.z : H.pos.z, tx = cx + (Math.random() - 0.5) * 260, tz = cz + (Math.random() - 0.5) * 260; ai.route = Math.random() < 0.5 ? [[tx, K.z], [tx, tz]] : [[K.x, tz], [tx, tz]]; }
         const [px, pz] = ai.route[0], dx = px - K.x, dz = pz - K.z, d = Math.hypot(dx, dz);
         if (d < 20) { ai.route.shift(); if (!ai.route.length) { K.move(Math.random() < 0.6 ? 'dance' : 'peacock'); ai.wait = 1 + Math.random() * 2; ai.encore = Math.random() < 0.6; } } // (mostly it dances)
         else { mx = dx / d; mz = dz / d; run = d > 400; face = Math.atan2(dx, dz); }
@@ -1988,7 +1990,7 @@ function stepKaiju(dt) {
   for (const K of [crest, cinder]) K.tailCool = Math.max(0, K.tailCool - dt);
   kGuard(); kVersus(dt);
   const O = other(kaiju); if (O.ready && O.state === 'stand') O.enter(); // (the other kaiju joins the fight)
-  if (O.state === 'play' && !O.intro) stepAI(O, dt);
+  if (O.state === 'play' && !O.intro) { if (fightOff) stepRoam(O, dt, true); else stepAI(O, dt); } // (H: the fight on hold, the other kaiju wanders off smashing)
   if (kaiju.state !== 'play') { kaiju.local(0, 40, 0, H.pos); return; } // (knocked out: asleep)
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
@@ -2102,7 +2104,7 @@ function meet(who) {
   const S = meetStats(who), el = $('meet'), p = MEET_POW[who] || 50;
   el.querySelector('.mname').textContent = S.name;
   el.querySelector('.mstats').innerHTML = `<span class="ms">Height <b>${S.h}</b></span><span class="ms">Top speed <b>${S.v}</b></span><span class="ms">Power <b>${p}%</b><span class="pw"><i style="width:${p}%"></i></span></span>`;
-  el.classList.add('on'); clearTimeout(meetT); meetT = setTimeout(() => el.classList.remove('on'), 4500);
+  el.classList.add('on'); clearTimeout(meetT); meetT = setTimeout(() => el.classList.remove('on'), 4550); // (slides in, 4 s, slides out to the left)
 }
 // ---------- Act 3: the defender dances in (TeMuffy or Seb-bot, a coin toss), says his piece, then both kaiju hunt him ----------
 async function act3Begin(def) {
@@ -2134,7 +2136,7 @@ async function act3Begin(def) {
   else { cannon.air = true; cannon.y = cannon.floor() + 900; cannon.vy = -320; cannon.av.set(0, 0); cannon.speed = 0; cannon.act = null; fall = true; }
   // his big entrance: the camera low on the ground looking up, then a slow rising circle; he dances three times through his
   // lines; nothing else moves, and your keys wait (Esc skips it)
-  keys.clear(); Object.assign(intro, { D, last: D, t: 0, dance: 0, len: 0, skip: false, said: false, fall, high: def === 'muffy', n: 3, h: 0 }); if (intro.high) intro.w = 1; // (TeMuffy's opens on a cut to the high shot, not a blend)
+  keys.clear(); Object.assign(intro, { D, last: D, t: 0, dance: 0, len: 0, skip: false, said: false, fall, high: def === 'muffy', n: def === 'seb' ? 1 : 3, h: 0 }); // (Seb-bot's dance runs 9 s: once) if (intro.high) intro.w = 1; // (TeMuffy's opens on a cut to the high shot, not a blend)
   story.say(def === 'muffy' ? 'act3muffy' : 'act3seb', {}, () => { intro.said = true; });
 }
 // the entrance, in game time: three full turns of the dance at least (restarted if anything cuts it short), on until his lines are said
@@ -2287,6 +2289,7 @@ addEventListener('keydown', (e) => {
     return; }
   if (kmode && started && !menuOpen) {
     keys.add(e.code); if (e.code === 'Space') e.preventDefault();
+    if (e.code === 'KeyH' && !e.repeat) { fightOff = !fightOff; const O = other(kaiju); O.ai = null; O.roam = null; if (!fightOff) O.act = null; toast(fightOff ? 'Fight paused: smash around (H to fight again)' : 'Fight on!'); }
     if (e.code === 'Space' && !e.repeat) kStomp(); if (e.code === 'KeyE' && !e.repeat) kRoar(); if (e.code === 'KeyR') kHeadbutt(); if (e.code === 'KeyQ' && !e.repeat) kTail(); if (e.code === 'KeyF') kBite();
     if (e.code === 'Digit6' || e.code === 'Digit7') { if (kaiju.act?.name === 'dance' || kaiju.act?.name === 'peacock') kaiju.act = null; kaiju.move(e.code === 'Digit6' ? 'dance' : 'peacock'); } // (a new taunt cuts off the one playing)
     if (e.code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
@@ -2704,10 +2707,13 @@ function toggleMenu() {
 $('go').addEventListener('click', () => {
   started = true;
   $('intro').classList.add('gone');
-  audio.start(); audio.setVolume(settings.volume);
+  audio.start(); audio.setVolume(settings.volume); audio.taiko(false, 2.5); // (the title drums ease out under the first seconds of play)
   for (const n of ['stompa', 'klimba', 'sebbot', 'temuffy']) audio.songLoad(n).catch(() => {}); // (decoded ahead, so each starts on its cue)
   requestLock();
 });
+// the title screen's taiko: tried at once (browsers usually hold audio until a click or key), else from the first one
+function titleDrums() { if (started) return; audio.start(); audio.setVolume(settings.volume); audio.taiko(true); }
+titleDrums(); for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, titleDrums, { once: true, capture: true });
 setInterval(persist, 5000);
 addEventListener('beforeunload', () => { persist(); badges.save(); }); // (badge counts too: they're saved only now and then while playing)
 
