@@ -234,6 +234,7 @@
 - v6.93: Cinder dances three times on entry (0.5 s beat between); an entrance that would end before the dance (street landing, failed hop) dances first
 - v6.94: Cinder's three dances are one seamless loop (LoopRepeat x3). B cycles heroes (banana -> Seb-bot -> TeMuffy), K cycles kaiju (from a hero too). Seb-bot's blows on a kaiju 6 octaves down (was 4; floors halved past 4), cannonball included. Lint clean: dead vars removed
 - v6.95: title card: arched comic masthead, Melbourne skyline badge with the Captain flying across, new subtitle, big centred Click to fly
+- v6.96: title logo is now a badge: comic starburst, blue ring with CAPTAIN BANANA PANTS, Melbourne skyline disc with the Captain flying through, MELBOURNE SMASH ribbon
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
