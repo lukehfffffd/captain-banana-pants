@@ -226,6 +226,7 @@
 - v6.85: Car Kicker counts cars moved (traffic, car parks, grabbed; each once), 250.
 - v6.86: Act 3: title with a beat of near-stop, coin-toss defender (TeMuffy or Seb-bot) dances in and speaks, then both kaiju hunt at once with quicker combos; hint at 3 min; ends on a double knockout (saved) or 60% of the city gone (fallen), then free play. ACT3/FIGHT3 codes. Cannon shown as Seb-bot. Car badge 600. Fixed Seb-bot hit shake/dust lost in a comment.
 - v6.87: Act 3 from a fresh start (FIGHT3, or kaiju not yet up): both kaiju brought on quietly first (no rise, no rooftop show); defender spawn guarded against NaN (the black screen); Seb-bot loading camera waits where he appears.
+- v6.88: Act 3 entrance: the defender (only the coin-toss one; the other is locked out for the act) dances at least twice and on through his lines; camera from 1 m on the ground looking up, then a slow rising circle; kaiju frozen, your input held (Esc skips); his lines stay up 1.8x longer; the hunt starts after.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

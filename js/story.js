@@ -26,14 +26,14 @@ export const LINES = {
     { who: '', text: 'This place is getting trashed! Will anyone save the city??' },
   ],
   act3muffy: [
-    { who: 'TeMuffy', text: "Hi! I'm TeMuffy. Two metres of trouble." },
-    { who: 'TeMuffy', text: 'Find fruit and press E to eat it. Eat enough and I grow to 40 m: big enough to floor a kaiju.' },
-    { who: 'TeMuffy', text: 'Keys 1 to 4 switch my forms, once I have earned them.' },
-    { who: 'TeMuffy', text: 'Good luck on the growing to the occasion!' },
-    { who: '', text: 'THE HUNT HAS BEGUN' },
+    { who: 'TeMuffy', slow: 1.8, text: "Hi! I'm TeMuffy. Two metres of trouble." },
+    { who: 'TeMuffy', slow: 1.8, text: 'Find fruit and press E to eat it. Eat enough and I grow to 40 m: big enough to floor a kaiju.' },
+    { who: 'TeMuffy', slow: 1.8, text: 'Keys 1 to 4 switch my forms, once I have earned them.' },
+    { who: 'TeMuffy', slow: 1.8, text: 'Good luck on the growing to the occasion!' },
+    { who: '', slow: 1.8, text: 'THE HUNT HAS BEGUN' },
   ],
   act3seb: [
-    { who: 'Seb-bot', text: 'bot bot bot… bot bot.' },
+    { who: 'Seb-bot', slow: 1.8, text: 'bot bot bot… bot bot.' },
   ],
   act3hint: [
     { who: '', text: 'Floor both kaiju at the same time to save the city!' },
@@ -101,7 +101,7 @@ export class Story {
       this.lt += dt;
       const n = Math.min(l.text.length, Math.floor(this.lt * 45));
       if (n !== this.shown && this.shown < l.text.length) { this.shown = n; this.txt.textContent = l.text.slice(0, n); }
-      if (!l.hold && this.shown >= l.text.length && this.lt > l.text.length / 45 + 1.6 + l.text.length * 0.03) this.next();
+      if (!l.hold && this.shown >= l.text.length && this.lt > (l.text.length / 45 + 1.6 + l.text.length * 0.03) * (l.slow || 1)) this.next(); // (slow: stays up longer)
     }
     this.cam += ((this.freeze && this.s.phase === 'prologue' ? 1 : 0) - this.cam) * Math.min(1, dt * 2.2); // (the intro: the camera swings round to his face)
     if (this.s.mode === 'free' || this.s.phase === 'free') { this.stick(''); return; }
