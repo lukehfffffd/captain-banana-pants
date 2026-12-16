@@ -236,6 +236,7 @@
 - v6.95: title card: arched comic masthead, Melbourne skyline badge with the Captain flying across, new subtitle, big centred Click to fly
 - v6.96: title logo is now a badge: comic starburst, blue ring with CAPTAIN BANANA PANTS, Melbourne skyline disc with the Captain flying through, MELBOURNE SMASH ribbon
 - v6.97: start button reads 'Click to start'
+- v6.98: title card back to the arched CAPTAIN BANANA PANTS alone (badge, skyline and flying banana removed)
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
