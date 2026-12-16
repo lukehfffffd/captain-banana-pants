@@ -247,6 +247,7 @@
 - v7.06: Click for Adventure! overlay (its click starts the title taiko); Meet card 25% narrower, top left over the tonnage, stats stacked, Captain/Banana/Pants on three lines; Stompa dances once after his rise; songs fade over their last 4 s; Act 2 tips for each kaiju the first time you've played him 12 s (Klimba climbs, Stompa stomps), the H pause reminder moved to 100 s.
 - v7.07: Bottle-O! badge (28th): the banana through the SWFC opening (floors 86-95, ±10 m along the blade), a per-frame segment-plane test behind a 70 m distance gate; overlay text moved up to the top and a click within 0.8 s of it can't start the game.
 - v7.08: Bottle-O! gets a drawn bottle-opener icon (badges can carry an svg); start screen subtitle reworded.
+- v7.09: Bottle-O! icon is now the SWFC itself as the opener (two-tone blade, trapezoid hole with lip), drawn larger in the medal.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

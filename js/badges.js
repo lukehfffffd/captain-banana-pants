@@ -3,8 +3,8 @@
 // at the bottom right. The menu shows the whole set, the ones still to win greyed out. main.js decides when a badge
 // is won (Badges.give) and keeps the counts (Badges.add).
 // c: colour group. collapse: orange; landmark: violet; fight: red; city: teal; tonnage: gold
-// (no bottle-opener emoji exists: drawn here, a flat opener whose hole is a trapezoid like the tower's, with its lip)
-const BOTTLE_OPENER = '<svg viewBox="0 0 24 24" width="1.25em" height="1.25em" aria-hidden="true"><g transform="rotate(-38 12 12)"><path d="M8.6 1.8h6.8a3 3 0 0 1 3 3v4.6a3 3 0 0 1-1.6 2.6l-1.2.7v9a1.5 1.5 0 0 1-1.5 1.5h-4.2a1.5 1.5 0 0 1-1.5-1.5v-9l-1.2-.7a3 3 0 0 1-1.6-2.6V4.8a3 3 0 0 1 3-3z" fill="#d7dbe2" stroke="#0f1115" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.3 4.3h5.4l1.1 4.3h-7.6z" fill="#0f1115"/><path d="M10.6 8.6l1.4-1.7 1.4 1.7z" fill="#d7dbe2"/><path d="M10 14.5h4M10 17h4M10 19.5h4" stroke="#9aa1ab" stroke-width=".9" stroke-linecap="round"/></g></svg>';
+// (no bottle-opener emoji exists: drawn here, the tower itself as the opener, one face lit and one in shade, the trapezoid hole with its lip)
+const BOTTLE_OPENER = '<svg viewBox="0 0 24 24" width="1.55em" height="1.55em" aria-hidden="true"><g transform="rotate(-30 12 12) translate(12 12) scale(.92) translate(-12 -12.4)"><path d="M7.6 23.4 C8.5 15 9.4 7.5 9.7 1.4 H14.3 C14.6 7.5 15.5 15 16.4 23.4 Z" fill="#eef1f5"/><path d="M12 1.4 H14.3 C14.6 7.5 15.5 15 16.4 23.4 H12 Z" fill="#aeb5c0"/><path d="M7.6 23.4 C8.5 15 9.4 7.5 9.7 1.4 H14.3 C14.6 7.5 15.5 15 16.4 23.4 Z" fill="none" stroke="#0f1115" stroke-width="1.1" stroke-linejoin="round"/><path d="M10.4 3 H13.6 L13 6.8 H11 Z" fill="#0f1115"/><path d="M11.3 6.8 L12 5.6 L12.7 6.8 Z" fill="#d7dbe2"/><path d="M10.3 12 l1 -1.2 M10.1 16 l1.2 -1.4" stroke="#fff" stroke-width=".6" stroke-linecap="round"/></g></svg>';
 export const BADGES = [
   { id: 'heat', c: 'collapse', g: '🔥', name: 'Heat Seeker', text: 'Brought a building down with Heat Vision.' },
   { id: 'pancake', c: 'collapse', g: '🥞', name: 'Short Stack', text: 'A building pancaked all the way to the street.' },
