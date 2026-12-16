@@ -222,6 +222,7 @@
 - v6.81: Act 2 finished: Cinder drops, climbs, hops 3 rooftops (arc checked clear), dances, leaps at Crestback; you are put in as Crestback. Fight bar (health, ZZZ, 3 KO pips per kaiju). Act 3 after 10 min or 3 KOs of one kaiju (title only so far; unlocks [ and ]). K/B reminder every 45 s as the banana. Container badge 750; badge counts saved on leaving.
 - v6.82: upgrades total 75k (all costs halved); Act 1 at 200k, Act 2 at 450k.
 - v6.83: upgrades back to 150k total; Act 1 at 300k, Act 2 at 500k.
+- v6.84: container badge at 2,500 moved.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
