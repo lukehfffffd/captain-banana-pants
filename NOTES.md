@@ -237,6 +237,7 @@
 - v6.96: title logo is now a badge: comic starburst, blue ring with CAPTAIN BANANA PANTS, Melbourne skyline disc with the Captain flying through, MELBOURNE SMASH ribbon
 - v6.97: start button reads 'Click to start'
 - v6.98: title card back to the arched CAPTAIN BANANA PANTS alone (badge, skyline and flying banana removed)
+- v6.99: Tab menu: upgrades shown greyed away from a stand, a click says 'There's always upgrades at the banana stand'; time-of-day slider and day-mode dropdown removed (old noon/midnight modes reset to the cycle; T and P still work); sandbox, TeMuffy and code on a new bottom row; X close button (sticky)
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

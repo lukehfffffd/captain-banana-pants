@@ -65,7 +65,7 @@ addEventListener('resize', resize);
 
 // ---------- world ----------
 const sky = new DayNight(scene, renderer);
-if (settings.dayMode === 'noon') sky.hour = 12.5; else if (settings.dayMode === 'night') sky.hour = 0;
+if (settings.dayMode === 'noon' || settings.dayMode === 'night') { settings.dayMode = '1'; settings.timeSpeed = 1; } // (the always-noon / midnight modes are gone from the menu: back to the cycle)
 sky.sun.shadow.mapSize.setScalar(settings.quality === 'high' ? 2048 : 1024);
 const mats = {
   shell: makeFacadeMaterial(true), panel: makeFacadeMaterial(false), panelFake: makeFacadeMaterial(false, null, true),
@@ -2609,16 +2609,18 @@ function renderMenu() {
   $('upgrades').innerHTML = UPG.map((u) => {
     const l = lvN(u.id), max = u.costs.length, cost = u.costs[l];
     const pips = Array.from({ length: max }, (_, k) => `<i class="${k < l ? 'on' : ''}"></i>`).join('');
-    const can = l < max && cost <= wallet() && atStand;
-    const label = l >= max ? 'Maxed' : `${l ? 'Upgrade' : 'Unlock'} · ${fmtT(cost)}` + (atStand ? '' : ' (at a banana stand)');
-    return `<div class="up"><div class="uh"><span class="un">${u.name}</span><span class="uk">${u.key}</span></div><p>${u.desc}</p><div class="uf"><span class="pips">${pips}</span><button data-id="${u.id}" ${can ? '' : 'disabled'}>${label}</button></div></div>`;
+    const can = l < max && cost <= wallet(), away = !atStand && l < max; // (away from a stand: shown, greyed, and a click says where to go)
+    const label = l >= max ? 'Maxed' : `${l ? 'Upgrade' : 'Unlock'} · ${fmtT(cost)}`;
+    return `<div class="up"><div class="uh"><span class="un">${u.name}</span><span class="uk">${u.key}</span></div><p>${u.desc}</p><div class="uf"><span class="pips">${pips}</span><button data-id="${u.id}" ${can || away ? '' : 'disabled'}>${label}</button></div></div>`;
   }).join('');
-  $('q').value = settings.quality; $('ts').value = settings.dayMode || String(settings.timeSpeed); $('furn').value = String(settings.furniture); $('tod').value = sky.hour; $('vol').value = settings.volume; $('sens').value = settings.sens;
+  $('upgrades').classList.toggle('away', !atStand); $('upNote').textContent = '';
+  $('q').value = settings.quality; $('furn').value = String(settings.furniture); $('vol').value = settings.volume; $('sens').value = settings.sens;
 }
 $('upgrades').addEventListener('click', (e) => {
   const id = e.target.dataset?.id; if (!id) return;
   const u = UPG.find((x) => x.id === id), l = lvN(id);
-  if (!atStand || l >= u.costs.length || u.costs[l] > wallet()) return; // (bought only at a banana stand)
+  if (!atStand) { const n = $('upNote'); n.textContent = "There's always upgrades at the banana stand"; n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); setTimeout(() => n.classList.remove('pop'), 160); return; } // (bought only at a banana stand)
+  if (l >= u.costs.length || u.costs[l] > wallet()) return;
   save.spent += u.costs[l]; save.lv[id] = l + 1; persist(); renderMenu();
 });
 $('sandbox').addEventListener('click', () => { for (const u of UPG) save.lv[u.id] = u.costs.length; persist(); renderMenu(); toast('Sandbox: everything unlocked'); });
@@ -2635,19 +2637,11 @@ $('resetUp').addEventListener('click', () => { // Reset game: a clean start. Ton
   store.wiped = true; location.reload(); // (nothing saved on the way out; the city is rebuilt whole)
 });
 $('q').addEventListener('change', (e) => { settings.quality = e.target.value; store.set('settings', settings); $('qnote').textContent = 'Reload the page to apply.'; });
-$('ts').addEventListener('change', (e) => { setDay(e.target.value); });
-function setDay(v) {
-  settings.dayMode = v;
-  if (v === 'noon') { settings.timeSpeed = 0; sky.hour = 12.5; }
-  else if (v === 'night') { settings.timeSpeed = 0; sky.hour = 0; }
-  else settings.timeSpeed = +v;
-  store.set('settings', settings);
-}
 $('furn').addEventListener('change', (e) => { settings.furniture = +e.target.value; city.furniture = !!settings.furniture; store.set('settings', settings); });
-$('tod').addEventListener('input', (e) => { sky.hour = +e.target.value; });
 $('vol').addEventListener('input', (e) => { settings.volume = +e.target.value; audio.setVolume(settings.volume); store.set('settings', settings); });
 $('sens').addEventListener('input', (e) => { settings.sens = +e.target.value; store.set('settings', settings); });
 $('resume').addEventListener('click', () => toggleMenu());
+$('mclose').addEventListener('click', () => toggleMenu());
 function toggleMenu() {
   menuOpen = !menuOpen;
   $('menu').classList.toggle('on', menuOpen);

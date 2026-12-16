@@ -80,6 +80,13 @@ button.ghost{background:transparent;color:var(--paper);border:1px solid rgba(255
 .un{font-weight:800;font-size:16px}
 .uk{font-size:12px;color:var(--ban);white-space:nowrap}
 .up p{margin:4px 0 10px;color:var(--mut);font-size:13.5px}
+#upgrades.away .up{opacity:.45;filter:grayscale(.8)}
+#upgrades.away .up button{cursor:not-allowed}
+.upnote{margin:0 0 8px;min-height:1.2em;font-family:Bangers,Impact,sans-serif;font-size:22px;letter-spacing:.04em;color:var(--ban);transition:transform .15s}
+.upnote.pop{transform:scale(1.08) rotate(-1deg)}
+.mclose{position:sticky;top:0;float:right;margin:-12px -12px 0 8px;z-index:2;width:44px;min-height:44px;padding:0;border-radius:50%;font:400 30px/1 Archivo,sans-serif;background:var(--ban);color:var(--ink);box-shadow:3px 3px 0 var(--blue)}
+.mclose:hover{transform:scale(1.08)}
+.mrow2{border-top:1px solid rgba(255,255,255,.12);padding-top:12px}
 .uf{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .pips{display:flex;gap:4px}.pips i{width:12px;height:12px;border-radius:3px;background:#2c2f36}.pips i.on{background:var(--ban)}
 .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0 6px}
@@ -182,19 +189,19 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
   <p class="note">Above about 70 km/h you smash anything you touch. Knock out most of one floor and everything above it comes down; cut one side and it tips. Rubble clears after a while.</p>
 </div></div>
 <div id="menu"><div class="card">
+  <button id="mclose" class="mclose" aria-label="Close menu" title="Close (Tab)">&times;</button>
   <div class="mh"><h1 style="font-size:44px">Peel upgrades</h1><div>Bank <span id="mwallet" class="num">0</span></div></div>
+  <p id="upNote" class="upnote"></p>
   <div id="upgrades"></div>
   <div id="badges"></div>
   <div class="set">
     <label>Quality<select id="q"><option value="high">High (MSAA, 2K shadows)</option><option value="low">Low (faster)</option></select><span id="qnote"></span></label>
-    <label>Time of day<input id="tod" type="range" min="0" max="23.9" step="0.1"></label>
-    <label>Day mode<select id="ts"><option value="1">Cycle: 1 day / 40 min</option><option value="4">Cycle: 1 day / 10 min</option><option value="0">Paused (P)</option><option value="noon">Always noon</option><option value="night">Always midnight</option></select></label>
     <label>Furniture<select id="furn"><option value="1">On, in buildings you break</option><option value="0">Off</option></select></label>
     <label>Volume<input id="vol" type="range" min="0" max="1" step="0.05"></label>
     <label>Mouse sensitivity<input id="sens" type="range" min="0.3" max="2.5" step="0.05"></label>
   </div>
-  <div class="row"><button id="resume">Back to smashing</button><button class="ghost" id="sandbox">Sandbox: unlock all</button><button class="ghost" id="mcheat">TeMuffy: all forms</button><button class="ghost" id="resetUp">Reset game</button></div>
-  <div class="row" style="align-items:center"><button class="ghost" id="newStory">New story</button><button class="ghost" id="freePlay">Free play</button><input id="code" placeholder="Code" maxlength="12" spellcheck="false"><button class="ghost" id="codeGo">Enter code</button><span id="codeNote" class="note"></span></div>
+  <div class="row"><button id="resume">Back to smashing</button><button class="ghost" id="newStory">New story</button><button class="ghost" id="freePlay">Free play</button><button class="ghost" id="resetUp">Reset game</button></div>
+  <div class="row mrow2" style="align-items:center"><button class="ghost" id="sandbox">Sandbox: unlock all</button><button class="ghost" id="mcheat">TeMuffy: all forms</button><input id="code" placeholder="Code" maxlength="12" spellcheck="false"><button class="ghost" id="codeGo">Enter code</button><span id="codeNote" class="note"></span></div>
   <p class="note">Wreckage banks between visits on this browser. The city rebuilds on reload.</p>
 </div></div>
 <script type="module" src="js/main.js"></script>
