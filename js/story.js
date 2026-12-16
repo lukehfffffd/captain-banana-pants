@@ -21,7 +21,7 @@ export const LINES = {
   ],
 };
 
-export const STORY = { hint: 6000, act1: 500000, act2Time: 300, act2Rubble: 150000 };
+export const STORY = { hint: 6000, act1: 50000, act2Time: 300, act2Rubble: 150000 };
 // codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
 export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', FREEPLAY: 'free' };
 

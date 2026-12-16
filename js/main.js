@@ -266,7 +266,7 @@ fetch('assets/bananastand-buf.txt').then((r) => r.text()).then((t) => {
 function standStep() {
   for (const b of stands) {
     const d = Math.hypot(H.pos.x - b.x, H.pos.z - b.z), on = d < 2.2 * STAND_S && H.pos.y < b.y + 4.4 * STAND_S;
-    if (on && !b.near && !menuOpen) { toast('Banana stand! Upgrades'); toggleMenu(); }
+    if (on && !b.near && !menuOpen) { toast('Banana stand! Upgrades'); atStand = true; toggleMenu(); }
     if (on) b.near = true; else if (d > 4 * STAND_S) b.near = false;
   }
 }
@@ -1961,6 +1961,7 @@ const save = Object.assign({ spent: 0, earned: 0, lv: {} }, store.get('save', {}
 const LVX = { smash: 2.5, speed: 2.5, pound: 2, heat: 2, charge: 1.5, meteor: 1.5 };
 for (const u of UPG) if ((save.lv[u.id] || 0) > u.costs.length) save.lv[u.id] = u.costs.length; // (an old save: capped at 2)
 save.spent = Math.min(save.spent, UPG.reduce((a, u) => a + u.costs.slice(0, save.lv[u.id] || 0).reduce((x, y) => x + y, 0), 0)); // (levels above 2 refunded; never charged more than it paid)
+let atStand = false; // (the menu opened by walking into a banana stand: only there can upgrades be bought)
 const lvN = (id) => save.lv[id] || 0; // (levels bought)
 const lv = (id) => lvN(id) * (LVX[id] || 1); // (power)
 const wallet = () => save.earned + city.tonnes - save.spent;
@@ -1984,7 +1985,7 @@ const keys = new Set();
 let yaw = Math.PI, pitch = -0.12, camDist = 7, locked = false, started = false, menuOpen = false;
 let lmb = false, rmb = false, lmbT = 0, dragLook = false, lastMX = 0, lastMY = 0, dragMoved = 0;
 addEventListener('keydown', (e) => {
-  if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); if (started) toggleMenu(); return; }
+  if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); if (started) { if (!menuOpen) atStand = false; toggleMenu(); } return; }
   if (e.code === 'Escape' && menuOpen) { toggleMenu(); return; }
   if (started && !menuOpen && story.open) { if (e.code === 'Enter') { story.advance(); return; } if (e.code === 'Escape') { story.skip(); return; } }
   if (e.code === 'Escape' && kaiju.cine) { kaiju.skip(); return; }
@@ -2146,13 +2147,13 @@ function punch(power) {
   H.cool.punch = 0.35;
 }
 function groundPound() {
-  if (!lv('pound') || H.cool.pound > 0) return toast(lv('pound') ? 'Recharging' : 'Ground Pound is locked. Press Tab.');
+  if (!lv('pound') || H.cool.pound > 0) return toast(lv('pound') ? 'Recharging' : 'Ground Pound is locked: unlock it at a banana stand.');
   H.cool.pound = 1.2;
   if (H.pos.y - groundHeight(H.pos.x, H.pos.z) > 4) { H.mode = 'pound'; H.vel.set(0, -120, 0); }
   else shockwave(H.pos, 20 + lv('pound') * 8, 1.2 + lv('pound') * 0.4);
 }
 function meteor() {
-  if (!lv('meteor')) return toast('Meteor Dive is locked. Press Tab.');
+  if (!lv('meteor')) return toast('Meteor Dive is locked: unlock it at a banana stand.');
   if (H.cool.meteor > 0) return;
   const alt = H.pos.y - groundHeight(H.pos.x, H.pos.z);
   if (alt < 40) return toast('Fly higher than 40 m first');
@@ -2162,7 +2163,7 @@ function meteor() {
   H.cool.meteor = 3; audio.sonic();
 }
 function grab() {
-  if (!lv('grab')) return toast('Grab & Throw is locked. Press Tab.');
+  if (!lv('grab')) return toast('Grab & Throw is locked: unlock it at a banana stand.');
   if (H.held) return throwHeld();
   // the nearest of: a tram, a car on the road, a wreck (a tram counts as 8 m nearer, being bigger)
   const tr = trams.nearest(H.pos, 22), td = tr ? Math.max(0, tr.pos.distanceTo(H.pos) - 8) : 1e9;
@@ -2250,7 +2251,7 @@ function stepHero(dt) {
   if (destroyed) hitStop = Math.max(hitStop, Math.min(0.035, destroyed * 0.006));
   // heat vision
   H.heat = rmb && lv('heat') > 0 && !menuOpen;
-  if (rmb && !lv('heat') && !H.heatWarned) { toast('Heat Vision is locked. Press Tab.'); H.heatWarned = true; }
+  if (rmb && !lv('heat') && !H.heatWarned) { toast('Heat Vision is locked: unlock it at a banana stand.'); H.heatWarned = true; }
   if (!rmb) H.heatWarned = false;
   if (H.heat) heatVision(dt);
   beam.visible = H.heat;
@@ -2358,7 +2359,7 @@ function hud(dt) {
   { const w = charging ? Math.min(100, (kc >= 0 ? kc : lmbT / 1.2) * 100).toFixed(1) + '%' : '0%'; if (w !== hud.w) { hud.w = w; $('charge').style.width = w; } }
   // the readouts: ten times a second is plenty
   if ((hud.t = (hud.t || 0) - dt) > 0) return; hud.t = 0.1;
-  setT('tonnes', fmtT(city.tonnes));
+  setT('tonnes', fmtT(save.earned + city.tonnes)); // (all-time wreckage: it only ever grows; spending comes out of the bank)
   setT('wallet', fmtT(wallet()));
   setT('lev', String(city.levelled));
   setT('pct', ((city.cells / city.totalCells) * 100).toFixed(2) + '%');
@@ -2368,7 +2369,7 @@ function hud(dt) {
   setT('alt', Math.round(H.pos.y - groundHeight(H.pos.x, H.pos.z)) + ' m');
   setT('mbig', cmode ? huntHud() : mmode && muffy.ready ? [muffy.size === '40m' ? `40 m · ${Math.max(0, Math.ceil(muffy.bigT))} s` : '', mFruit ? `fruit ${mFruit}/${M_FRUIT_MAX}` : '', huntHud()].filter(Boolean).join(' · ') : '');
   const afford = UPG.filter((u) => lvN(u.id) < u.costs.length && u.costs[lvN(u.id)] <= wallet()).length;
-  if (afford > lastAfford) toast('Upgrade ready. Press Tab.');
+  if (afford > lastAfford) toast('upgrades ready, head to the banana stand');
   lastAfford = afford;
   if ((afford > 0) !== hud.gl) { hud.gl = afford > 0; $('tabhint').classList.toggle('glow', hud.gl); }
   const bar = mmode ? MBAR : cmode ? CBAR : kmode ? (kaiju === cinder ? GBAR : KBAR) : BASICS + UPG.filter((u) => ['grab', 'pound', 'heat', 'charge', 'meteor'].includes(u.id)).map((u) => `<span class="ab ${lv(u.id) ? '' : 'off'}"><b>${u.key}</b> ${u.name}</span>`).join('') + (story.allows('kaiju') ? '<span class="ab"><b>K</b> Kaiju</span>' : '');
@@ -2380,8 +2381,8 @@ function renderMenu() {
   $('upgrades').innerHTML = UPG.map((u) => {
     const l = lvN(u.id), max = u.costs.length, cost = u.costs[l];
     const pips = Array.from({ length: max }, (_, k) => `<i class="${k < l ? 'on' : ''}"></i>`).join('');
-    const can = l < max && cost <= wallet();
-    const label = l >= max ? 'Maxed' : `${l ? 'Upgrade' : 'Unlock'} · ${fmtT(cost)}`;
+    const can = l < max && cost <= wallet() && atStand;
+    const label = l >= max ? 'Maxed' : `${l ? 'Upgrade' : 'Unlock'} · ${fmtT(cost)}` + (atStand ? '' : ' (at a banana stand)');
     return `<div class="up"><div class="uh"><span class="un">${u.name}</span><span class="uk">${u.key}</span></div><p>${u.desc}</p><div class="uf"><span class="pips">${pips}</span><button data-id="${u.id}" ${can ? '' : 'disabled'}>${label}</button></div></div>`;
   }).join('');
   $('q').value = settings.quality; $('ts').value = settings.dayMode || String(settings.timeSpeed); $('furn').value = String(settings.furniture); $('tod').value = sky.hour; $('vol').value = settings.volume; $('sens').value = settings.sens;
@@ -2389,7 +2390,7 @@ function renderMenu() {
 $('upgrades').addEventListener('click', (e) => {
   const id = e.target.dataset?.id; if (!id) return;
   const u = UPG.find((x) => x.id === id), l = lvN(id);
-  if (l >= u.costs.length || u.costs[l] > wallet()) return;
+  if (!atStand || l >= u.costs.length || u.costs[l] > wallet()) return; // (bought only at a banana stand)
   save.spent += u.costs[l]; save.lv[id] = l + 1; persist(); renderMenu();
 });
 $('sandbox').addEventListener('click', () => { for (const u of UPG) save.lv[u.id] = u.costs.length; persist(); renderMenu(); toast('Sandbox: everything unlocked'); });
