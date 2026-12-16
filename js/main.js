@@ -2458,7 +2458,7 @@ $('newStory').addEventListener('click', () => { $('codeNote').textContent = stor
 $('freePlay').addEventListener('click', () => { $('codeNote').textContent = storyCode('FREEPLAY'); });
 $('codeGo').addEventListener('click', () => { $('codeNote').textContent = storyCode($('code').value); });
 $('code').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('codeNote').textContent = storyCode($('code').value); });
-$('resetUp').addEventListener('click', () => { save.lv = {}; save.spent = 0; save.earned = 0; city.tonnes = 0; persist(); renderMenu(); });
+$('resetUp').addEventListener('click', () => { save.lv = {}; save.spent = 0; persist(); renderMenu(); toast('Upgrades refunded to the bank'); }); // (tonnage kept: only the spend comes back)
 $('q').addEventListener('change', (e) => { settings.quality = e.target.value; store.set('settings', settings); $('qnote').textContent = 'Reload the page to apply.'; });
 $('ts').addEventListener('change', (e) => { setDay(e.target.value); });
 function setDay(v) {
