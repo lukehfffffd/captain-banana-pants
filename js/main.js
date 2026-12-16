@@ -2667,7 +2667,7 @@ addEventListener('beforeunload', () => { persist(); badges.save(); }); // (badge
 let last = performance.now(), frames = 0, frameMs = 16, lodT = 0;
 resize();
 setStatus('');
-$('go').disabled = false; $('go').textContent = 'Click to fly';
+$('go').disabled = false; $('go').textContent = 'Click to start';
 // While a very large building (a landmark) is coming down, the world steps a fixed 1/30 s per drawn frame and
 // drawing is held to 30 fps: a steady cadence instead of uneven jumps. If a frame takes longer, the fall just
 // runs a little slower for that moment; it never skips ahead.
