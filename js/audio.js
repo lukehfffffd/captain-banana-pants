@@ -524,16 +524,17 @@ export class Audio {
   }
   // a Cannon fist landing on a kaiju: a soft, heavy, meaty slap (a side of beef being hit), all noise, no pitch
   // oct: octaves down, as a slowed recording would be (every filter halved, every length doubled, per octave):
-  // the Cannon's fists 4, a 40 m TeMuffy's blows 3 (filters kept above 30 Hz, where a speaker still moves air)
+  // Seb-bot's blows 6, a 40 m TeMuffy's 3. Past 4 octaves only the pitch keeps falling (lengths stop at 16x, or a slap
+  // would last seconds) and the floors halve, down to 15 Hz: felt more than heard on small speakers
   thwack(k = 1, dist = 100, pan = 0, oct = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 3.6 * Math.min(1.5, k) * (0.4 + 0.6 * far), r = 0.85 + Math.random() * 0.3, pn = this.panTo(pan);
-    const f = r / 2 ** oct, L = 2 ** oct, sL = Math.sqrt(L);
+    const f = r / 2 ** oct, L = 2 ** Math.min(oct, 4), sL = Math.sqrt(L), lo = oct > 4 ? 0.5 : 1;
     // a breathy 'th' just before contact (air pushed out of the way; dropped only half as far, so it stays a hiss)
     this.burst(0.04 * sL, 2600 * Math.sqrt(f), 0.35 * G, 'highpass', 0.5, t, 0.012 * sL, this.noise, pn);
-    this.burst(0.045 * L, Math.max(60, 1800 * f), 0.8 * G, 'lowpass', 0.5, t + 0.012 * sL, 0.001, this.noise, pn); // (the flat slap on the slab)
-    this.burst(0.07 * L, Math.max(45, 700 * f), 0.6 * G, 'bandpass', 0.8, t + 0.014 * sL, 0.002, this.brown, pn); // (the wet smack)
-    this.burst(0.08 * L, Math.max(30, 220 * f), 0.45 * G, 'lowpass', 0.3, t + 0.016 * sL, 0.003, this.brown, pn); // (the dead weight: short, so no drum boom)
+    this.burst(0.045 * L, Math.max(60 * lo, 1800 * f), 0.8 * G, 'lowpass', 0.5, t + 0.012 * sL, 0.001, this.noise, pn); // (the flat slap on the slab)
+    this.burst(0.07 * L, Math.max(45 * lo, 700 * f), 0.6 * G, 'bandpass', 0.8, t + 0.014 * sL, 0.002, this.brown, pn); // (the wet smack)
+    this.burst(0.08 * L, Math.max(30 * lo, 220 * f), 0.45 * G, 'lowpass', 0.3, t + 0.016 * sL, 0.003, this.brown, pn); // (the dead weight: short, so no drum boom)
   }
 
   // a blow on the Cannon: a big, deep clank of a steel hull (bar-like, inharmonic partials) over a dull thud

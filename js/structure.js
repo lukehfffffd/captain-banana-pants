@@ -701,7 +701,7 @@ export class Block {
   // the Burj: a section sliding down rips the face of the part beside it, so the seam between the four
   // parts tears ragged instead of shearing clean, and the torn part is weakened (it may follow)
   tearSeam(city) {
-    const { nx, ny, nz, ox, oy, oz, cw, ch, cd, cells } = this;
+    const { nx, nz, ox, oy, oz, cw, ch, cd, cells } = this;
     for (let k = 0; k < 4; k++) {
       const i = (Math.random() * cells.length) | 0;
       if (!cells[i]) continue;

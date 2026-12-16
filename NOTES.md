@@ -232,6 +232,7 @@
 - v6.91: after Cinder's Act 2 entrance you take him over: 'Go get that ugly kaiju!'
 - v6.92: Crestback's walk swaggers (procedural hip roll, shoulder counter-roll, chest out, tail swing; cfg.swag)
 - v6.93: Cinder dances three times on entry (0.5 s beat between); an entrance that would end before the dance (street landing, failed hop) dances first
+- v6.94: Cinder's three dances are one seamless loop (LoopRepeat x3). B cycles heroes (banana -> Seb-bot -> TeMuffy), K cycles kaiju (from a hero too). Seb-bot's blows on a kaiju 6 octaves down (was 4; floors halved past 4), cannonball included. Lint clean: dead vars removed
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

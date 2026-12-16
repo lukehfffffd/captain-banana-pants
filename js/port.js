@@ -21,7 +21,6 @@ function ribTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-function bar(A, B, w) { const g = new THREE.BoxGeometry(w, w, A.distanceTo(B)); _m.lookAt(A, B, new THREE.Vector3(0, 1, 0)); _m.setPosition(_v.copy(A).add(B).multiplyScalar(0.5)); return g.applyMatrix4(_m); }
 
 export class Port {
   constructor(scene, fx) {
@@ -407,7 +406,6 @@ export class Port {
   }
   // something huge rising out of the water at (x, z): a swell rolls outward and hits every ship side-on
   surge(x, z, strength = 1) {
-    const P = new THREE.Vector3(x, WATER_Y, z);
     for (const S of this.ships) {
       const d = Math.hypot(S.g.position.x - x, S.g.position.z - z), k = strength * Math.max(0.1, 1 - d / 700);
       // the swell lifts the near side first: a hard roll away from the rise, a heave, a shove

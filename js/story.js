@@ -132,7 +132,7 @@ export class Story {
       else if (S.t >= STORY.act3Hint && !S.seen.act3hint) { S.seen.act3hint = true; this.save(); this.say('act3hint'); }
     }
     // (as the banana mid-act, the act waits: every 45 s a reminder of the way back into the fight)
-    if (g.banana && (S.phase === 'act1' || S.phase === 'act2') && (this.bt = (this.bt || 0) + dt) > 45) { this.bt = 0; this.api.toast?.('Hit K to get back in the fight (B is the banana)'); }
+    if (g.banana && (S.phase === 'act1' || S.phase === 'act2') && (this.bt = (this.bt || 0) + dt) > 45) { this.bt = 0; this.api.toast?.('Hit K to get back in the fight (B cycles the heroes)'); }
     else if (!g.banana) this.bt = 0;
     this.stick(STICKY[S.phase] && !this.line ? STICKY[S.phase] : '');
   }
