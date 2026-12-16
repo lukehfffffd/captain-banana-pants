@@ -31,7 +31,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crossh
 #tr #mbig{font-size:20px;font-weight:700;color:#ffd166;opacity:1;margin-top:4px}
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid rgba(255,248,230,.75);border-radius:50%}
 #cross::after{content:"";position:absolute;left:6px;top:6px;width:2px;height:2px;background:var(--ban)}
-#abar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(980px,96vw)}
+#abar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(980px,max(60vw,calc(100vw - 440px)))}
 .ab{background:rgba(15,17,21,.72);border:1px solid rgba(255,210,63,.5);border-radius:8px;padding:5px 10px;font-size:13px;white-space:nowrap}
 .ab b{color:var(--ban);font-weight:800;margin-right:4px}
 .ab.off{opacity:.38;border-color:rgba(255,255,255,.2)}
@@ -85,6 +85,31 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
 #dlg.title .txt{font-size:clamp(26px,3.4vw,40px)}
 #dlg .more{display:none;position:absolute;right:12px;bottom:6px;font:600 11px Archivo,sans-serif;opacity:.6}
 #dlg.wait .more{display:block}
+#stick{position:absolute;left:50%;top:16px;transform:translateX(-50%) rotate(-1.5deg);font-family:Bangers,Impact,sans-serif;font-size:clamp(18px,2vw,24px);letter-spacing:.05em;color:var(--ink);background:var(--ban);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--blue);padding:2px 14px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+#stick.on{opacity:1}
+/* badges: round medals, coloured by kind; a new one shows big on a starburst, then drops into the tray */
+.bd{--c:#ff8a1f;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;font-size:18px;line-height:1;background:radial-gradient(circle at 35% 30%,#fff8,transparent 45%),var(--c);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--blue),inset 0 0 0 3px #fff5;text-shadow:none;position:relative}
+.bd.collapse{--c:#ff8a1f}.bd.landmark{--c:#9b6bff}.bd.fight{--c:#ff4b4b}.bd.city{--c:#2ec4b6}.bd.tonnage{--c:var(--ban)}
+.bd.big{width:132px;height:132px;font-size:70px;border-width:4px;box-shadow:6px 6px 0 var(--blue),inset 0 0 0 8px #fff5}
+#btray{position:absolute;right:14px;bottom:14px;display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:5px;width:196px;pointer-events:auto}
+#btray .bd:hover::after,.bgrid .bd:hover::after{content:attr(data-tip);position:absolute;right:0;bottom:42px;width:220px;background:var(--paper);color:var(--ink);font:600 12px/1.3 Archivo,sans-serif;padding:6px 8px;border:2px solid var(--ink);border-radius:6px;text-align:left;z-index:3}
+#btray .bd.new{animation:bnew .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes bnew{from{transform:scale(2.4)}to{transform:scale(1)}}
+#bpop{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.6);display:grid;justify-items:center;gap:6px;opacity:0;pointer-events:none;transition:transform .35s cubic-bezier(.2,1.5,.4,1),opacity .25s;text-align:center;width:min(560px,90vw)}
+#bpop.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#bpop.fly{transition:transform .6s ease-in,opacity .6s ease-in;transform:translate(calc(50vw - 140px),calc(50vh - 90px)) scale(.12);opacity:.2}
+#bpop .burst{position:absolute;left:50%;top:50%;width:420px;height:420px;margin:-260px 0 0 -210px;border-radius:50%;background:repeating-conic-gradient(#ffd23f55 0 9deg,transparent 9deg 18deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 68%);mask:radial-gradient(circle,#000 30%,transparent 68%);animation:bspin 8s linear infinite;z-index:-1}
+@keyframes bspin{to{transform:rotate(360deg)}}
+#bpop .bcap{font-family:Bangers,Impact,sans-serif;font-size:22px;letter-spacing:.12em;color:var(--ink);background:var(--ban);padding:0 12px;border:2px solid var(--ink);transform:rotate(-3deg)}
+#bpop .bname{font-family:Bangers,Impact,sans-serif;font-size:clamp(30px,4.4vw,46px);line-height:1;color:var(--ban);letter-spacing:.03em}
+#bpop .btext{font:600 15px Archivo,sans-serif;color:var(--paper)}
+#badges{margin-top:16px}
+.bhead{font-family:Bangers,Impact,sans-serif;font-size:26px;color:var(--ban);letter-spacing:.03em;margin-bottom:8px}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.bcell{display:flex;gap:9px;align-items:center;font-size:12px;line-height:1.3;color:var(--mut)}
+.bcell b{color:var(--paper)}
+.bcell.off{opacity:.42;filter:grayscale(1)}
+@media(prefers-reduced-motion:reduce){#bpop .burst{animation:none}#btray .bd.new{animation:none}}
 #code{width:9em;text-transform:uppercase;background:#1a1d24;color:var(--paper);border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:8px 10px;font:inherit}
 @media(prefers-reduced-motion:reduce){#tabhint.glow{animation:none}#toast{transition:none}}
 </style>
@@ -99,6 +124,8 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
   <div id="toast"></div>
   <div id="tabhint"><b>Tab</b> menu</div>
   <div id="abar"></div>
+  <div id="btray"></div><div id="bpop"></div>
+  <div id="stick"></div>
   <div id="dlg"><span class="who"></span><div class="txt"></div><span class="more">Click or Enter ▸ · Esc skips</span></div>
 </div>
 <div id="intro"><div class="card">
@@ -120,6 +147,7 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
 <div id="menu"><div class="card">
   <div class="mh"><h1 style="font-size:44px">Peel upgrades</h1><div>Bank <span id="mwallet" class="num">0</span></div></div>
   <div id="upgrades"></div>
+  <div id="badges"></div>
   <div class="set">
     <label>Quality<select id="q"><option value="high">High (MSAA, 2K shadows)</option><option value="low">Low (faster)</option></select><span id="qnote"></span></label>
     <label>Time of day<input id="tod" type="range" min="0" max="23.9" step="0.1"></label>

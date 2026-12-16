@@ -19,11 +19,16 @@ export const LINES = {
     { who: '', text: 'Crestback loves the footy.' },
     { who: '', text: "Let's see if he can find some friends at the stadium to play with… I mean, crush." },
   ],
+  act2: [
+    { who: '', text: 'What?!! Another kaiju has arrived! WHAT IS NEXT??' },
+  ],
 };
+// a line that stays up on screen through an act (under the dialogue box)
+export const STICKY = { act2: 'Switch fighters with K, mash till they crash!' };
 
 export const STORY = { hint: 6000, act1: 50000, act2Time: 300, act2Rubble: 150000 };
 // codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
-export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', FREEPLAY: 'free' };
+export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', ACT2: 'act2', FREEPLAY: 'free' };
 
 const ORDER = ['prologue', 'act1', 'act2', 'act3', 'free'];
 
@@ -75,7 +80,7 @@ export class Story {
       if (!l.hold && this.shown >= l.text.length && this.lt > l.text.length / 45 + 1.6 + l.text.length * 0.03) this.next();
     }
     this.cam += ((this.freeze && this.s.phase === 'prologue' ? 1 : 0) - this.cam) * Math.min(1, dt * 2.2); // (the intro: the camera swings round to his face)
-    if (this.s.mode === 'free' || this.s.phase === 'free') return;
+    if (this.s.mode === 'free' || this.s.phase === 'free') { this.stick(''); return; }
     const S = this.s, T = this.api.total();
     if (S.phase === 'prologue') {
       if (!S.seen.intro) { S.seen.intro = true; this.save(); if (T < STORY.act1) this.say('intro', { freeze: true }); }
@@ -85,11 +90,22 @@ export class Story {
       if (!S.seen.act1) { this.startAct1(); return; }
       if (g.kaijuUp && !S.seen.act1b && !this.line) { S.seen.act1b = true; this.save(); this.say('act1b'); }
       if (!g.banana) S.t += dt; // (the act's clock stops while you're the banana)
+      if (!this.line && (S.t >= STORY.act2Time || T - S.base >= STORY.act2Rubble)) this.startAct2();
+    } else if (S.phase === 'act2') {
+      if (!S.seen.act2) { this.startAct2(); return; }
+      if (!g.banana) S.t += dt;
     }
+    this.stick(STICKY[S.phase] && !this.line ? STICKY[S.phase] : '');
+  }
+  stick(t) { if (t === this.stuck) return; this.stuck = t; const e = document.getElementById('stick'); if (e) { e.textContent = t; e.classList.toggle('on', !!t); } }
+  startAct2() {
+    const S = this.s; if (S.phase !== 'act2') this.go('act2');
+    S.seen.act2 = true; S.t = 0; S.base = this.api.total(); this.save();
+    this.say('act2', {}, () => this.api.act2());
   }
   startAct1() {
     const S = this.s; if (S.phase !== 'act1') this.go('act1');
-    S.seen.act1 = true; this.save();
+    S.seen.act1 = true; S.t = 0; S.base = this.api.total(); this.save();
     this.say('act1', {}, () => this.api.act1());
   }
 }
