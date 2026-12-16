@@ -50,7 +50,7 @@ export const LINES = {
 // a line that stays up on screen through an act (under the dialogue box)
 export const STICKY = { act2: 'Switch fighters with K, mash till they crash!' };
 
-export const STORY = { hint: 6000, act1: 300000, act2: 500000, act2Time: 300, act3Time: 600, act3KOs: 3, act3Hint: 180, cityFalls: 0.6 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
+export const STORY = { hint: 6000, act1: 600000, act2: 1300000, act2Time: 300, act3Time: 600, act3KOs: 3, act3Hint: 180, cityFalls: 0.6 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
 // codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
 export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', ACT2: 'act2', ACT3: 'act3', FIGHT3: 'act3', FREEPLAY: 'free' };
 

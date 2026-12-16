@@ -815,8 +815,8 @@ function stepIntro(dt) {
     }
   } else if (I.phase === 'dance') { // (on the last roof, facing Crestback: a dance, then he charges)
     if (I.t < 0.1) { const T = crest; K.face = K.mdir = K.yaw = Math.atan2(T.x - K.x, T.z - K.z); K.root.rotation.y = K.face; }
-    if (!I.danced) { I.danced = K.move('dance'); if (I.danced) toast('Cinder dances on the rooftop…'); }
-    if ((I.danced && !K.act) || I.t > 4.5 || (!I.danced && I.t > 1) || K.mode2 !== 'ground') { K.act = null; I.phase = 'charge'; I.t = 0; I.goal = null; }
+    if (K.act?.name !== 'dance' && (I.dn || 0) < 2) { if (K.move('dance')) { I.dn = (I.dn || 0) + 1; I.danced = true; if (I.dn === 1) toast('Cinder dances on the rooftop…'); } } // (twice over)
+    if ((I.danced && !K.act && I.dn >= 2) || I.t > 9 || (!I.danced && I.t > 1) || K.mode2 !== 'ground') { K.act = null; I.phase = 'charge'; I.t = 0; I.goal = null; }
     else K.control(dt, 0, 0, false, K.face);
   } else if (I.phase === 'charge') { // (the leap down at Crestback)
     I.phase = 'turn'; I.goal = cinderChargeAt(K); I.t = 0;
@@ -880,8 +880,8 @@ function kaijuRise(withCinder = true) {
 // LMB punch and the held charged punch PUSH (a whole building goes over); running into things, the headbutt, the
 // tail and the stomp SMASH. F bites a container, car or tram and F again flings it. K hands back to the banana.
 const kbar = (L) => L.map(([k, n]) => `<span class="ab"><b>${k}</b> ${n}</span>`).join('');
-const KBAR = kbar([['WASD', 'Walk'], ['Shift', 'Run'], ['Click', 'Punch'], ['Hold', 'Charged push'], ['Space', 'Jump & stomp'], ['F', 'Bite'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['E', 'Roar'], ['1 2', 'Taunt'], ['K', 'Switch fighter'], ['B', 'Captain Banana Pants']]);
-const GBAR = kbar([['WASD', 'Run · climb'], ['Space', 'Jump · wall jump'], ['Hold Space', 'Soft landing, no damage'], ['Let go', 'Dive'], ['Jump at a wall', 'Cling'], ['Click', 'Punch'], ['Hold', 'Charged push'], ['F', 'Bite'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['1 2', 'Taunt'], ['K', 'Switch fighter'], ['B', 'Captain Banana Pants']]);
+const KBAR = kbar([['WASD', 'Walk'], ['Shift', 'Run'], ['Click', 'Punch'], ['Hold', 'Charged push'], ['Space', 'Jump & stomp'], ['F', 'Bite'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['E', 'Roar'], ['6 7', 'Taunt'], ['K', 'Switch fighter'], ['B', 'Captain Banana Pants']]);
+const GBAR = kbar([['WASD', 'Run · climb'], ['Space', 'Jump · wall jump'], ['Hold Space', 'Soft landing, no damage'], ['Let go', 'Dive'], ['Jump at a wall', 'Cling'], ['Click', 'Punch'], ['Hold', 'Charged push'], ['F', 'Bite'], ['R', 'Headbutt'], ['Q', 'Tail swipe'], ['6 7', 'Taunt'], ['K', 'Switch fighter'], ['B', 'Captain Banana Pants']]);
 let kLift = 0;
 let kmode = false, kDown = 0, kSide = 0, kHeld = null, kSmashT = 0;
 const _kv = new THREE.Vector3(), _kd = new THREE.Vector3(), _kp = new THREE.Vector3();
@@ -2029,13 +2029,13 @@ city.onChunk = (c) => {
 
 // ---------- upgrades ----------
 const UPG = [
-  { id: 'smash', name: 'Peel Force', key: 'Ram', desc: 'Wider hole when you ram through a building.', costs: [3e3, 13e3] },
-  { id: 'speed', name: 'Top Speed', key: 'Shift', desc: 'Faster boost flight. Faster means harder hits.', costs: [2e3, 9e3] },
-  { id: 'grab', name: 'Grab & Throw', key: 'F', desc: 'Lift a tram or a car overhead and hurl it. Thrown, they carve through buildings.', costs: [1e3] },
-  { id: 'pound', name: 'Ground Pound', key: 'E', desc: 'Drop straight down through every floor, then a shockwave.', costs: [4e3, 17e3] },
-  { id: 'heat', name: 'Heat Vision', key: 'Right mouse', desc: 'Hold to cut concrete at the crosshair.', costs: [7e3, 23e3] },
-  { id: 'charge', name: 'Charged Dash', key: 'Hold left mouse', desc: 'Hold to charge, release to launch. Ends in a blast.', costs: [11e3, 26e3] },
-  { id: 'meteor', name: 'Meteor Dive', key: 'R', desc: 'From above 40 m, dive at the crosshair. Impact grows with height.', costs: [13e3, 21e3] },
+  { id: 'smash', name: 'Peel Force', key: 'Ram', desc: 'Wider hole when you ram through a building.', costs: [8000, 34500] },
+  { id: 'speed', name: 'Top Speed', key: 'Shift', desc: 'Faster boost flight. Faster means harder hits.', costs: [5500, 24000] },
+  { id: 'grab', name: 'Grab & Throw', key: 'F', desc: 'Lift a tram or a car overhead and hurl it. Thrown, they carve through buildings.', costs: [2500] },
+  { id: 'pound', name: 'Ground Pound', key: 'E', desc: 'Drop straight down through every floor, then a shockwave.', costs: [10500, 45500] },
+  { id: 'heat', name: 'Heat Vision', key: 'Right mouse', desc: 'Hold to cut concrete at the crosshair.', costs: [18500, 61500] },
+  { id: 'charge', name: 'Charged Dash', key: 'Hold left mouse', desc: 'Hold to charge, release to launch. Ends in a blast.', costs: [29500, 69500] },
+  { id: 'meteor', name: 'Meteor Dive', key: 'R', desc: 'From above 40 m, dive at the crosshair. Impact grows with height.', costs: [34500, 56000] },
 ];
 const save = Object.assign({ spent: 0, earned: 0, lv: {} }, store.get('save', {}));
 // (two levels a skill, 150k t for the lot; level 2 is as strong as the old top level, so each bought level counts
@@ -2227,7 +2227,7 @@ addEventListener('keydown', (e) => {
   if (kmode && started && !menuOpen) {
     keys.add(e.code); if (e.code === 'Space') e.preventDefault();
     if (e.code === 'Space' && !e.repeat) kStomp(); if (e.code === 'KeyE' && !e.repeat) kRoar(); if (e.code === 'KeyR') kHeadbutt(); if (e.code === 'KeyQ' && !e.repeat) kTail(); if (e.code === 'KeyF') kBite();
-    if (e.code === 'Digit1' || e.code === 'Digit2') { if (kaiju.act?.name === 'dance' || kaiju.act?.name === 'peacock') kaiju.act = null; kaiju.move(e.code === 'Digit1' ? 'dance' : 'peacock'); } // (a new taunt cuts off the one playing)
+    if (e.code === 'Digit6' || e.code === 'Digit7') { if (kaiju.act?.name === 'dance' || kaiju.act?.name === 'peacock') kaiju.act = null; kaiju.move(e.code === 'Digit6' ? 'dance' : 'peacock'); } // (a new taunt cuts off the one playing)
     if (e.code === 'KeyT') sky.hour = (sky.hour + 1) % 24;
     return;
   }
