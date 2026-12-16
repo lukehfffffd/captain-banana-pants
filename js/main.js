@@ -2106,7 +2106,7 @@ function arriveLook(dt) {
 city.onTopple = (b) => { if (badges.give('tumble')) epicCam(b.toWorld(b.W / 2, b.H * 0.5, b.D / 2, new THREE.Vector3())); };
 city.onPancake = (c) => { if (badges.give('pancake')) epicCam(c.pos); };
 { const f = port.onCraneHit; port.onCraneHit = (p, sp) => { badges.add('crane'); f(p, sp); }; }
-{ const f = traffic.hit.bind(traffic); traffic.hit = (...a) => { const n = f(...a); if (n) badges.add('cars', n); return n; }; }
+{ const f = wrecks.spawn.bind(wrecks); wrecks.spawn = (...a) => { badges.add('cars'); return f(...a); }; } // (every car knocked out of the traffic or out of a car park, however: each counts once)
 let bT = 0, LM = null, STANDS = null; const _bv = new THREE.Vector3();
 function badgeTick(dt) {
   if ((bT += dt) < 0.4) return; bT = 0;

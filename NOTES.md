@@ -223,6 +223,7 @@
 - v6.82: upgrades total 75k (all costs halved); Act 1 at 200k, Act 2 at 450k.
 - v6.83: upgrades back to 150k total; Act 1 at 300k, Act 2 at 500k.
 - v6.84: container badge at 2,500 moved.
+- v6.85: Car Kicker counts cars moved (traffic, car parks, grabbed; each once), 250.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
