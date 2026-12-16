@@ -523,13 +523,19 @@ export class Audio {
     this.burst(0.12, 300, 0.3 * G, 'lowpass', 0.7, t, 0.005, this.brown, this.panTo(pan * 0.6));
   }
   // a Cannon fist landing on a kaiju: a soft, heavy, meaty slap (a side of beef being hit), all noise, no pitch
-  thwack(k = 1, dist = 100, pan = 0) {
+  // oct: octaves down, as a slowed recording would be (every filter halved, every length doubled, per octave):
+  // the Cannon's fists 2, a 40 m TeMuffy's blows 1
+  thwack(k = 1, dist = 100, pan = 0, oct = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 3.6 * Math.min(1.5, k) * (0.4 + 0.6 * far), r = 0.85 + Math.random() * 0.3, pn = this.panTo(pan);
-    this.burst(0.05, 1100 * r, 0.7 * G, 'lowpass', 0.5, t, 0.001, this.noise, pn); // (the slap of skin)
-    this.burst(0.09, 550 * r, 0.6 * G, 'bandpass', 0.6, t + 0.004, 0.002, this.brown, pn); // (the wet smack)
-    this.burst(0.22, 180 * r, 1.1 * G, 'lowpass', 0.5, t + 0.006, 0.004, this.brown, pn); // (the dead weight taking it)
+    const f = r / 2 ** oct, L = 2 ** oct, sL = Math.sqrt(L);
+    // a breathy 'th' just before contact (air pushed out of the way; dropped only half as far, so it stays a hiss)
+    this.burst(0.04 * sL, 2600 * Math.sqrt(f), 0.35 * G, 'highpass', 0.5, t, 0.012 * sL, this.noise, pn);
+    this.burst(0.045 * L, 1800 * f, 0.8 * G, 'lowpass', 0.5, t + 0.012 * sL, 0.001, this.noise, pn); // (the flat slap on the slab)
+    this.burst(0.07 * L, 700 * f, 0.6 * G, 'bandpass', 0.8, t + 0.014 * sL, 0.002, this.brown, pn); // (the wet smack)
+    this.burst(0.08 * L, 220 * f, 0.45 * G, 'lowpass', 0.3, t + 0.016 * sL, 0.003, this.brown, pn); // (the dead weight: short, so no drum boom)
   }
+
   // a blow on the Cannon: a big, deep clank of a steel hull (bar-like, inharmonic partials) over a dull thud
   clank(k = 1, dist = 100, pan = 0) {
     if (!this.ctx) return;

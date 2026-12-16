@@ -919,7 +919,7 @@ function cStrikes() {
 }
 function cStrike(K, key, at) {
   const dir = _kv.set(K.x - cannon.x, 0, K.z - cannon.z).normalize().add(cannon.fwd(_kd)).normalize().clone();
-  if (key !== 'chargeUpPunch') audio.thwack(key === 'headbutt' ? 1.3 : 1, kDist(at), panOf(at.x, at.z)); // (a fist or the head landing)
+  if (key !== 'chargeUpPunch') audio.thwack(key === 'headbutt' ? 1.3 : 1, kDist(at), panOf(at.x, at.z), 2); // (a fist or the head landing)
   if (key === 'chargeUpPunch') { kStruck(K, dir, 'cannon', cannon.act?.pow ?? 1, at.clone()); toast(`Cannonball! ${K.cfg.name} goes flying`); }
   else { kStruck.quiet = true; try { if (key === 'headbutt') kStruck(K, dir, 'push', 0.7, at.clone()); else kStruck(K, dir, 'smash', 1.5, at.clone()); } finally { kStruck.quiet = false; } } // (half a stagger each: a combo keeps it in reach to take the next)
 }
@@ -1684,7 +1684,8 @@ function mHitKaiju(p, r, F, kind, power) {
   if (muffy.size !== '40m') return;
   for (const K of [crest, cinder]) {
     if (!K.ready || !(K.state === 'play' || K.state === 'sleep') || !K.sph || K.flat || K.flip) continue;
-    if (K.sph.some((S) => S.p.distanceToSquared(p) < (r + S.r) ** 2)) kStruck(K, F, kind, power, p.clone());
+    // (her blows land with a thwack, an octave above the Cannon's, in place of the generic clap and wall hit)
+    if (K.sph.some((S) => S.p.distanceToSquared(p) < (r + S.r) ** 2)) { audio.thwack(Math.min(1.5, power), kDist(p), panOf(p.x, p.z), 1); kStruck.quiet = true; try { kStruck(K, F, kind, power, p.clone()); } finally { kStruck.quiet = false; } }
   }
 }
 // small Boulder rolls into a kaiju's feet: it goes up and over, onto its head, limp, then flops back onto its feet
@@ -1710,7 +1711,7 @@ function stepHunt(dt) {
   let mx = 0, mz = 0, run = false, face = K.face;
   if (hunt.phase === 'wait') { if ((hunt.t -= dt) <= 0) { hunt.phase = 'search'; hunt.t = 5 + Math.random() * 3; hunt.head = a + (Math.random() - 0.5) * 2.5; } }
   else if (hunt.phase === 'search' || hunt.phase === 'dash') {
-    if (d < 200) {
+    if (d < 500) { // (found at 500 m: it closes in from there)
       hunt.phase = 'attack'; ai.cd = 1.5;
       const prev = kaiju; kaiju = K; kAI = true; try { if (K.acts.roar) kRoar(false); else { const h = K.head(); audio.roar(kDist(h), panOf(h.x, h.z), 2.4); } } finally { kaiju = prev; kAI = false; }
       toast(`${K.cfg.name} has found you!`);

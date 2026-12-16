@@ -117,7 +117,7 @@ export class Kaiju {
   // a blow that spins it (main.js: the small Boulder at its feet): at hit point p, along D (unit, flat), at w rad/s.
   // The spin goes into the ragdoll's points from the first frame, so it pinwheels limp, head over heels, as it flies.
   ragSpin(p, D, w) { this.spinQ = { p: p.clone(), D: D.clone(), w }; this.ragKick(1); }
-  ragKick(k = 1) { if (!this.R) return; this.hitK = Math.max(this.hitK || 0, Math.min(1, k)); if (k >= 0.7) this.R.big = true; }
+  ragKick(k = 1) { if (!this.R) return; this.hitK = Math.max(this.hitK || 0, Math.min(1, k)); if (k >= 0.7) { this.R.big = true; this.R.woke = false; } }
   // undo last frame's bone changes before the mixer runs (it only rewrites what its clip animates)
   ragRestore() { const R = this.R; R.dirty = false; this.bone[R.P[0].n].position.copy(R.pp); for (const d of R.D) d.b.quaternion.copy(d.q); }
   ragStep(dt, gy) {
@@ -147,7 +147,10 @@ export class Kaiju {
       for (const q of P) { _v.subVectors(q.p, _ca); q.v.add(_u.crossVectors(_w, _v)); }
     }
     R.t += dt;
-    const air = this.lift > 0 || this.mode2 === 'air' || this.jumpT >= 0, limp = this.state === 'sleep' || (air && R.big);
+    const air = this.lift > 0 || this.mode2 === 'air' || this.jumpT >= 0;
+    // (a big blow's limp flight ends once it is up and on its feet: its own leaps after that are not limp)
+    if (R.big && !R.woke && this.state === 'play' && !air && R.t > 0.5) R.woke = true;
+    const limp = this.state === 'sleep' || (air && R.big && !R.woke);
     if (!limp) R.up += dt;
     const pull = limp ? 0 : R.big ? Math.min(5, R.up * 3) : 6; // (getting up: gently at first)
     // limp: where the core's shape says each point should be (the animated pose, turned to the core's current lie)
@@ -188,7 +191,8 @@ export class Kaiju {
       for (const q of P) q.p.add(_v);
     }
     // hand back to the animation once it's back in its pose
-    if (!limp && R.t > 0.4) { let dev = 0; for (const q of P) dev = Math.max(dev, q.p.distanceToSquared(q.a)); if (dev < 6 || R.up > 3) R.out = true; }
+    // (within 3 m everywhere: a thin tail tip, held by its rods, can sit ~2.5 m off its pose and never get closer)
+    if (!limp && R.t > 0.4) { let dev = 0; for (const q of P) dev = Math.max(dev, q.p.distanceToSquared(q.a)); if (dev < 9 || R.up > 3) R.out = true; }
     R.w += ((R.out ? 0 : 1) - R.w) * Math.min(1, dt * 7);
     if (R.out && R.w < 0.02) { R.on = R.big = R.out = false; return; }
     // turn the bones to follow the points (parents first), blended by w over the animated pose
