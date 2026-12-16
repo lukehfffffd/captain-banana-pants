@@ -531,7 +531,10 @@ export class Audio {
     const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 3.6 * Math.min(1.5, k) * (0.4 + 0.6 * far), r = 0.85 + Math.random() * 0.3, pn = this.panTo(pan);
     const f = r / 2 ** oct, L = 2 ** Math.min(oct, 4), sL = Math.sqrt(L), lo = oct > 4 ? 0.5 : 1;
     // a breathy 'th' just before contact (air pushed out of the way; dropped only half as far, so it stays a hiss)
-    this.burst(0.04 * sL, 2600 * Math.sqrt(f), 0.35 * G, 'highpass', 0.5, t, 0.012 * sL, this.noise, pn);
+    // (past 4 octaves (Seb-bot) the 'th' would still be treble hiss through a highpass, however low its corner: so it
+    // becomes a muffled whump instead, a band of brown noise around 300 Hz, the lowest a laptop speaker plays well)
+    if (oct > 4) this.burst(0.06 * sL, Math.max(220, 2600 * f * 8), 0.55 * G, 'bandpass', 0.9, t, 0.012 * sL, this.brown, pn);
+    else this.burst(0.04 * sL, 2600 * Math.sqrt(f), 0.35 * G, 'highpass', 0.5, t, 0.012 * sL, this.noise, pn);
     this.burst(0.045 * L, Math.max(60 * lo, 1800 * f), 0.8 * G, 'lowpass', 0.5, t + 0.012 * sL, 0.001, this.noise, pn); // (the flat slap on the slab)
     this.burst(0.07 * L, Math.max(45 * lo, 700 * f), 0.6 * G, 'bandpass', 0.8, t + 0.014 * sL, 0.002, this.brown, pn); // (the wet smack)
     this.burst(0.08 * L, Math.max(30 * lo, 220 * f), 0.45 * G, 'lowpass', 0.3, t + 0.016 * sL, 0.003, this.brown, pn); // (the dead weight: short, so no drum boom)
