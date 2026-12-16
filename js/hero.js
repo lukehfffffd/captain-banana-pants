@@ -146,7 +146,8 @@ export class Hero {
     if (s.grab) { rA = lA = -Math.PI * 0.95; rZ = 0.25; lZ = -0.25; rE = lE = -0.2; }
     if (s.pound) { rA = lA = -0.4; rE = lE = -1.2; rZ = 0.6; lZ = -0.6; }
     if (s.heat) { lA = -0.2; lE = -1.9; lZ = -0.5; }
-    lerp(R.sh.rotation, 'x', rA); lerp(R.sh.rotation, 'z', rZ); lerp(R.el.rotation, 'x', rE);
+    if (s.hip) { rA = 0; rZ = 0.9; rE = 0; lA = -2.75; lZ = -0.35 + Math.sin(this.t * 9) * 0.25; lE = -0.35; } // (the story's hello: hand on hip, a wave)
+    lerp(R.sh.rotation, 'x', rA); lerp(R.sh.rotation, 'z', rZ); lerp(R.el.rotation, 'x', rE); lerp(R.el.rotation, 'z', s.hip ? -1.9 : 0);
     lerp(L.sh.rotation, 'x', lA); lerp(L.sh.rotation, 'z', lZ); lerp(L.el.rotation, 'x', lE);
     const kick = (1 - fly) * Math.sin(this.t * 3) * 0.25;
     lerp(this.legs[0].hip.rotation, 'x', fly > 0.5 ? 0.05 : -0.2 + kick + (s.pound ? -1.2 : 0));

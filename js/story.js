@@ -1,0 +1,95 @@
+// story.js: story mode. The lines (edit them here: main.js only plays them) and the director, a small state machine
+// that watches the game (tonnes, time, events) and moves the story on: prologue -> act1 -> act2 -> act3 -> free.
+// Text in quotes from the design is used as given (spelling fixed only).
+
+// who: the name tag ('' for a title line: plain text, no speaker). hold: the world keeps going but the player waits
+// (click or Enter to go on); otherwise a line reads itself out and moves on by itself (Enter skips ahead).
+export const LINES = {
+  intro: [
+    { who: 'Captain Banana Pants', hold: true, text: "Hello! I'm Captain Banana Pants, and unfortunately, I've forgotten my Pants. I am the smash-hero of this city; and you get to find out why. So, let's see what a good pounding can produce when partially peeled…" },
+    { who: '', hold: true, text: 'Explore! Every button along the bottom does something, and everything you smash counts. Have fun.' },
+  ],
+  hint: [
+    { who: 'Captain Banana Pants', text: "There's always upgrades in the banana stand, see if you can find them in the Southbank DMZ, or tucked in Fitzroy Gardens" },
+  ],
+  act1: [
+    { who: '', text: "Oh no, what's this? The City is under Kaiju Attack!?" },
+  ],
+  act1b: [
+    { who: '', text: 'Crestback loves the footy.' },
+    { who: '', text: "Let's see if he can find some friends at the stadium to play with… I mean, crush." },
+  ],
+};
+
+export const STORY = { hint: 6000, act1: 500000, act2Time: 300, act2Rubble: 150000 };
+// codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
+export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', FREEPLAY: 'free' };
+
+const ORDER = ['prologue', 'act1', 'act2', 'act3', 'free'];
+
+export class Story {
+  // api: { total(): lifetime tonnes, load(), save(s), say hooks via onLine }, see main.js
+  constructor(api) {
+    this.api = api;
+    this.s = Object.assign({ phase: 'prologue', seen: {}, t: 0, base: 0 }, api.load() || {});
+    this.q = []; this.line = null; this.shown = 0; this.lt = 0; this.cam = 0; this.onEnd = null;
+    this.el = document.getElementById('dlg'); this.who = this.el.querySelector('.who'); this.txt = this.el.querySelector('.txt');
+  }
+  get phase() { return this.s.phase; }
+  at(p) { return ORDER.indexOf(this.s.phase) >= ORDER.indexOf(p); } // (reached p, or past it)
+  // what the player may switch to: the kaiju from Act 1, TeMuffy and Seb-bot from Act 3 (everything in free play)
+  allows(what) { return this.at(what === 'kaiju' ? 'act1' : what === 'cinder' ? 'act2' : 'act3'); }
+  get open() { return !!this.line; }
+  get freeze() { return !!(this.line && this.line.freeze); } // (the hero stands still for it)
+  save() { this.api.save(this.s); }
+  // play a scene's lines; then() runs when the last one is done (or the scene is skipped)
+  say(key, opt = {}, then = null) {
+    const L = LINES[key]; if (!L) return;
+    for (const l of L) this.q.push({ ...l, freeze: !!opt.freeze });
+    if (then) this.q.push({ fn: then });
+    if (!this.line) this.next();
+  }
+  next() {
+    this.line = null;
+    while (this.q.length && this.q[0].fn) this.q.shift().fn();
+    const l = this.q.shift();
+    if (!l) { this.el.classList.remove('on'); return; }
+    this.line = l; this.shown = 0; this.lt = 0;
+    this.el.classList.toggle('title', !l.who); this.el.classList.toggle('wait', !!l.hold);
+    this.who.textContent = l.who; this.txt.textContent = '';
+    const bar = document.getElementById('abar'); this.el.style.bottom = ((bar ? bar.offsetHeight : 0) + 28) + 'px'; // (above the key bar, however many rows it wraps to)
+    this.el.classList.add('on');
+  }
+  // click / Enter: finish the line being typed, else go on
+  advance() { if (!this.line) return false; if (this.shown < this.line.text.length) { this.shown = this.line.text.length; this.txt.textContent = this.line.text; } else this.next(); return true; }
+  skip() { if (!this.line) return false; const fns = this.q.filter((x) => x.fn); this.q = []; this.line = null; this.el.classList.remove('on'); for (const x of fns) x.fn(); return true; }
+  go(phase) { this.s.phase = phase; this.s.t = 0; this.s.base = this.api.total(); this.save(); }
+  // dt: game seconds. g: { banana: playing Captain Banana Pants, kaijuUp: Crestback risen and playable }
+  update(dt, g) {
+    // the dialogue: typed at ~45 characters a second; a line that doesn't wait moves on after a reading pause
+    const l = this.line;
+    if (l) {
+      this.lt += dt;
+      const n = Math.min(l.text.length, Math.floor(this.lt * 45));
+      if (n !== this.shown && this.shown < l.text.length) { this.shown = n; this.txt.textContent = l.text.slice(0, n); }
+      if (!l.hold && this.shown >= l.text.length && this.lt > l.text.length / 45 + 1.6 + l.text.length * 0.03) this.next();
+    }
+    this.cam += ((this.freeze && this.s.phase === 'prologue' ? 1 : 0) - this.cam) * Math.min(1, dt * 2.2); // (the intro: the camera swings round to his face)
+    if (this.s.mode === 'free' || this.s.phase === 'free') return;
+    const S = this.s, T = this.api.total();
+    if (S.phase === 'prologue') {
+      if (!S.seen.intro) { S.seen.intro = true; this.save(); if (T < STORY.act1) this.say('intro', { freeze: true }); }
+      else if (!S.seen.hint && T >= STORY.hint && !this.line) { S.seen.hint = true; this.save(); this.say('hint'); }
+      if (T >= STORY.act1 && !this.line) this.startAct1();
+    } else if (S.phase === 'act1') {
+      if (!S.seen.act1) { this.startAct1(); return; }
+      if (g.kaijuUp && !S.seen.act1b && !this.line) { S.seen.act1b = true; this.save(); this.say('act1b'); }
+      if (!g.banana) S.t += dt; // (the act's clock stops while you're the banana)
+    }
+  }
+  startAct1() {
+    const S = this.s; if (S.phase !== 'act1') this.go('act1');
+    S.seen.act1 = true; this.save();
+    this.say('act1', {}, () => this.api.act1());
+  }
+}

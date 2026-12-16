@@ -75,6 +75,17 @@ button.ghost{background:transparent;color:var(--paper);border:1px solid rgba(255
 select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background:#161920;color:var(--paper);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:0 8px;accent-color:var(--ban)}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 @media(max-width:600px){#tonnes{font-size:32px}#clock{font-size:24px}.ab{font-size:11px}}
+/* story dialogue: a comic caption box above the key bar; a title line has no name tag and runs larger */
+#dlg{position:absolute;left:50%;bottom:72px;transform:translate(-50%,10px);width:min(760px,94vw);background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:6px;box-shadow:6px 6px 0 var(--blue);padding:12px 18px 14px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none}
+#dlg.on{opacity:1;transform:translate(-50%,0)}
+#dlg .who{display:inline-block;font-family:Bangers,Impact,sans-serif;font-size:20px;letter-spacing:.05em;background:var(--ban);border:2px solid var(--ink);padding:0 10px;margin:-26px 0 6px -4px;transform:rotate(-2deg)}
+#dlg .txt{font-family:Bangers,Impact,sans-serif;font-size:clamp(20px,2.4vw,27px);line-height:1.15;letter-spacing:.04em;min-height:1.2em}
+#dlg.title{background:var(--ban);text-align:center}
+#dlg.title .who{display:none}
+#dlg.title .txt{font-size:clamp(26px,3.4vw,40px)}
+#dlg .more{display:none;position:absolute;right:12px;bottom:6px;font:600 11px Archivo,sans-serif;opacity:.6}
+#dlg.wait .more{display:block}
+#code{width:9em;text-transform:uppercase;background:#1a1d24;color:var(--paper);border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:8px 10px;font:inherit}
 @media(prefers-reduced-motion:reduce){#tabhint.glow{animation:none}#toast{transition:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -88,6 +99,7 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
   <div id="toast"></div>
   <div id="tabhint"><b>Tab</b> upgrades</div>
   <div id="abar"></div>
+  <div id="dlg"><span class="who"></span><div class="txt"></div><span class="more">Click or Enter ▸ · Esc skips</span></div>
 </div>
 <div id="intro"><div class="card">
   <h1>Captain Banana Pants</h1>
@@ -117,6 +129,7 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
     <label>Mouse sensitivity<input id="sens" type="range" min="0.3" max="2.5" step="0.05"></label>
   </div>
   <div class="row"><button id="resume">Back to smashing</button><button class="ghost" id="sandbox">Sandbox: unlock all</button><button class="ghost" id="mcheat">TeMuffy: all forms</button><button class="ghost" id="resetUp">Reset upgrades</button></div>
+  <div class="row" style="align-items:center"><button class="ghost" id="newStory">New story</button><button class="ghost" id="freePlay">Free play</button><input id="code" placeholder="Code" maxlength="12" spellcheck="false"><button class="ghost" id="codeGo">Enter code</button><span id="codeNote" class="note"></span></div>
   <p class="note">Wreckage banks between visits on this browser. The city rebuilds on reload.</p>
 </div></div>
 <script type="module" src="js/main.js"></script>
