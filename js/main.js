@@ -727,7 +727,7 @@ cinder.onPound = (K, v) => { const p = kLandAt(K), k = Math.min(1, v / 200); ACT
  if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } };
 cinder.onCatch = (K) => { audio.heave?.(0.6); shake = Math.max(shake, 0.3); };
 cinder.onGrip = (K) => { shake = Math.max(shake, 0.08); };
-kaiju.onRumble = (k) => { audio.rumble(6, k.dist); shake = Math.max(shake, 0.25); };
+kaiju.onRumble = (k) => { audio.rumble(6, k.dist); shake = Math.max(shake, 0.25); audio.song('stompa'); }; // (his song starts with the first ripples)
 kaiju.onBreach = (k) => { audio.splash(1.3, k.dist, 0, true); shake = Math.max(shake, 0.5); };
 kaiju.onRoar = (k) => { const h = k.head(); audio.roar(h.distanceTo(camera.position), panOf(h.x, h.z)); shake = Math.max(shake, 0.9); };
 // Cinder waits on the shore, between the basin and the stadium, a little to one side: the first dry, open ground
@@ -777,6 +777,7 @@ async function cinderArrive() {
   Object.assign(cinder, { mode2: 'air', y: S.H + 450, vy: -40, held: true, airT: 1, dive: false, diveAtTop: false, noGrip: 1 });
   cinder.vel = (cinder.vel || new THREE.Vector3()).set(0, 0, 0); cinder.root.position.y = cinder.y; cinder.jumpPose();
   cinder.intro = { phase: 'drop', S, t: 0 };
+  audio.song('klimba'); // (his song as he starts to fall)
   toast('Something drops from the sky over Flagstaff Gardens…');
 }
 function stepIntro(dt) {
@@ -2094,7 +2095,7 @@ function meetStats(who) {
   if (who === 'crest' || who === 'cinder') { const K = who === 'crest' ? crest : cinder; return { name: K.cfg.label, h: Math.round(74 * (K.cfg.k || 1)) + ' m', v: Math.round(K.cfg.run * 3.6) + ' km/h' }; }
   if (who === 'seb') return { name: 'Seb-bot', h: (Math.round(tall(cannon)) || 74) + ' m', v: (Math.round(cannon.kmh('run')) || '?') + ' km/h' };
   const run = muffy.m ? Math.max(0, ...Object.entries(muffy.m.kmh || {}).filter(([n]) => /run/.test(n)).map(([, v]) => v)) : 0;
-  return { name: 'TeMuffy', h: `${Math.max(1, Math.round(muffy.h || 2))} m, grows to 40 m`, v: (Math.round(run) || '?') + ' km/h' };
+  return { name: 'TeMuffy', h: '2 to 40 m', v: (Math.round(run) || '?') + ' km/h' };
 }
 function meet(who) {
   const S = meetStats(who), el = $('meet'), p = MEET_POW[who] || 50;
@@ -2125,14 +2126,28 @@ async function act3Begin(def) {
   const D = def === 'muffy' ? muffy : cannon, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 120 && !D.ready; i++) await wait(250);
   meet(def);
+  // TeMuffy is just there: his song at once, the camera from high above (a speck) zooming down to 1 m.
+  // Seb-bot drops out of the sky, very fast, into a ground pound; his song starts as the crater forms
+  let fall = false;
+  if (def === 'muffy') audio.song('temuffy');
+  else { cannon.air = true; cannon.y = cannon.floor() + 900; cannon.vy = -320; cannon.av.set(0, 0); cannon.speed = 0; cannon.act = null; fall = true; }
   // his big entrance: the camera low on the ground looking up, then a slow rising circle; he dances three times through his
   // lines; nothing else moves, and your keys wait (Esc skips it)
-  keys.clear(); Object.assign(intro, { D, last: D, t: 0, dance: 0, len: 0, skip: false, said: false });
+  keys.clear(); Object.assign(intro, { D, last: D, t: 0, dance: 0, len: 0, skip: false, said: false, fall, high: def === 'muffy' }); if (intro.high) intro.w = 1; // (TeMuffy's opens on a cut to the high shot, not a blend)
   story.say(def === 'muffy' ? 'act3muffy' : 'act3seb', {}, () => { intro.said = true; });
 }
 // the entrance, in game time: three full turns of the dance at least (restarted if anything cuts it short), on until his lines are said
 function introStep(dt) {
   const I = intro, D = I.D; if (!D) return;
+  if (I.fall) { // (Seb-bot on his way down: no dancing in the air; on touchdown, the big pound)
+    if (D.air && !I.skip) { D.vy = Math.min(D.vy, -320); return; }
+    D.air = false; D.vy = 0; D.y = D.floor(); I.fall = false; // (down, or Esc: down now)
+    const g = D.local(0, 0, 0, new THREE.Vector3()); g.y = Math.max(groundHeight(g.x, g.z), WATER_Y) + 1;
+    shockwave(g, 90, 3); shake = Math.max(shake, 1.6); audio.boom(1.6); fx.burstDust(g, 30, 14, 30);
+    D.down(1.6); // (knocked flat by his own landing: he rights himself, then dances)
+    setTimeout(() => audio.song('sebbot'), 150); // (his song just after the hit, as the crater forms)
+    return;
+  }
   if (D.ready && (!I.len || I.dance < I.len * 3 || !I.said)) { // (dances on through his lines: three times at least)
     if (D.act?.key !== 'dance') D.move('dance');
     if (D.act?.key === 'dance') { I.len = I.len || D.act.a?.getClip?.().duration || 3; I.dance += dt; }
@@ -2147,10 +2162,12 @@ function introLook(dt) {
   const D = intro.D || intro.last, on = !!intro.D && D.ready;
   intro.w += ((on ? 1 : 0) - intro.w) * Math.min(1, dt * 2.5); if (intro.w < 0.002 || !D) { intro.w = 0; return; }
   if (on) intro.t += dt;
-  const t = intro.t, h = D.h || 10, rise = sstep(Math.min(1, Math.max(0, (t - 2.5) / 7))); // (2.5 s low and in front, looking up; then up and round)
+  // (TeMuffy: first 4.5 s from high above, a speck, zooming down to the 1 m view; then the same as Seb-bot's)
+  const Z = intro.high ? 4.5 : 0, t = Math.max(0, intro.t - Z), h = D.h || 10, rise = sstep(Math.min(1, Math.max(0, (t - 2.5) / 7))); // (2.5 s low and in front, looking up; then up and round)
   const ang = (Number.isFinite(D.face) ? D.face : 0) + t * 0.22, r = Math.max(4.5, h * 1.3) * (1 + 0.5 * rise);
   const gy = Math.max(groundHeight(D.x, D.z), WATER_Y);
   _ic.set(D.x + Math.sin(ang) * r, gy + 1 + h * 0.7 * rise, D.z + Math.cos(ang) * r);
+  if (intro.t < Z) { const u = sstep(intro.t / Z); _ic.set(_ic.x + (D.x + Math.sin(ang) * 40 - _ic.x) * (1 - u), _ic.y + (gy + 520 - _ic.y) * (1 - u) ** 1.6, _ic.z + (D.z + Math.cos(ang) * 40 - _ic.z) * (1 - u)); }
   _il.set(D.x, D.y + h * 0.7, D.z);
   camera.position.lerp(_ic, intro.w); _em.lookAt(camera.position, _il, camera.up); _eq.setFromRotationMatrix(_em); camera.quaternion.slerp(_eq, intro.w);
 }
@@ -2686,6 +2703,7 @@ $('go').addEventListener('click', () => {
   started = true;
   $('intro').classList.add('gone');
   audio.start(); audio.setVolume(settings.volume);
+  for (const n of ['stompa', 'klimba', 'sebbot', 'temuffy']) audio.songLoad(n).catch(() => {}); // (decoded ahead, so each starts on its cue)
   requestLock();
 });
 setInterval(persist, 5000);

@@ -129,7 +129,7 @@ export class Audio {
     const K = this.kEQ;
     this.eqDip.frequency.value = K ? 2800 : P('master', 'dipF'); this.eqDip.gain.value = K ? -10 : P('master', 'dip'); this.eqDip.Q.value = K ? 0.6 : P('master', 'dipQ');
     this.eqTop.frequency.value = K ? 5000 : P('master', 'top');
-    const g = this.vol * Math.pow(10, (P('master', 'trim') - (K ? 3 : 0)) / 20); (this.mainG || this.master).gain.value = g; if (this.midG) this.midG.gain.value = this.topG.gain.value = g; if (this.sBus) this.sBus.gain.value = g; // (mainG: the real master, even while the muffle stands in for it)
+    const g = this.vol * Math.pow(10, (P('master', 'trim') - (K ? 3 : 0)) / 20); (this.mainG || this.master).gain.value = g; if (this.musBus) this.musBus.gain.value = this.vol * 0.85; if (this.midG) this.midG.gain.value = this.topG.gain.value = g; if (this.sBus) this.sBus.gain.value = g; // (mainG: the real master, even while the muffle stands in for it)
     this.lim.threshold.value = P('master', 'limit');
   }
   // where a sound sits left-right (-1..1): its own equal-power panner into the mix. Only the upper parts of a sound
@@ -139,6 +139,29 @@ export class Audio {
     const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(this.master); return p;
   }
   setVolume(v) { this.vol = v; this.eqSet(); }
+  // ---------- the characters' entrance songs (the composer's own mp3s, assets/music) ----------
+  // each plays once through and fades over its last 2 s; levels evened out here (measured: Stompa -20.3 LUFS,
+  // Klimba -17.3, Seb-bot -15.0, TeMuffy -16.3), all brought to about -18. A new song fades the last one out.
+  songLoad(name) {
+    if (!this.ctx) return Promise.reject(new Error('no audio'));
+    this.songBufs = this.songBufs || {};
+    return (this.songBufs[name] = this.songBufs[name] || fetch(`assets/music/${name}.mp3`).then((r) => { if (!r.ok) throw new Error(name + ' ' + r.status); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b)));
+  }
+  song(name) {
+    if (!this.ctx) return;
+    const LVL = { stompa: 2.3, klimba: -0.7, sebbot: -3, temuffy: -1.7 }, c = this.ctx;
+    if (!this.musBus) { this.musBus = c.createGain(); this.musBus.connect(this.sum); }
+    this.musBus.gain.value = this.vol * 0.85;
+    const old = this.songNow; if (old) { const t = c.currentTime; old.g.gain.cancelScheduledValues(t); old.g.gain.setValueAtTime(old.g.gain.value, t); old.g.gain.linearRampToValueAtTime(0.0001, t + 0.4); try { old.s.stop(t + 0.45); } catch { /* done already */ } this.songNow = null; }
+    const want = this.songWant = name;
+    this.songLoad(name).then((buf) => {
+      if (this.songWant !== want) return; // (another song was asked for while this one loaded)
+      const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), lv = Math.pow(10, (LVL[name] || 0) / 20), end = t + buf.duration;
+      s.buffer = buf; s.connect(g); g.connect(this.musBus);
+      g.gain.setValueAtTime(lv, t); g.gain.setValueAtTime(lv, Math.max(t, end - 2)); g.gain.linearRampToValueAtTime(0.0001, end); // (the last 2 s fade out)
+      s.start(t); this.songNow = { s, g }; s.onended = () => { if (this.songNow?.s === s) this.songNow = null; };
+    }).catch((e) => console.warn('song', e));
+  }
   // play fn's sounds into a priority bus (panners made by panTo inside it land there too)
   via(bus, fn) { if (!bus) return fn(); const m = this.master; this.master = bus; try { return fn(); } finally { this.master = m; } }
   // pull a duck gain down to lvl now, hold it, then let it back up (a deeper or longer duck already running wins)
