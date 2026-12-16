@@ -981,6 +981,7 @@ function cannonEnter() {
   const hello = () => { toast('You are Seb-bot. Click: smash · hold: cannonball · R: headbutt · F: stomp · B: Captain Banana Pants'); if (!hunt.on && !holdHunt) huntToggle(); };
   if (cannon.state === 'hidden') {
     toast('Seb-bot is on his way… (loading)');
+    cannon.x = H.pos.x; cannon.z = H.pos.z; cannon.y = groundHeight(H.pos.x, H.pos.z); // (the camera waits where he'll appear, not at the map's middle)
     cannon.appear(H.pos.x, H.pos.z, yaw).then(() => { if (cmode) { yaw = cannon.face; hello(); } }).catch((e) => { console.error(e); toast('Seb-bot failed to load: ' + e.message); });
   } else hello();
   yaw = cannon.face; pitch = -0.12;
@@ -2072,12 +2073,20 @@ function storyCode(c) {
 // ---------- Act 3: the defender dances in (TeMuffy or Seb-bot, a coin toss), says his piece, then both kaiju hunt him ----------
 async function act3Begin(def) {
   holdHunt = true;
-  const A = kmode ? kaiju : crest, sp = A.ready ? A.local(0, 0, -220, new THREE.Vector3()) : H.pos.clone(); // (a little way behind the fight)
+  // both kaiju on the scene first, quietly (no rise, no rooftop show): Crestback out of the bay, Cinder on the shore
+  try {
+    if (crest.state === 'hidden') { const y = Math.atan2(-1560, 640); await crest.appear(-1560, 640, y); }
+    if (cinder.state === 'hidden' || cinder.intro) { cinder.intro = null; if (cinder.state === 'hidden') await cinderAppear(crest.x, crest.z, crest.face); }
+  } catch (e) { console.error(e); }
+  const A = kmode ? kaiju : crest;
+  const sp = A.ready && Number.isFinite(A.face) ? A.local(0, 0, -220, new THREE.Vector3()) : H.pos.clone(); // (a little way behind the fight)
+  if (!Number.isFinite(sp.x + sp.z)) sp.set(0, 0, 0);
   for (let i = 0; i < 60 && isWater(sp.x, sp.z); i++) { const d = Math.hypot(sp.x, sp.z) || 1; sp.x -= (sp.x / d) * 40; sp.z -= (sp.z / d) * 40; } // (in the bay: in toward the city till it's dry land)
+  const fy = Number.isFinite(A.face) ? A.face : 0;
   if (def === 'muffy') {
-    if (muffy.state === 'hidden') { await muffy.appear(sp.x, sp.z, A.face, '2m'); muffyGround(); }
+    if (muffy.state === 'hidden') { await muffy.appear(sp.x, sp.z, fy, '2m'); muffyGround(); }
     muffyEnter();
-  } else { if (cannon.state === 'hidden') H.pos.set(sp.x, H.pos.y, sp.z); cannonEnter(); }
+  } else { if (cannon.state === 'hidden') { H.pos.set(sp.x, H.pos.y, sp.z); yaw = fy; } cannonEnter(); } // (he appears where the banana is, facing the camera's way)
   const D = def === 'muffy' ? muffy : cannon;
   for (let i = 0; i < 120 && !D.ready; i++) await new Promise((r) => setTimeout(r, 250));
   for (let i = 0; i < 40 && D.ready && !D.move('dance'); i++) await new Promise((r) => setTimeout(r, 100)); // (dances in)
