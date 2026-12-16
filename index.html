@@ -35,8 +35,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crossh
 .ab{background:rgba(15,17,21,.72);border:1px solid rgba(255,210,63,.5);border-radius:8px;padding:5px 10px;font-size:13px;white-space:nowrap}
 .ab b{color:var(--ban);font-weight:800;margin-right:4px}
 .ab.off{opacity:.38;border-color:rgba(255,255,255,.2)}
-#drums{position:absolute;left:112px;top:104px;font:13px Archivo,sans-serif;color:inherit;background:rgba(15,17,21,.72);border-radius:8px;padding:5px 10px;border:1px solid rgba(255,255,255,.2);pointer-events:auto;cursor:pointer;opacity:.75}#drums i{font-style:normal;margin-right:3px}#drums.on{opacity:1;border-color:var(--ban)}
-#tabhint{position:absolute;left:18px;top:104px;font-size:13px;background:rgba(15,17,21,.72);border-radius:8px;padding:5px 10px;border:1px solid rgba(255,255,255,.2)}
+#corner{position:absolute;right:14px;bottom:12px;display:flex;gap:6px;align-items:center}
+#drums{position:absolute;left:14px;bottom:12px;font:11px Archivo,sans-serif;color:inherit;background:rgba(15,17,21,.72);border-radius:6px;padding:3px 7px;border:1px solid rgba(255,255,255,.2);pointer-events:auto;cursor:pointer;opacity:.75}#drums i{font-style:normal;margin-right:2px}#drums.on{opacity:1;border-color:var(--ban)}
+#tabhint{font-size:11px;background:rgba(15,17,21,.72);border-radius:6px;padding:3px 7px;border:1px solid rgba(255,255,255,.2)}
 #tabhint.glow{border-color:var(--ban);color:var(--ban);animation:p 1.2s ease-in-out infinite}
 @keyframes p{50%{box-shadow:0 0 0 4px rgba(255,210,63,.25)}}
 #chargeWrap{display:none;position:absolute;left:50%;top:calc(50% + 26px);width:90px;height:5px;margin-left:-45px;background:rgba(0,0,0,.35);border-radius:3px;overflow:hidden}
@@ -156,13 +157,13 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
 .bd{--c:#ff8a1f;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;font-size:18px;line-height:1;background:radial-gradient(circle at 35% 30%,#fff8,transparent 45%),var(--c);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--blue),inset 0 0 0 3px #fff5;text-shadow:none;position:relative}
 .bd.collapse{--c:#ff8a1f}.bd.landmark{--c:#9b6bff}.bd.fight{--c:#ff4b4b}.bd.city{--c:#2ec4b6}.bd.tonnage{--c:var(--ban)}
 .bd.big{width:132px;height:132px;font-size:70px;border-width:4px;box-shadow:6px 6px 0 var(--blue),inset 0 0 0 8px #fff5}
-#btray{position:absolute;right:14px;bottom:14px;display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:5px;width:196px;pointer-events:auto}
+#btray{position:absolute;right:14px;bottom:42px;display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:5px;width:196px;pointer-events:auto}
 #btray .bd:hover::after,.bgrid .bd:hover::after{content:attr(data-tip);position:absolute;right:0;bottom:42px;width:220px;background:var(--paper);color:var(--ink);font:600 12px/1.3 Archivo,sans-serif;padding:6px 8px;border:2px solid var(--ink);border-radius:6px;text-align:left;z-index:3}
 #btray .bd.new{animation:bnew .5s cubic-bezier(.2,1.6,.4,1)}
 @keyframes bnew{from{transform:scale(2.4)}to{transform:scale(1)}}
 #bpop{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.6);display:grid;justify-items:center;gap:6px;opacity:0;pointer-events:none;transition:transform .35s cubic-bezier(.2,1.5,.4,1),opacity .25s;text-align:center;width:min(560px,90vw)}
 #bpop.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
-#bpop.fly{transition:transform .6s ease-in,opacity .6s ease-in;transform:translate(calc(50vw - 140px),calc(50vh - 90px)) scale(.12);opacity:.2}
+#bpop.fly{transition:transform .6s ease-in,opacity .6s ease-in;transform:translate(calc(50vw - 140px),calc(50vh - 118px)) scale(.12);opacity:.2}
 #bpop .burst{position:absolute;left:50%;top:50%;width:420px;height:420px;margin:-260px 0 0 -210px;border-radius:50%;background:repeating-conic-gradient(#ffd23f55 0 9deg,transparent 9deg 18deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 68%);mask:radial-gradient(circle,#000 30%,transparent 68%);animation:bspin 8s linear infinite;z-index:-1}
 @keyframes bspin{to{transform:rotate(360deg)}}
 #bpop .bcap{font-family:Bangers,Impact,sans-serif;font-size:22px;letter-spacing:.12em;color:var(--ink);background:var(--ban);padding:0 12px;border:2px solid var(--ink);transform:rotate(-3deg)}
@@ -187,7 +188,7 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
   <div id="tr"><div id="clock" class="num">16:48</div><small id="spd">0 km/h</small><small id="fps">0 fps</small><small id="alt">0 m</small><small id="mbig"></small></div>
   <div id="cross"></div><div id="chargeWrap"><div id="charge"></div></div>
   <div id="toast"></div>
-  <div id="tabhint"><b>Tab</b> menu</div><button id="drums" type="button" title="Drum groove on/off (G)"><i>🔇</i> Drums <b>G</b></button>
+  <div id="corner"><div id="tabhint"><b>Tab</b> menu</div></div><button id="drums" type="button" title="Drum groove on/off (G)"><i>🔇</i> Drums <b>G</b></button>
   <div id="abar"></div>
   <div id="btray"></div><div id="bpop"></div>
   <div id="fight"><div class="side l"><span class="nm">Stompa</span><div class="bar"><i></i></div><span class="pips"></span></div><div class="vs">VS</div><div class="side r"><span class="nm">Klimba</span><div class="bar"><i></i></div><span class="pips"></span></div></div>
