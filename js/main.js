@@ -2229,7 +2229,26 @@ city.onPancake = (c) => { if (badges.give('pancake')) epicCam(c.pos); };
 { const f = port.onCraneHit; port.onCraneHit = (p, sp) => { badges.add('crane'); f(p, sp); }; }
 { const f = wrecks.spawn.bind(wrecks); wrecks.spawn = (...a) => { badges.add('cars'); return f(...a); }; } // (every car knocked out of the traffic or out of a car park, however: each counts once)
 let bT = 0, LM = null, STANDS = null; const _bv = new THREE.Vector3();
+// Bottle-O!: the banana through the SWFC's opening. world.js swfc(): 8 x 8 cells of 7.25 m, floors 4.87 m; the opening
+// is floors 86-95 (419-468 m) where |i + j - 7| <= 2, i.e. about 10 m either side of the middle along the blade, and
+// you pass through it along the other diagonal. Per frame: a distance gate; only near the tower, a segment-plane
+// crossing test (at full boost the banana covers metres a frame, so "am I inside" would skip past)
+const BO = { b: undefined, C: new THREE.Vector3(), N: new THREE.Vector3(), prev: new THREE.Vector3(), on: false, R2: 70 * 70, U: 10, V: 23 };
+function bottleCheck() {
+  if (kmode || mmode || cmode || !BO.b && BO.b !== undefined) { BO.on = false; return; }
+  if (BO.b === undefined) { const b = BO.b = city.buildings.find((x) => x.decorKind === 'swfc') || null; if (!b) return; b.toWorld(29, 91 * 4.87, 29, BO.C); b.toWorld(30, 0, 28, BO.N); BO.N.sub(BO.C).setY(0).normalize(); }
+  if (BO.b.levelled || BO.b.removed || badges.has('bottle')) return;
+  const P = H.pos, C = BO.C, N = BO.N, dx = P.x - C.x, dz = P.z - C.z;
+  if (!BO.on || dx * dx + dz * dz > BO.R2) { BO.prev.copy(P); BO.on = true; return; } // (just became the banana, or nowhere near: no pass)
+  const Q = BO.prev, d0 = (Q.x - C.x) * N.x + (Q.z - C.z) * N.z, d1 = dx * N.x + dz * N.z;
+  if (d0 * d1 < 0) { // (crossed the middle plane of the blade this frame: where?)
+    const f = d0 / (d0 - d1), px = Q.x + (P.x - Q.x) * f - C.x, py = Q.y + (P.y - Q.y) * f - C.y, pz = Q.z + (P.z - Q.z) * f - C.z;
+    if (Math.abs(px * N.z - pz * N.x) <= BO.U && Math.abs(py) <= BO.V && badges.give('bottle')) epicCam(C);
+  }
+  Q.copy(P);
+}
 function badgeTick(dt) {
+  bottleCheck();
   if ((bT += dt) < 0.4) return; bT = 0;
   const T = save.earned + city.tonnes;
   if (T >= 1e5) badges.give('t100k'); if (T >= 1e6) badges.give('t1m'); if (T >= 2e6) badges.give('t2m');
@@ -2705,6 +2724,7 @@ function toggleMenu() {
   else requestLock();
 }
 $('go').addEventListener('click', () => {
+  if (performance.now() - gateT < 800) return; // (a double click on the overlay doesn't start the game too)
   started = true;
   $('intro').classList.add('gone');
   audio.start(); audio.setVolume(settings.volume); audio.taiko(false, 2.5); // (the title drums ease out under the first seconds of play)
@@ -2713,7 +2733,8 @@ $('go').addEventListener('click', () => {
 });
 // the title screen's taiko: starts with the click on the Click for Adventure! overlay (browsers hold sound until a click)
 function titleDrums() { if (started) return; audio.start(); audio.setVolume(settings.volume); audio.taiko(true); }
-$('gate').addEventListener('click', () => { $('gate').classList.add('gone'); titleDrums(); setTimeout(() => $('gate').remove(), 600); }); // (the click browsers want before any sound: the drums start with it)
+let gateT = 0;
+$('gate').addEventListener('click', () => { gateT = performance.now(); $('gate').classList.add('gone'); titleDrums(); setTimeout(() => $('gate').remove(), 600); }); // (the click browsers want before any sound: the drums start with it)
 setInterval(persist, 5000);
 addEventListener('beforeunload', () => { persist(); badges.save(); }); // (badge counts too: they're saved only now and then while playing)
 
@@ -2860,4 +2881,4 @@ requestAnimationFrame(frame);
   const wrap = (key, at) => { const f = city[key]; if (!f) return; city[key] = (...a) => { const p = at(...a), m = p && aiNear(p.x, p.z); if (m && !kmode && key !== 'onChunk' && Math.random() < 0.6) return; if (m) audio.muffleOn(kmode ? 0.75 : 0.4); try { return f(...a); } finally { if (m) audio.muffleOff(); } }; };
   wrap('onCreak', (b) => ({ x: b.x0 + b.W / 2, z: b.z0 + b.D / 2 })); wrap('onCrack', (p) => p); wrap('onClap', (p) => p); wrap('onFloorBeat', (c) => c.pos); wrap('onChunk', (c) => c.pos);
 }
-window.__game = { cStrike, mUnlock, meet, intro, renderer, story, badges, epicCam, stepIntro, cinderSite, cinderArrive, kFlatStep, kFlipStep, hunt, mFruits, get mFruit() { return mFruit; }, kHitMuffy, cannon, cannonEnter, cannonExit, cannonKey, stepCannon, kHitCannon, get cmode() { return cmode; }, set lmbHold(v) { kDown = performance.now() - v; }, stands, standStep, get menuOpen() { return menuOpen; }, toggleMenu, set mFruit(v) { mFruit = v; }, get mZoom() { return mZoom; }, get mGrow() { return mGrow; }, muffyCamera, muffyEat, muffy, muffyEnter, muffyExit, muffyKey, stepMuffy, get mmode() { return mmode; }, kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { BO, bottleCheck, cStrike, mUnlock, meet, intro, renderer, story, badges, epicCam, stepIntro, cinderSite, cinderArrive, kFlatStep, kFlipStep, hunt, mFruits, get mFruit() { return mFruit; }, kHitMuffy, cannon, cannonEnter, cannonExit, cannonKey, stepCannon, kHitCannon, get cmode() { return cmode; }, set lmbHold(v) { kDown = performance.now() - v; }, stands, standStep, get menuOpen() { return menuOpen; }, toggleMenu, set mFruit(v) { mFruit = v; }, get mZoom() { return mZoom; }, get mGrow() { return mGrow; }, muffyCamera, muffyEat, muffy, muffyEnter, muffyExit, muffyKey, stepMuffy, get mmode() { return mmode; }, kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };

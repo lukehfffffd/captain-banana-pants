@@ -27,6 +27,7 @@ export const BADGES = [
   { id: 'meteor', c: 'city', g: '☄️', name: 'Hold My Banana', text: 'A Meteor Dive from 300 m or higher.' },
   { id: 'vanity', c: 'city', g: '🦎', name: 'Vanity Peak', text: 'A kaiju stood on the very top of the Burj.' },
   { id: 'footy', c: 'city', g: '🏉', name: 'Footy Fan', text: 'Wrecked the stadium.' },
+  { id: 'bottle', c: 'city', g: '🍺', name: 'Bottle-O!', text: 'Flew Captain Banana Pants through the bottle opener at the top of the Shanghai WFC.' },
   { id: 'gears', c: 'city', g: '⚙️', name: 'FULL GEARS!', text: 'TeMuffy reached all four forms.' },
   { id: 't100k', c: 'tonnage', g: '💯', name: 'first 100k, good on yah', text: '100,000 t of wreckage.' },
   { id: 't1m', c: 'tonnage', g: '🏋️', name: '1 Metric F-Ton, well done', text: '1,000,000 t of wreckage.' },

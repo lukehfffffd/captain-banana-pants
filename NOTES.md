@@ -245,6 +245,7 @@
 - v7.04: hunt-summoned Klimba walks in (no Act 2 drop cutscene stealing the camera from the hero you're playing); entrance cameras sway within ~50 degrees of the front instead of circling; Stompa dances twice front-on after his rise (Esc skips); Klimba's rooftop dance six times at double speed.
 - v7.05: Act 1 at 800k t, Act 2 at 1.5M t; reminders (Act 1 fly as banana with B, Acts 2 and 3 H pauses the fight); H in kaiju mode pauses the fight (the other kaiju wanders off calm); Meet card is a white card that slides in from the left, 4 s, and out; Seb-bot dances once in his entrance; Seb-bot's camera tilted down a little; 30 s synthesised taiko loop with Seb-bot's clank on the title screen (fades out on start).
 - v7.06: Click for Adventure! overlay (its click starts the title taiko); Meet card 25% narrower, top left over the tonnage, stats stacked, Captain/Banana/Pants on three lines; Stompa dances once after his rise; songs fade over their last 4 s; Act 2 tips for each kaiju the first time you've played him 12 s (Klimba climbs, Stompa stomps), the H pause reminder moved to 100 s.
+- v7.07: Bottle-O! badge (28th): the banana through the SWFC opening (floors 86-95, ±10 m along the blade), a per-frame segment-plane test behind a 70 m distance gate; overlay text moved up to the top and a click within 0.8 s of it can't start the game.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
