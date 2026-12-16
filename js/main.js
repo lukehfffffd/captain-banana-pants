@@ -34,7 +34,7 @@ const store = {
   set(k, v) { if (store.wiped) return; try { localStorage.setItem('cavendish.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
   wiped: false,
 };
-const settings = Object.assign({ quality: 'high', timeSpeed: 1, sens: 1, volume: 0.7, furniture: 1 }, store.get('settings', {}));
+const settings = Object.assign({ quality: 'high', timeSpeed: 1, sens: 1, volume: 0.7, furniture: 1, drums: false }, store.get('settings', {}));
 const DAY_MINUTES = 40; // real minutes per in-game day at 1x
 
 // ---------- renderer ----------
@@ -2276,6 +2276,7 @@ const keys = new Set();
 let yaw = Math.PI, pitch = -0.12, camDist = 7, locked = false, started = false, menuOpen = false;
 let lmb = false, rmb = false, lmbT = 0, dragLook = false, lastMX = 0, lastMY = 0, dragMoved = 0;
 addEventListener('keydown', (e) => {
+  if (e.code === 'KeyG' && started && !e.repeat) { drumsToggle(); return; }
   if (e.code === 'Tab' || e.code === 'KeyM') { e.preventDefault(); if (started) { if (!menuOpen) atStand = false; toggleMenu(); } return; }
   if (e.code === 'Escape' && menuOpen) { toggleMenu(); return; }
   if (started && !menuOpen && story.open) { if (e.code === 'Enter') { story.advance(); return; } if (e.code === 'Escape') { story.skip(); return; } }
@@ -2727,13 +2728,19 @@ $('go').addEventListener('click', () => {
   if (performance.now() - gateT < 800) return; // (a double click on the overlay doesn't start the game too)
   started = true;
   $('intro').classList.add('gone');
-  audio.start(); audio.setVolume(settings.volume); audio.taiko(false, 2.5); // (the title drums ease out under the first seconds of play)
+  audio.start(); audio.setVolume(settings.volume); if (settings.drums) audio.taiko(true); else audio.taikoFinish(); // (the title drums play their pass out in full, ending and all; with the groove on they keep going)
+  drumHud();
   for (const n of ['stompa', 'klimba', 'sebbot', 'temuffy']) audio.songLoad(n).catch(() => {}); // (decoded ahead, so each starts on its cue)
   requestLock();
 });
 // the title screen's taiko: starts with the click on the Click for Adventure! overlay (browsers hold sound until a click)
 function titleDrums() { if (started) return; audio.start(); audio.setVolume(settings.volume); audio.taiko(true); }
 let gateT = 0;
+// the drum groove in play: the title's taiko on a loop, off unless you turn it on (G, or click the speaker); remembered
+function drumHud() { const el = $('drums'); el.classList.toggle('on', !!settings.drums); el.querySelector('i').textContent = settings.drums ? '🔊' : '🔇'; }
+function drumsToggle() { settings.drums = !settings.drums; store.set('settings', settings); if (settings.drums) { audio.start(); audio.taiko(true); } else audio.taiko(false, 1.5); drumHud(); toast(settings.drums ? 'Drum groove on (G)' : 'Drum groove off (G)'); }
+$('drums').addEventListener('click', (e) => { e.stopPropagation(); if (started) drumsToggle(); });
+drumHud();
 $('gate').addEventListener('click', () => { gateT = performance.now(); $('gate').classList.add('gone'); titleDrums(); setTimeout(() => $('gate').remove(), 600); }); // (the click browsers want before any sound: the drums start with it)
 setInterval(persist, 5000);
 addEventListener('beforeunload', () => { persist(); badges.save(); }); // (badge counts too: they're saved only now and then while playing)

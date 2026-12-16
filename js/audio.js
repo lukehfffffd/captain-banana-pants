@@ -168,7 +168,7 @@ export class Audio {
   taiko(on, fade = 2.5) {
     if (!this.ctx) return; const c = this.ctx;
     if (!on) { const k = this.tk; if (!k) return; this.tk = null; clearInterval(k.iv); const t = c.currentTime; k.bus.gain.cancelScheduledValues(t); k.bus.gain.setValueAtTime(k.bus.gain.value, t); k.bus.gain.linearRampToValueAtTime(0.0001, t + fade); setTimeout(() => k.bus.disconnect(), fade * 1000 + 3000); return; }
-    if (this.tk) return;
+    if (this.tk) { this.tk.last = null; return; } // (a pass that was finishing loops on again)
     const bus = c.createGain(); bus.gain.value = 0.0001; bus.connect(this.sum); bus.gain.setTargetAtTime(0.2 * this.vol / 0.7, c.currentTime, 0.4);
     if (!this.tScore) { // [beat, kind, velocity]; a beat is 0.625 s, the loop 48 beats = 30 s
       const E = [], add = (b, k, v) => E.push([b, k, v]);
@@ -182,9 +182,13 @@ export class Audio {
       this.tScore = E.sort((a, b) => a[0] - b[0]).map(([b, k, v]) => [b * 0.625, k, v]);
     }
     const S = this.tScore, k = this.tk = { bus, t0: c.currentTime + 0.2, i: 0, n: 0 };
-    const tick = () => { const now = c.currentTime; for (let g = 0; g < 64; g++) { const e = S[k.i], at = k.t0 + k.n * 30 + e[0]; if (at > now + 0.5) break; if (at > now - 0.05) this.taikoHit(e[1], e[2], at, bus); if (++k.i >= S.length) { k.i = 0; k.n++; } } };
+    const tick = () => { const now = c.currentTime; for (let g = 0; g < 64; g++) {
+      if (k.last != null && k.n > k.last) { clearInterval(k.iv); if (this.tk === k) this.tk = null; setTimeout(() => k.bus.disconnect(), 5000); return; } // (finished: the last pass rang out in full)
+      const e = S[k.i], at = k.t0 + k.n * 30 + e[0]; if (at > now + 0.5) break; if (at > now - 0.05) this.taikoHit(e[1], e[2], at, bus); if (++k.i >= S.length) { k.i = 0; k.n++; } } };
     tick(); k.iv = setInterval(tick, 100);
   }
+  // play the pass under way to its end (the roll and the clank), no fade, then stop
+  taikoFinish() { if (this.tk) this.tk.last = this.tk.n; }
   taikoHit(kind, v, t, bus) {
     this.via(bus, () => {
       if (kind === 'don') { this.thump(108 * (0.97 + Math.random() * 0.06), 48, 0.9, 1.1 * v, t); this.burst(0.08, 650, 0.5 * v, 'lowpass', 0.7, t, 0.001, this.noise, bus); }

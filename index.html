@@ -35,6 +35,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crossh
 .ab{background:rgba(15,17,21,.72);border:1px solid rgba(255,210,63,.5);border-radius:8px;padding:5px 10px;font-size:13px;white-space:nowrap}
 .ab b{color:var(--ban);font-weight:800;margin-right:4px}
 .ab.off{opacity:.38;border-color:rgba(255,255,255,.2)}
+#drums{position:absolute;left:112px;top:104px;font:13px Archivo,sans-serif;color:inherit;background:rgba(15,17,21,.72);border-radius:8px;padding:5px 10px;border:1px solid rgba(255,255,255,.2);pointer-events:auto;cursor:pointer;opacity:.75}#drums i{font-style:normal;margin-right:3px}#drums.on{opacity:1;border-color:var(--ban)}
 #tabhint{position:absolute;left:18px;top:104px;font-size:13px;background:rgba(15,17,21,.72);border-radius:8px;padding:5px 10px;border:1px solid rgba(255,255,255,.2)}
 #tabhint.glow{border-color:var(--ban);color:var(--ban);animation:p 1.2s ease-in-out infinite}
 @keyframes p{50%{box-shadow:0 0 0 4px rgba(255,210,63,.25)}}
@@ -186,7 +187,7 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
   <div id="tr"><div id="clock" class="num">16:48</div><small id="spd">0 km/h</small><small id="fps">0 fps</small><small id="alt">0 m</small><small id="mbig"></small></div>
   <div id="cross"></div><div id="chargeWrap"><div id="charge"></div></div>
   <div id="toast"></div>
-  <div id="tabhint"><b>Tab</b> menu</div>
+  <div id="tabhint"><b>Tab</b> menu</div><button id="drums" type="button" title="Drum groove on/off (G)"><i>🔇</i> Drums <b>G</b></button>
   <div id="abar"></div>
   <div id="btray"></div><div id="bpop"></div>
   <div id="fight"><div class="side l"><span class="nm">Stompa</span><div class="bar"><i></i></div><span class="pips"></span></div><div class="vs">VS</div><div class="side r"><span class="nm">Klimba</span><div class="bar"><i></i></div><span class="pips"></span></div></div>
