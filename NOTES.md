@@ -218,6 +218,7 @@
 - v6.77: Upgrades are bought only at a banana stand (Tab shows them, greyed, "at a banana stand"); toast "upgrades ready, head to the banana stand". HUD tonnage is all-time wreckage (never drops; spending comes out of the bank). Act 1 at 50,000 t.
 - v6.78: badges (27; centre reveal, bottom-right tray, menu page; epic camera on topples/pancakes/laser collapses). Collapses and topples add tonnage. Upgrades total 150k. Per-creature key bars with Shift Run. Act 2: after 5 min or +150k t in Act 1, title line, Crestback up, Cinder drops at Flagstaff; sticky "Switch fighters with K" line; ACT2 code (banana maxed).
 - v6.79: Reset upgrades refunds the spend to the bank and keeps the tonnage.
+- v6.80: Reset game (two clicks; wipes tonnage, upgrades, story, badges, TeMuffy forms; keeps settings). Story at 100k (Act 1) and 500k or 5 min kaiju play (Act 2). Arrival camera follows Cinder's drop and climb (Esc hands back). A kaiju out cold stays flat when hit (shoved, no lift or tumble, sleeps on). Shipping badge counts containers moved (5,348 on site), not thrown.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

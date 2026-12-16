@@ -19,7 +19,7 @@ import { DayNight } from './sky.js';
 import { Audio } from './audio.js';
 import { Port } from './port.js';
 import { Kaiju, CREST, CINDER, ACT } from './kaiju.js';
-import { Story, CODES } from './story.js';
+import { Story, CODES, STORY } from './story.js';
 import { Badges } from './badges.js';
 import { Muffy, FORMS } from './muffy.js';
 import { Cannon, BALL } from './cannon.js';
@@ -31,7 +31,8 @@ setStatus('Building Melbourne…');
 // ---------- settings & save ----------
 const store = {
   get(k, d) { try { const v = localStorage.getItem('cavendish.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('cavendish.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+  set(k, v) { if (store.wiped) return; try { localStorage.setItem('cavendish.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+  wiped: false,
 };
 const settings = Object.assign({ quality: 'high', timeSpeed: 1, sens: 1, volume: 0.7, furniture: 1 }, store.get('settings', {}));
 const DAY_MINUTES = 40; // real minutes per in-game day at 1x
@@ -1574,6 +1575,11 @@ function kStruck(B, dir, kind, power, p) {
   const v = push ? 60 + 190 * Math.min(1.2, power) : tail ? ((can ? 340 : 320) + 40 * R) * cs : 12 * power, // (a punch only rocks it back: combos keep landing)
     vy = push ? 30 : tail ? ((can ? 155 : 150) + 25 * R) * cs : 0; // (a tail launch: ~800 m, ~130 m up; a full push ~200 m)
   const d = _kd.set(dir.x, 0, dir.z); if (d.lengthSq() < 1e-4) B.fwd(d).negate(); d.normalize();
+  if (B.state === 'sleep' && B.hitsTaken >= 10 && !B.wakeTo) { // (already out cold: the limp body is shoved along the ground and stays flat, no lift, no tumble; out a while longer)
+    B.kb.addScaledVector(d, Math.min(v, 120) * 0.5); B.ragKick(0.5); B.sleepT = Math.max(B.sleepT, 8); B.hitsTaken++;
+    const q = p || B.local(0, 10, 0, _kp.clone()); if (!kStruck.quiet) { audio.clap(1, kDist(q), panOf(q.x, q.z)); audio.hit(3); } fx.burstDust(q, 8, 5, 10); shake = Math.max(shake, 0.5);
+    return;
+  }
   B.kb.addScaledVector(d, v); if (push || tail) B.speed = 0; if (vy && !(B.cfg.climber && B.mode2 !== 'ground')) B.kbY = Math.max(B.kbY, vy); B.act = null; B.tailOn = false; if (B.ai) B.ai.cd = 0.8 + Math.random() * 0.6; // (knocked out of whatever it was doing)
   if (B.cfg.climber && B.mode2 !== 'ground') { // (the gecko is knocked off its wall, or on through the air)
     B.mode2 = 'air'; B.wall = null; B.hopV = 0; B.dive = false; B.held = true; B.diveAtTop = false; B.airT = 1; B.vel = (B.vel || new THREE.Vector3()).copy(B.kb); B.kb.set(0, 0, 0); B.vy = vy || 12; B.noGrip = 0.5; B.jumpPose();
@@ -1590,7 +1596,7 @@ function kStruck(B, dir, kind, power, p) {
   const big = push || tail; if (!kStruck.quiet) { audio.clap(big ? 1.5 : 1, dist, pn); audio.hit(big ? 6 : 4); } fx.burstDust(q, 10, 6, 12); shake = Math.max(shake, big ? 1 : 0.6); // (kStruck.quiet: a Cannon punch brings its own thwack)
   B.hitsTaken++;
   // (the tenth: out cold, it ragdolls away and lies there)
-  if (B.hitsTaken >= 10 && B.state !== 'sleep') badgeKO(B);
+  if (B.hitsTaken >= 10) badgeKO(B);
   if (B.hitsTaken >= 10) { B.kbY = Math.max(B.kbY, 60); B.tumble = B.tumble || 2.6; B.flungT = 3; B.wakeTo = null; B.state = 'sleep'; B.sleepT = 20; B.act = null; B.play('idle', 0.8, 0.3); toast(`${B.cfg.name} is out cold. Zzz`); }
   else toast(`${B.cfg.name} hit ${B.hitsTaken}/10`);
 }
@@ -1985,7 +1991,7 @@ function storyCode(c) {
   const ph = CODES[c.trim().toUpperCase()]; if (!ph) return 'Unknown code';
   if (ph === 'prologue') { save.lv = {}; save.spent = 0; save.earned = 0; city.tonnes = 0; story.s = { phase: 'prologue', seen: {}, t: 0, base: 0 }; story.save(); persist(); renderMenu(); return 'New story: starts when you go back'; }
   if (ph !== 'act1') { for (const u of UPG) save.lv[u.id] = u.costs.length; save.spent = UPG.reduce((a, u) => a + u.costs.reduce((x, y) => x + y, 0), 0); save.earned = Math.max(save.earned, save.spent - city.tonnes); } // (from Act 2 on, and in free play: the banana maxed out)
-  save.earned = Math.max(save.earned, 50000 - city.tonnes); // (and the tonnage the story would have by then)
+  save.earned = Math.max(save.earned, (ph === 'act2' || ph === 'free' ? STORY.act2 : STORY.act1) - city.tonnes); // (and the tonnage the story would have by then)
   story.s = { phase: ph === 'free' ? 'free' : 'prologue', seen: { intro: true, hint: true, act1b: ph === 'act2' }, t: 0, base: 0 };
   if (ph === 'act1') story.startAct1(); else if (ph === 'act2') story.startAct2(); story.save(); persist(); renderMenu();
   return ph === 'free' ? 'Free play: everyone unlocked' : ph === 'act2' ? 'Act 2 begins when you go back (banana maxed)' : 'Act 1 begins when you go back';
@@ -2001,13 +2007,29 @@ function badgeKO(B) { // (a kaiju just knocked out)
   if (kBy === 'banana') { badges.flag('pest_' + n); if (badges.flags.pest_Crestback && badges.flags.pest_Cinder) badges.give('pest'); }
   KO_AT[n] = t; if (KO_AT[o] != null && t - KO_AT[o] <= 3) badges.give('boxer');
 }
-function badgeThrow(it) { if (!it) return; if (it.kind === 'box') badges.add('ship'); else if (it.kind !== 'car') badges.give('myki'); }
+function badgeThrow(it) { if (!it) return; if (it.kind !== 'box' && it.kind !== 'car') badges.give('myki'); }
+{ const f = port.free.bind(port); port.free = (...a) => { badges.add('ship'); return f(...a); }; } // (every container moved off its stack or its ship, however: walked through, shoved, flung, grabbed; each counts once)
 // the epic camera: the first laser, pancake or topple. The world slows and the camera turns to watch it fall.
 const epic = { p: new THREE.Vector3(), t: 0 }, _em = new THREE.Matrix4(), _eq = new THREE.Quaternion();
 function epicCam(p) { epic.p.copy(p); epic.t = 3; }
 function epicLook() {
   const k = sstep(Math.min(1, (3 - epic.t) / 0.5)) * sstep(Math.min(1, epic.t / 0.6));
   _em.lookAt(camera.position, epic.p, camera.up); _eq.setFromRotationMatrix(_em); camera.quaternion.slerp(_eq, k);
+}
+// the arrival camera: while Cinder drops in, climbs and hops to the park, the camera circles him (Esc hands it back)
+const arr = { w: 0, a: null, skip: false }, _ap = new THREE.Vector3(), _at = new THREE.Vector3();
+function arriveLook(dt) {
+  if (!cinder.intro) { arr.skip = false; arr.a = null; }
+  const on = !!cinder.intro && !arr.skip && !(kmode && kaiju === cinder) && !menuOpen;
+  arr.w += ((on ? 1 : 0) - arr.w) * Math.min(1, dt * 1.5); if (arr.w < 0.002) { arr.w = 0; return; }
+  const P = cinder.root.position; _at.set(P.x, P.y + 14, P.z);
+  const I = cinder.intro, wall = I && I.S && (I.phase === 'drop' || I.phase === 'climb');
+  if (arr.a === null) arr.a = wall ? I.S.yaw + Math.PI : Math.atan2(camera.position.x - P.x, camera.position.z - P.z);
+  if (wall) { arr.t = (arr.t || 0) + dt; arr.a = I.S.yaw + Math.PI + Math.sin(arr.t * 0.25) * 0.6; } // (out from his wall, swaying, never behind it)
+  else arr.a += dt * 0.12; // (on the roof and the hop: a slow circle)
+  _ap.set(P.x + Math.sin(arr.a) * 110, Math.max(P.y + 30, groundHeight(P.x, P.z) + 25), P.z + Math.cos(arr.a) * 110);
+  camera.position.lerp(_ap, arr.w);
+  _em.lookAt(camera.position, _at, camera.up); _eq.setFromRotationMatrix(_em); camera.quaternion.slerp(_eq, arr.w);
 }
 city.onTopple = (b) => { if (badges.give('tumble')) epicCam(b.toWorld(b.W / 2, b.H * 0.5, b.D / 2, new THREE.Vector3())); };
 city.onPancake = (c) => { if (badges.give('pancake')) epicCam(c.pos); };
@@ -2046,6 +2068,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && menuOpen) { toggleMenu(); return; }
   if (started && !menuOpen && story.open) { if (e.code === 'Enter') { story.advance(); return; } if (e.code === 'Escape') { story.skip(); return; } }
   if (e.code === 'Escape' && kaiju.cine) { kaiju.skip(); return; }
+  if (e.code === 'Escape' && arr.w > 0.1) { arr.skip = true; return; } // (Cinder's arrival: the camera back)
   if (e.code === 'KeyB' && started && !menuOpen) { if (kmode) kaijuExit(); else if (mmode) muffyExit(); else if (cmode) cannonExit(); return; } // (B: back to Captain Banana Pants, from anyone)
   // (] switches to TeMuffy and back, from any mode, while the last characters are added; K or ] leaves him)
   if ((e.code === 'BracketRight' || e.code === 'BracketLeft') && started && !menuOpen && !story.allows('defender')) { toast('Not yet!'); return; }
@@ -2458,7 +2481,12 @@ $('newStory').addEventListener('click', () => { $('codeNote').textContent = stor
 $('freePlay').addEventListener('click', () => { $('codeNote').textContent = storyCode('FREEPLAY'); });
 $('codeGo').addEventListener('click', () => { $('codeNote').textContent = storyCode($('code').value); });
 $('code').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('codeNote').textContent = storyCode($('code').value); });
-$('resetUp').addEventListener('click', () => { save.lv = {}; save.spent = 0; persist(); renderMenu(); toast('Upgrades refunded to the bank'); }); // (tonnage kept: only the spend comes back)
+$('resetUp').addEventListener('click', () => { // Reset game: a clean start. Tonnage, bank, upgrades, story, badges, TeMuffy's forms; the settings stay
+  const B = $('resetUp'); // (a second click within 4 s confirms)
+  if (!B.dataset.arm) { B.dataset.arm = '1'; B.textContent = 'Sure? Click again: everything goes'; setTimeout(() => { delete B.dataset.arm; B.textContent = 'Reset game'; }, 4000); return; }
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('cavendish.') && k !== 'cavendish.settings') localStorage.removeItem(k); } catch { /* storage unavailable */ }
+  store.wiped = true; location.reload(); // (nothing saved on the way out; the city is rebuilt whole)
+});
 $('q').addEventListener('change', (e) => { settings.quality = e.target.value; store.set('settings', settings); $('qnote').textContent = 'Reload the page to apply.'; });
 $('ts').addEventListener('change', (e) => { setDay(e.target.value); });
 function setDay(v) {
@@ -2529,6 +2557,7 @@ function frame(now) {
   if (started) story.update(dt, { banana: !kmode && !mmode && !cmode, kaijuUp: kmode && crest.state === 'play' });
   updateCamera(Math.max(dt, 1e-3));
   if (epic.t > 0) epicLook();
+  if (started) arriveLook(Math.max(dt, 1e-3));
   updateGroundPatch(camera.position);
   if (dt > 0) {
     city.update(dt);

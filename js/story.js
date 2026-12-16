@@ -26,7 +26,7 @@ export const LINES = {
 // a line that stays up on screen through an act (under the dialogue box)
 export const STICKY = { act2: 'Switch fighters with K, mash till they crash!' };
 
-export const STORY = { hint: 6000, act1: 50000, act2Time: 300, act2Rubble: 150000 };
+export const STORY = { hint: 6000, act1: 100000, act2: 500000, act2Time: 300 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
 // codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
 export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', ACT2: 'act2', FREEPLAY: 'free' };
 
@@ -90,7 +90,7 @@ export class Story {
       if (!S.seen.act1) { this.startAct1(); return; }
       if (g.kaijuUp && !S.seen.act1b && !this.line) { S.seen.act1b = true; this.save(); this.say('act1b'); }
       if (!g.banana) S.t += dt; // (the act's clock stops while you're the banana)
-      if (!this.line && (S.t >= STORY.act2Time || T - S.base >= STORY.act2Rubble)) this.startAct2();
+      if (!this.line && (S.t >= STORY.act2Time || T >= STORY.act2)) this.startAct2();
     } else if (S.phase === 'act2') {
       if (!S.seen.act2) { this.startAct2(); return; }
       if (!g.banana) S.t += dt;
