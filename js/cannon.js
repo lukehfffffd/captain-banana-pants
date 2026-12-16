@@ -131,6 +131,7 @@ export class Cannon {
   update(dt, mx = 0, mz = 0, run = false) {
     const M = this.m; if (!M || this.state !== 'play') return;
     if (this.push.lengthSq() > 0.01) { this.x += this.push.x * dt; this.z += this.push.y * dt; this.push.multiplyScalar(Math.exp(-4 * dt)); } else this.push.set(0, 0);
+    this.clock = (this.clock || 0) + dt; // (his own game time: the floor counter's 15 s window, paused with the game)
     if (this.downT > 0) { this.downT -= dt; mx = mz = 0; }
     const A = this.act, ml = Math.hypot(mx, mz), want = ml > 0.1; if (want) { mx /= ml; mz /= ml; }
     const walkV = this.kmh('walk') / 3.6, runV = this.kmh('run') / 3.6;

@@ -209,6 +209,7 @@
 - v6.68: thwack 4x louder. Cannon can strike a downed (sleeping) kaiju; so can 40 m TeMuffy and his blast and stomp. A kaiju blow on Cannon plays a deep steel clank and knocks him ~9 m (push 45). Cannon and kaiju bodies shove apart (cVersus, kaiju gives 3/4; not during the cannonball). Splashes at the 5% wall level in big modes, except the rise cutscene. Crane hits clank.
 - v6.69: clank no longer clips (110 ms gap, lower gain; crane clank lighter). The clank on Cannon was going through the AI muffle (lowpass 260 Hz): now played clear (audio.clear). The hunter keeps attacking Cannon until he is floored: the 4th blow within 15 s knocks him down for 2.5 s (no moves, landing crouch), then the hunt hands over.
 - v6.70: crane hits play only the metal clank (strain and crack removed: they piled into clipping). A rendered run of 12 fast crane clanks peaks at 0.48.
+- v6.71: blows on TeMuffy and Cannon play clear inside the AI muffle (kHit/kQuake wrap kHitMuffy/kHitCannon in audio.clear). Cannon–kaiju shove: a kaiju with a building 12 m behind it stays, he takes the whole shove. Floor counter uses his game clock (pauses with the game). groundHeight: river cosine once, open-city early return; same heights (within 4e-14), 1.75x faster.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

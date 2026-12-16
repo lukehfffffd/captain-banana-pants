@@ -42,20 +42,23 @@ export const coastX = (z) => -720 + Math.max(0, z - 640) * 0.55;
 export const seaD = (x, z) => Math.min(z - (riverZ(x) + RIVER_HW), coastX(z) - x);
 export const isWater = (x, z) => Math.abs(z - riverZ(x)) < RIVER_HW || inRect(x, z, HARBOUR) || seaD(x, z) > 0;
 
+// (called thousands of times a frame: the river curve's cosine is worked out once, and the open city, far from the
+// river, harbour, bay and hills, returns 0 straight away; the result is exactly as before)
 export function groundHeight(x, z) {
+  const rz = riverZ(x), d = Math.abs(z - rz), sd = Math.min(z - (rz + RIVER_HW), coastX(z) - x);
+  const r2 = x * x + z * z;
+  if (d >= RIVER_HW + 14 && sd <= -20 && r2 <= 2300 * 2300 && !(x > HARBOUR[0] - 14 && x < HARBOUR[1] + 14 && z > HARBOUR[2] - 14 && z < HARBOUR[3])) return 0;
   let h = 0;
-  const d = Math.abs(z - riverZ(x));
   if (d < RIVER_HW + 14) h = -7 * sm(RIVER_HW + 14, RIVER_HW - 6, d);
   if (x > HARBOUR[0] - 14 && x < HARBOUR[1] + 14 && z > HARBOUR[2] - 14 && z < HARBOUR[3]) {
     const din = Math.min(x - HARBOUR[0], HARBOUR[1] - x, z - HARBOUR[2]);
     h = Math.min(h, -7 * sm(-0.5, 5, din)); // (a straight quay wall: the wharf deck hides the drop)
   }
-  const r = Math.hypot(x, z);
-  if (r > 2300) {
-    const hill = (0.5 + 0.5 * Math.sin(x * 0.0017) * Math.cos(z * 0.0013)) * 0.7 + 0.3 * (0.5 + 0.5 * Math.sin((x + z) * 0.0031));
+  if (r2 > 2300 * 2300) {
+    const r = Math.sqrt(r2), hill = (0.5 + 0.5 * Math.sin(x * 0.0017) * Math.cos(z * 0.0013)) * 0.7 + 0.3 * (0.5 + 0.5 * Math.sin((x + z) * 0.0031));
     h += hill * 38 * sm(2300, 3800, r) * sm(RIVER_HW + 40, RIVER_HW + 260, d);
   }
-  const sd = seaD(x, z); if (sd > -20) h = Math.min(h, -14 * sm(-20, 40, sd)); // (a beach down into the bay)
+  if (sd > -20) h = Math.min(h, -14 * sm(-20, 40, sd)); // (a beach down into the bay)
   return h;
 }
 

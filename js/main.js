@@ -964,7 +964,7 @@ function kHitCannon(A, p, r, dir) {
   audio.clear(() => audio.clank(1.2, kDist(p), panOf(p.x, p.z))); // (his own hull: heard clear, not through the AI's muffle) shake = Math.max(shake, 0.8); fx.burstDust(p, 8, 6, 10);
   // the hunter keeps at him until he's down: the 4th blow (within 15 s of the last) floors him for 2.5 s, then it
   // hands over
-  const now = performance.now() / 1000; cannon.blows = now - (cannon.blowT || 0) > 15 ? 1 : (cannon.blows || 0) + 1; cannon.blowT = now;
+  const now = cannon.clock || 0; cannon.blows = now - (cannon.blowT || 0) > 15 ? 1 : (cannon.blows || 0) + 1; cannon.blowT = now;
   if (cannon.blows >= 4) { cannon.blows = 0; cannon.down(2.5); shake = Math.max(shake, 1.1); huntTurnOver(`${A.cfg.name} floors Cannon!`); }
   else toast(`${A.cfg.name} lands a blow! (${cannon.blows}/4)`);
   return true;
@@ -1440,8 +1440,9 @@ const kDrag = () => (city.hitB && city.hitB.H < 24 ? 0.15 : 1);
 const other = (K) => (K === crest ? cinder : crest); let kAI = false; // (kAI: the AI's turn, while `kaiju` points at it)
 const BODY_R = (K) => (K.cfg.climber ? 18 : 27); // (wide enough that chests and arms don't sink into each other)
 function kHit(A, p, r, dir, kind, power = 1) { 
-  if (mmode) return kHitMuffy(A, p, r, dir);
-  if (cmode) return kHitCannon(A, p, r, dir);
+  // (a blow on TeMuffy or Cannon is your sound: heard clear, though the AI kaiju's own turn is muffled)
+  if (mmode) return audio.clear(() => kHitMuffy(A, p, r, dir));
+  if (cmode) return audio.clear(() => kHitCannon(A, p, r, dir));
   const B = other(A); if (!kmode || B.state !== 'play' || !B.sph || (A.act && A.act.hitK)) return false;
   let hit = false; for (const S of B.sph) if (S.p.distanceToSquared(p) < (r + S.r) ** 2) { hit = true; break; }
   if (!hit) return false;
@@ -1449,7 +1450,7 @@ function kHit(A, p, r, dir, kind, power = 1) {
   kStruck(B, dir, kind, power, p); return true;
 }
 // any kaiju within R of a landing (Crestback's stomp, Cinder's dive) takes it
-function kQuake(A, p, R, power, kind = 'smash') { if (cmode) { if (Math.hypot(cannon.x - p.x, cannon.z - p.z) < R + 16 && cannon.y - p.y < 30) kHitCannon(A, cannon.local(0, 20, 0, _kp.clone()), 24, _kv.set(cannon.x - p.x, 0, cannon.z - p.z).normalize().clone()); return; } if (mmode) { if (Math.hypot(muffy.x - p.x, muffy.z - p.z) < R + 4 && muffy.y - p.y < 20) kHitMuffy(A, muffy.local(0, 1, 0, _kp.clone()), 1, _kv.set(muffy.x - p.x, 0, muffy.z - p.z).normalize().clone()); return; } const B = other(A); if (kmode && B.state === 'play' && Math.hypot(B.x - p.x, B.z - p.z) < R + BODY_R(B) && Math.abs(B.root.position.y - p.y) < 40) kStruck(B, _kv.set(B.x - p.x, 0, B.z - p.z).normalize().clone(), kind, power, p); }
+function kQuake(A, p, R, power, kind = 'smash') { if (cmode) { if (Math.hypot(cannon.x - p.x, cannon.z - p.z) < R + 16 && cannon.y - p.y < 30) audio.clear(() => kHitCannon(A, cannon.local(0, 20, 0, _kp.clone()), 24, _kv.set(cannon.x - p.x, 0, cannon.z - p.z).normalize().clone())); return; } if (mmode) { if (Math.hypot(muffy.x - p.x, muffy.z - p.z) < R + 4 && muffy.y - p.y < 20) audio.clear(() => kHitMuffy(A, muffy.local(0, 1, 0, _kp.clone()), 1, _kv.set(muffy.x - p.x, 0, muffy.z - p.z).normalize().clone())); return; } const B = other(A); if (kmode && B.state === 'play' && Math.hypot(B.x - p.x, B.z - p.z) < R + BODY_R(B) && Math.abs(B.root.position.y - p.y) < 40) kStruck(B, _kv.set(B.x - p.x, 0, B.z - p.z).normalize().clone(), kind, power, p); }
 function kStruck(B, dir, kind, power, p) {
   if (kind === 'tail' && (B.jumpY > 6 || B.lift > 6 || B.mode2 === 'air')) return; // (jumped over the tail)
   // (Cannon's cannonball: a tail launch and more, ~1.1 km, and no jumping over it)
@@ -1509,7 +1510,10 @@ function cVersus() {
   for (const K of [crest, cinder]) {
     if (!K.ready || K.state === 'hidden' || K.state === 'rise' || K.mode2 === 'wall' || Math.abs(K.root.position.y - cannon.y) > 45) continue;
     const dx = K.x - cannon.x, dz = K.z - cannon.z, d = Math.hypot(dx, dz) || 1, o = C_BODY + BODY_R(K) - d; if (o <= 0) continue;
-    const ux = dx / d, uz = dz / d; K.x += ux * o * 0.75; K.z += uz * o * 0.75; cannon.x -= ux * o * 0.25; cannon.z -= uz * o * 0.25;
+    // (a kaiju with a building at its back stays put, and he takes the whole shove)
+    const ux = dx / d, uz = dz / d, nx = K.x + ux * o * 0.75, nz = K.z + uz * o * 0.75, y = K.root.position.y;
+    const wall = city.cellAt(nx + ux * 12, y + 25, nz + uz * 12) || city.cellAt(nx + ux * 12, y + 50, nz + uz * 12), kk = wall ? 0 : 0.75;
+    K.x += ux * o * kk; K.z += uz * o * kk; cannon.x -= ux * o * (1 - kk); cannon.z -= uz * o * (1 - kk);
   }
 }
 // two kaiju can't stand in one place: their bodies push apart (unless the gecko is up a wall or over its head)
