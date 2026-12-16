@@ -816,8 +816,9 @@ function stepIntro(dt) {
   } else if (I.phase === 'dance') { // (on the last roof, facing Crestback: a dance, then he charges)
     if (I.t < 0.1) { const T = crest; K.face = K.mdir = K.yaw = Math.atan2(T.x - K.x, T.z - K.z); K.root.rotation.y = K.face; }
     // (three times over, as one clip looping on itself: no restart, no pause; the act is held open until the third ends)
-    if (!I.danced && K.move('dance')) { I.danced = true; I.dn = 3; const A = K.act; A.a.setLoop(THREE.LoopRepeat, 3); I.dEnd = I.t + 3 * A.D; A.D = Infinity; toast('Klimba dances on the rooftop…'); }
-    if ((I.danced && I.t >= (I.dEnd || 0) + 0.1) || I.t > 14 || (!I.danced && I.t > 3) || K.mode2 !== 'ground' || (I.danced && K.act?.name !== 'dance')) { K.act = null; I.t = 0; I.goal = null; if (I.after) K.intro = null; else I.phase = 'charge'; }
+    if (!I.danced && K.move('dance', [], 2)) { I.danced = true; I.dn = 6; const A = K.act; A.a.setLoop(THREE.LoopRepeat, 6); I.dEnd = I.t + 6 * A.D / 2; A.D = Infinity; // (six turns at double speed)
+      toast('Klimba dances on the rooftop…'); }
+    if ((I.danced && I.t >= (I.dEnd || 0) + 0.1) || I.t > Math.max(14, (I.dEnd || 0) + 1) || (!I.danced && I.t > 3) || K.mode2 !== 'ground' || (I.danced && K.act?.name !== 'dance')) { K.act = null; I.t = 0; I.goal = null; if (I.after) K.intro = null; else I.phase = 'charge'; }
     else K.control(dt, 0, 0, false, K.face);
   } else if (I.phase === 'charge') { // (the leap down at Crestback)
     I.phase = 'turn'; I.goal = cinderChargeAt(K); I.t = 0;
@@ -888,7 +889,7 @@ const GBAR = kbar([['WASD', 'Run · climb'], ['Space', 'Jump · wall jump'], ['H
 let kLift = 0;
 let kmode = false, kDown = 0, kSide = 0, kHeld = null;
 const _kv = new THREE.Vector3(), _kd = new THREE.Vector3(), _kp = new THREE.Vector3();
-kaiju.onRisen = () => { if (started) { kaijuEnter(); meet('crest'); } };
+kaiju.onRisen = () => { if (started) { kaijuEnter(); meet('crest'); if (kmode && kaiju === crest) { keys.clear(); Object.assign(intro, { D: crest, last: crest, t: 0, dance: 0, len: 0, skip: false, said: true, fall: false, high: false, n: 2, h: 74 * (crest.cfg.k || 1), w: 1 }); } } }; // (then two dances, the camera in front of him, while his song plays; Esc skips)
 function kaijuEnter() {
   kaiju = crest;
   if (!kaiju.ready || !['stand', 'play', 'sleep'].includes(kaiju.state)) return;
@@ -1846,7 +1847,7 @@ function huntToggle() {
     // (not risen yet: they walk out of the harbour, no cutscene, and the hunt starts once one is ready)
     const y = Math.atan2(prey().x + 1560, prey().z - 640);
     if (crest.state === 'hidden') crest.appear(-1560, 640, y).then(() => { if ((mmode || cmode) && !hunt.on) huntToggle(); }).catch((e) => toast('Stompa failed to load: ' + e.message));
-    if (cinder.state === 'hidden') cinderArrive().catch((e) => { console.error(e); toast('Klimba failed to load: ' + e.message); });
+    if (cinder.state === 'hidden') cinderAppear(-1560, 640, y); // (walks out like Stompa: his drop-in with its camera is the Act 2 story's, and would take the view off the hero you're playing)
     toast('The kaiju are coming…'); return;
   }
   if (huntBoth() && C.length === 2) { // (both at once, from either side)
@@ -2133,7 +2134,7 @@ async function act3Begin(def) {
   else { cannon.air = true; cannon.y = cannon.floor() + 900; cannon.vy = -320; cannon.av.set(0, 0); cannon.speed = 0; cannon.act = null; fall = true; }
   // his big entrance: the camera low on the ground looking up, then a slow rising circle; he dances three times through his
   // lines; nothing else moves, and your keys wait (Esc skips it)
-  keys.clear(); Object.assign(intro, { D, last: D, t: 0, dance: 0, len: 0, skip: false, said: false, fall, high: def === 'muffy' }); if (intro.high) intro.w = 1; // (TeMuffy's opens on a cut to the high shot, not a blend)
+  keys.clear(); Object.assign(intro, { D, last: D, t: 0, dance: 0, len: 0, skip: false, said: false, fall, high: def === 'muffy', n: 3, h: 0 }); if (intro.high) intro.w = 1; // (TeMuffy's opens on a cut to the high shot, not a blend)
   story.say(def === 'muffy' ? 'act3muffy' : 'act3seb', {}, () => { intro.said = true; });
 }
 // the entrance, in game time: three full turns of the dance at least (restarted if anything cuts it short), on until his lines are said
@@ -2148,12 +2149,13 @@ function introStep(dt) {
     setTimeout(() => audio.song('sebbot'), 150); // (his song just after the hit, as the crater forms)
     return;
   }
-  if (D.ready && (!I.len || I.dance < I.len * 3 || !I.said)) { // (dances on through his lines: three times at least)
-    if (D.act?.key !== 'dance') D.move('dance');
-    if (D.act?.key === 'dance') { I.len = I.len || D.act.a?.getClip?.().duration || 3; I.dance += dt; }
+  const n = I.n || 3, dk = () => D.act?.key || D.act?.name; // (heroes' acts have a key, the kaiju's a name)
+  if (D.ready && (!I.len || I.dance < I.len * n || !I.said)) { // (dances on through his lines: n times at least)
+    if (dk() !== 'dance') D.move('dance');
+    if (dk() === 'dance') { I.len = I.len || D.act.a?.getClip?.().duration || 3; I.dance += dt; }
   }
-  if (I.skip || (I.len && I.dance >= I.len * 3 && I.said)) {
-    if (D.act?.key === 'dance') D.act = null;
+  if (I.skip || (I.len && I.dance >= I.len * n && I.said)) {
+    if (dk() === 'dance') D.act = null;
     I.D = null; holdHunt = false; if ((mmode || cmode) && !hunt.on) huntToggle();
   }
 }
@@ -2163,8 +2165,8 @@ function introLook(dt) {
   intro.w += ((on ? 1 : 0) - intro.w) * Math.min(1, dt * 2.5); if (intro.w < 0.002 || !D) { intro.w = 0; return; }
   if (on) intro.t += dt;
   // (TeMuffy: first 4.5 s from high above, a speck, zooming down to the 1 m view; then the same as Seb-bot's)
-  const Z = intro.high ? 4.5 : 0, t = Math.max(0, intro.t - Z), h = D.h || 10, rise = sstep(Math.min(1, Math.max(0, (t - 2.5) / 7))); // (2.5 s low and in front, looking up; then up and round)
-  const ang = (Number.isFinite(D.face) ? D.face : 0) + t * 0.22, r = Math.max(4.5, h * 1.3) * (1 + 0.5 * rise);
+  const Z = intro.high ? 4.5 : 0, t = Math.max(0, intro.t - Z), h = D.h || intro.h || 10, rise = sstep(Math.min(1, Math.max(0, (t - 2.5) / 7))); // (2.5 s low and in front, looking up; then up and round)
+  const ang = (Number.isFinite(D.face) ? D.face : 0) + Math.sin(t * 0.3) * 0.9, r = Math.max(4.5, h * 1.3) * (1 + 0.5 * rise); // (sways within about 50 degrees of straight in front: his face, never his back)
   const gy = Math.max(groundHeight(D.x, D.z), WATER_Y);
   _ic.set(D.x + Math.sin(ang) * r, gy + 1 + h * 0.7 * rise, D.z + Math.cos(ang) * r);
   if (intro.t < Z) { const u = sstep(intro.t / Z); _ic.set(_ic.x + (D.x + Math.sin(ang) * 40 - _ic.x) * (1 - u), _ic.y + (gy + 520 - _ic.y) * (1 - u) ** 1.6, _ic.z + (D.z + Math.cos(ang) * 40 - _ic.z) * (1 - u)); }
