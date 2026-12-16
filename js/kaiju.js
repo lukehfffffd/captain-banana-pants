@@ -17,7 +17,9 @@ export const cityGlow = (mats) => { for (const m of [mats].flat()) { if (!m || m
       #include <opaque_fragment>`); }; m.needsUpdate = true; } };
 
 const G = 110; // the climber's gravity (m/s²): well over real, so a 45 m jump takes ~1.8 s, not 6
-const REACH = 27.4; // root to wall while clinging: where Cinder's hands and feet sit in the wall clips
+// the size of the kaiju whose move is landing right now (main.js scales the move's reach and blast by it)
+export const ACT = { k: 1 };
+const REACH0 = 27.4; // root to wall while clinging, at full size: where Cinder's hands and feet sit in the wall clips (times its k)
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q0 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _M1 = new THREE.Matrix4(), _M2 = new THREE.Matrix4(), _ca = new THREE.Vector3(), _cp = new THREE.Vector3();
@@ -38,16 +40,19 @@ export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: 
   T: { punch: 0.5, punchSpeed: 1.3, holdAt: 2.3, strike: 2.85, windSpeed: 3.2, relSpeed: 1.2, head: 0.65, bite: 0.55, fling: 0.45, hold: [13, -2] } };
 // Cinder, the gecko (assets/cinder.*: 74 m to the casque, upright, 20 clips incl. wall catch/hold/climb 4 ways/wall jump):
 // walk 80 km/h, run 250, climb 100 any way. No strafe clips: it turns to face where it goes.
-export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMove: true, turn: 5,
-  sph: [['FootL', 6], ['FootR', 6], ['KneeL', 8], ['KneeR', 8], ['ThighL', 9], ['ThighR', 9], ['Pelvis', 12], ['Spine', 12], ['ShoulderL', 9], ['ShoulderR', 9], ['Casque', 10],
-    ['ElbowL', 6], ['ElbowR', 6], ['WristL', 6], ['WristR', 6], ['Tail02', 9], ['Tail05', 7], ['Tail08', 6], ['Tail11', 5]],
-  B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 7, Tail08: 6.5, Tail11: 5.5 } },
-  walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2, run: 31.4, strafe: 11.2, climb: 29.7, climbSide: 16.9 }, gallopAt: 38, hiRate: 2.5, walkRate: 1.3, gHold: 0, alwaysRun: true,
-  body: { g: 110, P: [['Pelvis', 10, 9], ['Spine', 10, 9], ['Casque', 7, 5], ['ShoulderL', 5, 4], ['ShoulderR', 5, 4], ['ElbowL', 4, 1], ['ElbowR', 4, 1], ['WristL', 3, 0.7], ['WristR', 3, 0.7],
-    ['ThighL', 6, 9], ['ThighR', 6, 9], ['KneeL', 5, 1.5], ['KneeR', 5, 1.5], ['FootL', 4, 1], ['FootR', 4, 1], ['Tail03', 6, 3], ['Tail07', 5, 2], ['Tail12', 3, 1]],
+// (shrunk by a third to 49 m, k = 0.66: the model, its spheres, ragdoll, reach, climbing and stride all scale by k;
+// its speeds, jump (60 m), launch and blow power do not)
+const CK = 0.66;
+export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMove: true, turn: 5, k: CK, jumpV: Math.sqrt(2 * 110 * 60),
+  sph: [['FootL', 3.96], ['FootR', 3.96], ['KneeL', 5.28], ['KneeR', 5.28], ['ThighL', 5.94], ['ThighR', 5.94], ['Pelvis', 7.92], ['Spine', 7.92], ['ShoulderL', 5.94], ['ShoulderR', 5.94], ['Casque', 6.6],
+    ['ElbowL', 3.96], ['ElbowR', 3.96], ['WristL', 3.96], ['WristR', 3.96], ['Tail02', 5.94], ['Tail05', 4.62], ['Tail08', 3.96], ['Tail11', 3.3]],
+  B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 4.6, Tail08: 4.3, Tail11: 3.6 } },
+  walk: 22.2, run: 69.4, strafe: 22.2, back: 22.2, climb: 27.8, pace: { walk: 11.2 * CK, run: 31.4 * CK, strafe: 11.2 * CK, climb: 29.7 * CK, climbSide: 16.9 * CK }, gallopAt: 38, hiRate: 3.8, walkRate: 2, gHold: 0, alwaysRun: true,
+  body: { g: 110, P: [['Pelvis', 6.6, 9], ['Spine', 6.6, 9], ['Casque', 4.62, 5], ['ShoulderL', 3.3, 4], ['ShoulderR', 3.3, 4], ['ElbowL', 2.64, 1], ['ElbowR', 2.64, 1], ['WristL', 1.98, 0.7], ['WristR', 1.98, 0.7],
+    ['ThighL', 3.96, 9], ['ThighR', 3.96, 9], ['KneeL', 3.3, 1.5], ['KneeR', 3.3, 1.5], ['FootL', 2.64, 1], ['FootR', 2.64, 1], ['Tail03', 3.96, 3], ['Tail07', 3.3, 2], ['Tail12', 1.98, 1]],
     D: [['Pelvis', 'Spine', 'ThighL', 'ThighR'], ['Spine', 'Casque', 'ShoulderL', 'ShoulderR'], ['ShoulderL', 'ElbowL'], ['ShoulderR', 'ElbowR'], ['ElbowL', 'WristL'], ['ElbowR', 'WristR'],
       ['ThighL', 'KneeL'], ['ThighR', 'KneeR'], ['KneeL', 'FootL'], ['KneeR', 'FootR'], ['Tail00', 'Tail03'], ['Tail03', 'Tail07'], ['Tail07', 'Tail12']] }, // (thinner limbs: slacker than Crestback's)
-  T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12, -8] } };
+  T: { punch: 0.26, punchSpeed: 1, holdAt: 0.36, strike: 0.73, windSpeed: 1.6, relSpeed: 1.2, head: 0.39, bite: 0.39, fling: 0.3, hold: [12 * CK, -8 * CK] } };
 
 export class Kaiju {
   constructor(scene, fx, port, audio, cfg = CREST) {
@@ -73,7 +78,7 @@ export class Kaiju {
       // the body as spheres on bones (radius in metres): what it hits the city, the port and the traffic with
       this.ragInit();
       this.sph = this.cfg.sph.filter(([n]) => this.bone[n]).map(([n, r]) => ({ n, r, b: this.bone[n], p: new THREE.Vector3(), q: new THREE.Vector3(), v: new THREE.Vector3(), cd: 0, init: false }));
-      this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
+      m.scale.setScalar(this.cfg.k || 1); this.root.add(m); this.mixer = new THREE.AnimationMixer(m);
       this.acts = {}; for (const c of g.animations) this.acts[c.name] = this.mixer.clipAction(c);
       if (this.acts.roar) { this.acts.roar.setLoop(THREE.LoopOnce, 1); this.acts.roar.clampWhenFinished = true; }
       this.ready = true;
@@ -87,7 +92,8 @@ export class Kaiju {
   }
   // world position of a bone, or of a point in the kaiju's own frame (x right, y up, z forward)
   bonePos(name, out = _v) { this.root.updateMatrixWorld(); return this.bone[name].getWorldPosition(out); }
-  local(x, y, z, out = _v) { const c = Math.cos(this.face), s = Math.sin(this.face); return out.set(this.x + x * c + z * s, this.root.position.y + y, this.z - x * s + z * c); }
+  // (offsets are given at Crestback's size: a smaller kaiju's are scaled by its k, so its reach shrinks with it)
+  local(x, y, z, out = _v) { const k = this.cfg.k || 1, c = Math.cos(this.face), s = Math.sin(this.face); x *= k; y *= k; z *= k; return out.set(this.x + x * c + z * s, this.root.position.y + y, this.z - x * s + z * c); }
   fwd(out = _w) { return out.set(Math.sin(this.face), 0, Math.cos(this.face)); }
 
   // ---------- playable ----------
@@ -226,7 +232,7 @@ export class Kaiju {
     if (this.state !== 'play' || this.act || this.mode2 === 'wall') return false;
     const a = this.acts[name]; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
     this.play(name, 0.15, speed, true);
-    this.act = { name, a, D: a.getClip().duration, hits: hits.map(([t, fn]) => ({ t, fn, done: false })), holdAt, holding: !!holdAt, speed };
+    this.act = { name, a, D: a.getClip().duration, hits: hits.map(([t, fn]) => ({ t, fn: (K, A) => { ACT.k = K.cfg.k || 1; try { return fn(K, A); } finally { ACT.k = 1; } }, done: false })), holdAt, holding: !!holdAt, speed };
     return true;
   }
   release() { if (this.act?.holding) { this.act.holding = false; const a = this.act.a; a.timeScale = this.act.relSpeed ?? this.act.speed; if (a.time < this.act.holdAt) a.time = this.act.holdAt; } }
@@ -290,10 +296,10 @@ export class Kaiju {
     if (this.state !== 'play' || this.act || this.lift > 0 || this.flungT > 0) return false;
     this.vel = this.vel || new THREE.Vector3();
     if (this.mode2 === 'ground') {
-      const sp = this.speed > 2 ? this.speed + 30 : 0; this.vel.set(Math.sin(this.mdir) * sp, 0, Math.cos(this.mdir) * sp); this.vy = 100; // (apex ~45 m; a moving take-off adds 30 m/s ahead)
+      const sp = this.speed > 2 ? this.speed + 30 : 0; this.vel.set(Math.sin(this.mdir) * sp, 0, Math.cos(this.mdir) * sp); this.vy = this.cfg.jumpV || 100; // (apex 60 m; a moving take-off adds 30 m/s ahead)
     } else if (this.mode2 === 'wall') {
       const n = this.wall.n, cx = Math.sin(camYaw), cz = Math.cos(camYaw), d = cx * n.x + cz * n.z;
-      if (d <= 0.3) { if (!(this.hopV > 0)) this.hopV = 100; return true; } // (camera on the wall: a hop ~45 m straight up it, gripping again at the top)
+      if (d <= 0.3) { if (!(this.hopV > 0)) this.hopV = this.cfg.jumpV || 100; return true; } // (camera on the wall: a hop ~60 m straight up it, gripping again at the top)
       const dx = d > 0.3 ? cx : n.x, dz = d > 0.3 ? cz : n.z; // (aim with the camera when it looks away from the wall)
       this.vel.set(dx * 100, 0, dz * 100); this.vy = 65; this.x += n.x * 3; this.z += n.z * 3; this.wall = null; this.noGrip = 0.35;
       const w = this.acts.wallJump; w.setLoop(THREE.LoopOnce, 1); w.clampWhenFinished = true; this.play('wallJump', 0.1, 1.6, true); this.wjT = 0.3;
@@ -332,14 +338,14 @@ export class Kaiju {
   // in the air, a wall ahead within reach: grip it (the building takes no damage). The face it grips is the side
   // of the building's footprint most squarely in its way.
   catchWall(dir) {
-    const c = this.city, F = _v.set(Math.sin(dir), 0, Math.cos(dir));
+    const c = this.city, F = _v.set(Math.sin(dir), 0, Math.cos(dir)), k = this.cfg.k || 1, REACH = REACH0 * k, H1 = 25 * k, H2 = 45 * k;
     let b = null;
-    for (const d of [REACH - 8, REACH, REACH + 5]) for (const h of [25, 45]) if (!b && c.cellAt(this.x + F.x * d, this.y + h, this.z + F.z * d)) b = c.hitB;
+    for (const d of [REACH - 8 * k, REACH, REACH + 5 * k]) for (const h of [H1, H2]) if (!b && c.cellAt(this.x + F.x * d, this.y + h, this.z + F.z * d)) b = c.hitB;
     if (!b) return false;
     const ax = _w.set(b.c, 0, -b.s), dx = F.dot(ax), dz = F.x * b.s + F.z * b.c; // (its local x and z axes, in the world)
     const n = Math.abs(dx) > Math.abs(dz) ? new THREE.Vector3(-Math.sign(dx) * b.c, 0, Math.sign(dx) * b.s) : new THREE.Vector3(-Math.sign(dz) * b.s, 0, -Math.sign(dz) * b.c);
     // how far the surface is, straight in along -n
-    let s = -1; for (let d = 0; d <= REACH + 14 && s < 0; d += 1) for (const h of [25, 45]) if (s < 0 && c.cellAt(this.x - n.x * d, this.y + h, this.z - n.z * d)) s = d;
+    let s = -1; for (let d = 0; d <= REACH + 14 * k && s < 0; d += 1) for (const h of [H1, H2]) if (s < 0 && c.cellAt(this.x - n.x * d, this.y + h, this.z - n.z * d)) s = d;
     if (s < 0) return false;
     this.x -= n.x * (s - REACH); this.z -= n.z * (s - REACH);
     this.mode2 = 'wall'; this.wall = { b, n }; this.vy = 0; this.diveAtTop = false; this.vel.set(0, 0, 0); this.speed = 0; this.dive = false;
@@ -350,9 +356,9 @@ export class Kaiju {
   }
   // on a wall: W/S climb, A/D sideways, round corners; over the top onto the roof, down to the street
   ctlWall(dt, f, r) {
-    const c = this.city, n = this.wall.n, v = this.cfg.climb;
+    const c = this.city, n = this.wall.n, v = this.cfg.climb, k = this.cfg.k || 1, REACH = REACH0 * k;
     const lx = Math.cos(this.face), lz = -Math.sin(this.face); // (its left)
-    const grip = (x, y, z, h) => c.cellAt(x - n.x * (REACH + 2), y + h, z - n.z * (REACH + 2));
+    const grip = (x, y, z, h) => c.cellAt(x - n.x * (REACH + 2 * k), y + h * k, z - n.z * (REACH + 2 * k)); // (h at Crestback's size)
     let up = f, side = r; const m = Math.hypot(up, side); if (m > 1) { up /= m; side /= m; }
     if (this.catchT > 0) { this.catchT -= dt; up = side = 0; }
     let hop = 0; if (this.hopV > 0) { hop = this.hopV * dt; this.hopV -= G * dt; up = 1; }
@@ -364,11 +370,11 @@ export class Kaiju {
     }
     if (up > 0.1 && !hi && (mid || lo)) { // (hands over the parapet: up onto the roof)
       // the ledge: the top of the face just in from its edge
-      const ex = this.x - n.x * (REACH + 3), ez = this.z - n.z * (REACH + 3), top = this.topBelow(ex, ez, this.y + 64);
+      const ex = this.x - n.x * (REACH + 3 * k), ez = this.z - n.z * (REACH + 3 * k), top = this.topBelow(ex, ez, this.y + 64 * k);
       // a taller part set back behind it: step up onto the ledge and grip that face instead
-      let s = -1; for (let d = REACH + 3; d <= REACH + 60 && s < 0; d += 1) if (c.cellAt(this.x - n.x * d, top + 30, this.z - n.z * d) || c.cellAt(this.x - n.x * d, top + 50, this.z - n.z * d)) s = d;
+      let s = -1; for (let d = REACH + 3 * k; d <= REACH + 60 * k && s < 0; d += 1) if (c.cellAt(this.x - n.x * d, top + 30 * k, this.z - n.z * d) || c.cellAt(this.x - n.x * d, top + 50 * k, this.z - n.z * d)) s = d;
       if (s >= 0) { this.y = top; this.x -= n.x * (s - REACH); this.z -= n.z * (s - REACH); this.speed = v; this.onMount?.(this); return; }
-      const ix = this.x - n.x * (REACH + 14), iz = this.z - n.z * (REACH + 14);
+      const ix = this.x - n.x * (REACH + 14 * k), iz = this.z - n.z * (REACH + 14 * k);
       this.hopV = 0; this.mode2 = 'ground'; this.x = ix; this.z = iz; this.y = this.floor = this.topBelow(ix, iz, top + 2); this.wall = null; this.speed = 0; this.graceT = 0.8; this.onMount?.(this);
       const l = this.acts.land; l.setLoop(THREE.LoopOnce, 1); this.play('land', 0.15, 1.2, true); this.landT = 0.3; return;
     }
@@ -376,9 +382,9 @@ export class Kaiju {
     else if (Math.abs(side) > 0.1) {
       // past a corner: swing round onto the next face (its normal is the way it was heading)
       const sd = Math.sign(side), nn = new THREE.Vector3(lx * sd, 0, lz * sd);
-      const wx = this.x - n.x * (REACH + 4), wz = this.z - n.z * (REACH + 4); // (just inside the old face, at the corner)
+      const wx = this.x - n.x * (REACH + 4 * k), wz = this.z - n.z * (REACH + 4 * k); // (just inside the old face, at the corner)
       const rx = wx + nn.x * REACH, rz = wz + nn.z * REACH;
-      if (c.cellAt(rx - nn.x * (REACH + 2), this.y + 35, rz - nn.z * (REACH + 2)) || c.cellAt(rx - nn.x * (REACH + 2), this.y + 10, rz - nn.z * (REACH + 2))) {
+      if (c.cellAt(rx - nn.x * (REACH + 2 * k), this.y + 35 * k, rz - nn.z * (REACH + 2 * k)) || c.cellAt(rx - nn.x * (REACH + 2 * k), this.y + 10 * k, rz - nn.z * (REACH + 2 * k))) {
         this.x = rx; this.z = rz; this.wall.n = nn; this.face = this.mdir = Math.atan2(-nn.x, -nn.z); moved = true;
       }
     }
@@ -395,7 +401,7 @@ export class Kaiju {
     }
   }
   wet() { return isWater(this.x, this.z) && !this.port.inQuay(this.x, this.z) && groundHeight(this.x, this.z) < WATER_Y - 1; }
-  head(out = _v) { if (!this.skull) return out.set(this.x, HEIGHT, this.z); this.root.updateMatrixWorld(); return this.skull.getWorldPosition(out); }
+  head(out = _v) { if (!this.skull) return out.set(this.x, HEIGHT * (this.cfg.k || 1), this.z); this.root.updateMatrixWorld(); return this.skull.getWorldPosition(out); }
   async rise(x, z, yaw = 0) {
     await this.load();
     this.x = x; this.z = z; this.yaw = yaw; this.floor = this.wet() ? WADE : groundHeight(x, z);

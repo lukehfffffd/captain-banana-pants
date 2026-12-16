@@ -18,7 +18,7 @@ import { Traffic } from './traffic.js';
 import { DayNight } from './sky.js';
 import { Audio } from './audio.js';
 import { Port } from './port.js';
-import { Kaiju, CREST, CINDER } from './kaiju.js';
+import { Kaiju, CREST, CINDER, ACT } from './kaiju.js';
 import { Muffy, FORMS } from './muffy.js';
 import { Cannon, BALL } from './cannon.js';
 
@@ -717,10 +717,10 @@ let kaiju = crest;
 // a landing (a jump whose stomp was cut short, or the gecko dropping from a height): a lighter thud, on whatever it landed on
 const kLandAt = (K) => { const p = K.local(0, 0, 8, _kp.clone()); p.y = Math.max(K.floor ?? groundHeight(p.x, p.z), WATER_Y) + 1; return p; };
 for (const K of [crest, cinder]) K.onLand = (K) => { const p = kLandAt(K); if (K.cfg.climber) { fx.burstDust(p, 8, 6, 10); shake = Math.max(shake, 0.4); return; } // (the gecko landing anywhere: a thump, no shockwave, so it can hop roof to roof)
-   shockwave(p, K.cfg.climber ? 12 : 18, K.cfg.climber ? 0.8 : 1.2); if (isWater(p.x, p.z)) port.surge(p.x, p.z, 0.5); };
+   shockwave(p, K.cfg.climber ? 12 * K.cfg.k : 18, K.cfg.climber ? 0.8 : 1.2); if (isWater(p.x, p.z)) port.surge(p.x, p.z, 0.5); };
 // the gecko's dive (Space in the air): a ground pound, harder the faster it came down
 // (as hard as Crestback's stomp from a short drop, harder from high up)
-cinder.onPound = (K, v) => { const p = kLandAt(K), k = Math.min(1, v / 200); kQuake(K, p, 40, 2, 'push'); shockwave(p, 31 + 14 * k, 2.15 + 1.2 * k); // (a dive landing on Crestback: the hardest blow there is)
+cinder.onPound = (K, v) => { const p = kLandAt(K), k = Math.min(1, v / 200); ACT.k = K.cfg.k; kQuake(K, p, 40, 2, 'push'); shockwave(p, 31 + 14 * k, 2.15 + 1.2 * k); ACT.k = 1; // (a dive landing on Crestback: the hardest blow there is)
  if (isWater(p.x, p.z)) { port.surge(p.x, p.z, 0.8); audio.splash(1, kDist(p), 0); } };
 cinder.onCatch = (K) => { audio.heave?.(0.6); shake = Math.max(shake, 0.3); };
 cinder.onGrip = (K) => { shake = Math.max(shake, 0.08); };
@@ -738,9 +738,82 @@ function cinderAppear(x, z, yaw) {
     if (clear) return cinder.appear(px, pz, yaw).catch((e) => { console.error(e); toast('Cinder failed to load: ' + e.message); });
   }
 }
+// Cinder's entrance: it drops out of the sky onto a tall building by Flagstaff Gardens, grips the park-side wall
+// half way down, climbs onto the roof, turns to the park and hops off into it. (cinder.intro: the AI, the milling
+// and the hunt leave it alone till it lands; taking it over as the player ends it at once)
+const FLAG = { x: -500, z: -521.5 }; // (Flagstaff Gardens: PARKS[0])
+function cinderSite() {
+  const C = [];
+  for (const b of city.buildings) {
+    if (b.removed || b.H < 90) continue;
+    const c = b.toWorld(b.W / 2, 0, b.D / 2, new THREE.Vector3()), d = Math.hypot(c.x - FLAG.x, c.z - FLAG.z);
+    if (d < 450) C.push({ b, c, sc: d - b.H * 0.5 }); // (near, and the taller the better)
+  }
+  C.sort((p, q) => p.sc - q.sc);
+  const R = 27.4 * cinder.cfg.k + 2;
+  for (const { b, c } of C) {
+    const tx = FLAG.x - c.x, tz = FLAG.z - c.z;
+    // the faces, those looking most toward the park first: the building's local axes, in the world
+    const N = [[b.c, -b.s], [-b.c, b.s], [b.s, b.c], [-b.s, -b.c]].sort((p, q) => (q[0] * tx + q[1] * tz) - (p[0] * tx + p[1] * tz)).slice(0, 2);
+    for (const n of N) {
+      const h = b.H * 0.45; let s = -1;
+      for (let d = 300; d > 0 && s < 0; d -= 1) if (city.cellAt(c.x + n[0] * d, h, c.z + n[1] * d)) { if (city.hitB !== b) break; s = d; } // (the face, at grip height; not another building in front)
+      if (s < 0) continue;
+      const x = c.x + n[0] * (s + R), z = c.z + n[1] * (s + R);
+      // a clear fall to the street beside it (nothing overhead, nothing below to land on first)
+      let clear = !isWater(x, z); for (const r of [0, 8]) for (const [ox, oz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (clear && cinder.topBelow(x + ox, z + oz, b.H + 450) > groundHeight(x + ox, z + oz) + 3) clear = false;
+      if (clear) return { x, z, yaw: Math.atan2(-n[0], -n[1]), H: b.H, gripY: b.H * 0.5 };
+    }
+  }
+  return null;
+}
+async function cinderArrive() {
+  await cinder.load();
+  const S = cinderSite();
+  if (!S) return cinderAppear(-1560, 640, 0); // (no tall building there: the old way, on the shore)
+  await cinder.appear(S.x, S.z, S.yaw); cinder.enter();
+  Object.assign(cinder, { mode2: 'air', y: S.H + 450, vy: -40, held: true, airT: 1, dive: false, diveAtTop: false, noGrip: 1 });
+  cinder.vel = (cinder.vel || new THREE.Vector3()).set(0, 0, 0); cinder.root.position.y = cinder.y; cinder.jumpPose();
+  cinder.intro = { phase: 'drop', S, t: 0 };
+  toast('Something drops from the sky over Flagstaff Gardens…');
+}
+function stepIntro(dt) {
+  const K = cinder, I = K.intro; if (!I) return;
+  if (K === kaiju && kmode) { K.intro = null; return; } // (you've taken it over)
+  if (K.state !== 'play') { K.intro = null; return; } // (hit, knocked out)
+  I.T = (I.T || 0) + dt; if (I.T > 30) { K.intro = null; return; }
+  I.t += dt; const ap = Math.atan2(FLAG.x - K.x, FLAG.z - K.z);
+  if (I.phase === 'drop') {
+    K.noGrip = K.y > I.S.gripY ? 1 : 0; // (falls past the top half, grips the wall below it)
+    K.control(dt, 0, 0, false, K.face, 0, 0);
+    if (K.mode2 === 'wall') { I.phase = 'climb'; I.t = 0; }
+    else if (K.mode2 === 'ground') { K.intro = null; } // (missed it: landed anyway)
+  } else if (I.phase === 'climb') {
+    K.control(dt, 0, 0, false, K.face, 1, 0);
+    if (K.mode2 === 'ground') { I.phase = 'turn'; I.t = 0; }
+    else if (K.mode2 === 'air' || I.t > 20) K.intro = null;
+  } else if (I.phase === 'turn') { // (on the roof: a look round to the park, then the hop)
+    K.control(dt, 0, 0, false, K.face);
+    let d = ap - K.face; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const tr = 2.5 * dt; K.face += Math.max(-tr, Math.min(tr, d)); K.mdir = K.yaw = K.face; K.root.rotation.y = K.face;
+    if ((Math.abs(d) < 0.05 && I.t > 0.8) || I.t > 3) {
+      if (K.jumpPress(K.face)) { // (aimed to come down in the middle of the park)
+        const fy = K.y - groundHeight(FLAG.x, FLAG.z), T = (K.vy + Math.sqrt(K.vy * K.vy + 2 * 110 * fy)) / 110, v = Math.hypot(FLAG.x - K.x, FLAG.z - K.z) / T;
+        K.vel.set(Math.sin(ap) * v, 0, Math.cos(ap) * v); K.mdir = ap; K.noGrip = 99; I.phase = 'hop'; I.t = 0; }
+      else K.intro = null;
+    }
+  } else if (I.phase === 'hop') { // (Space held all the way: a soft landing, no pound)
+    K.control(dt, 0, 0, false, K.face);
+    if (K.mode2 !== 'air') { K.noGrip = 0; K.intro = null; }
+  }
+}
 function kaijuRise() {
   if (kaiju.state === 'rise') return;
-  if (cinder.state === 'hidden') { const y = Math.atan2(STADIUM.x + 1560, STADIUM.z - 640); cinderAppear(-1560, 640, y); }
+  if (cinder.state === 'hidden') (async () => { // (Cinder loads now, and drops in once Crestback has risen and roared)
+    cinder.load().catch(() => {}); await new Promise((r) => setTimeout(r, 500));
+    while (crest.state === 'rise') await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 1500)); if (cinder.state === 'hidden') await cinderArrive();
+  })().catch((e) => { console.error(e); toast('Cinder failed to load: ' + e.message); });
   toast(kaiju.ready ? 'Something stirs in the harbour…' : 'Something stirs in the harbour… (loading)');
   return kaiju.rise(-1560, 640, Math.atan2(STADIUM.x + 1560, STADIUM.z - 640)).catch((e) => { console.error(e); toast('Crestback failed to load: ' + e.message); });
 }
@@ -1213,7 +1286,7 @@ function muffyBody(dt, x0, z0) {
 function kIdle(dt) {
   for (const K of [crest, cinder]) {
     if (K.ready && K.state === 'stand' && !K.cine) K.enter(); // (standing by: in the world, milling about)
-    if (!K.ready || K.state !== 'play' || (hunt.on && K === hunt.K && hunt.phase !== 'thrown') || K.flip || K.flat) continue;
+    if (!K.ready || K.state !== 'play' || K.intro || (hunt.on && K === hunt.K && hunt.phase !== 'thrown') || K.flip || K.flat) continue;
     kMill(K, dt);
   }
 }
@@ -1294,6 +1367,7 @@ function muffyCamera(dt, C = muffy) {
 }
 // smash: the hero's kind of damage, at kaiju scale
 function kSmash(p, r, dir, k = 1, ry = r) {
+  r *= ACT.k; ry *= ACT.k; // (a smaller kaiju's blows reach less)
   city.heroActing = true; const n = city.smash(p, r, dir, 2, 63, ry); city.heroActing = false;
   _kv.copy(dir || _kd.set(0, 0, 0)).multiplyScalar(30 * k);
   port.shove(p, r, _kv, 2 * k); traffic.hit(p, r * 1.2, dir); wrecks.hit(p, r * 1.2, dir);
@@ -1417,7 +1491,7 @@ crest.onStep = cinder.onStep = (K, ankle) => {
   audio.step?.(d, panOf(p.x, p.z), K.speed > 30 ? 1.3 : 1); shake = Math.max(shake, K.speed > 60 ? 0.42 : K.speed > 25 ? 0.3 : 0.18);
   if (isWater(p.x, p.z) && K.floor < WATER_Y) { port.splash(p, true); waterRipple(p.x, p.z, 0.7); } else { fx.burstDust(p, 7, 5, 8); fx.stamp(p.x, p.z, 7, 0.4, 0.3); }
   if (roof) return; // (on a roof it treads lightly: it walks on it, not through it)
-  city.heroActing = true; city.smash(p.setY(p.y + 3), K.cfg.climber ? 5 : 7, F, 1); city.heroActing = false;
+  city.heroActing = true; city.smash(p.setY(p.y + 3), K.cfg.climber ? 5 * K.cfg.k : 7, F, 1); city.heroActing = false;
   _kv.copy(F).multiplyScalar(K.speed + 8).setY(-6); port.shove(p, 9, _kv, 2); traffic.hit(p, 10, F); wrecks.hit(p, 10, F);
 };
 const SWEEP = new THREE.Vector3();
@@ -1462,8 +1536,9 @@ const kDrag = () => (city.hitB && city.hitB.H < 24 ? 0.15 : 1);
 // charged push, Cinder's dive landing on it) flings it 90-210 m/s (~60-130 m), through whatever buildings are in the way. Every
 // blow counts: at ten it lies down and sleeps for 20 s.
 const other = (K) => (K === crest ? cinder : crest); let kAI = false; // (kAI: the AI's turn, while `kaiju` points at it)
-const BODY_R = (K) => (K.cfg.climber ? 18 : 27); // (wide enough that chests and arms don't sink into each other)
-function kHit(A, p, r, dir, kind, power = 1) { 
+const BODY_R = (K) => (K.cfg.climber ? 18 * K.cfg.k : 27); // (wide enough that chests and arms don't sink into each other)
+function kHit(A, p, r, dir, kind, power = 1) {
+  r *= ACT.k;
   // (a blow on TeMuffy or Cannon is your sound: heard clear, though the AI kaiju's own turn is muffled)
   if (mmode) return audio.clear(() => kHitMuffy(A, p, r, dir));
   if (cmode) return audio.clear(() => kHitCannon(A, p, r, dir));
@@ -1474,7 +1549,7 @@ function kHit(A, p, r, dir, kind, power = 1) {
   kStruck(B, dir, kind, power, p); return true;
 }
 // any kaiju within R of a landing (Crestback's stomp, Cinder's dive) takes it
-function kQuake(A, p, R, power, kind = 'smash') { if (cmode) { if (Math.hypot(cannon.x - p.x, cannon.z - p.z) < R + 16 && cannon.y - p.y < 30) audio.clear(() => kHitCannon(A, cannon.local(0, 20, 0, _kp.clone()), 24, _kv.set(cannon.x - p.x, 0, cannon.z - p.z).normalize().clone())); return; } if (mmode) { if (Math.hypot(muffy.x - p.x, muffy.z - p.z) < R + 4 && muffy.y - p.y < 20) audio.clear(() => kHitMuffy(A, muffy.local(0, 1, 0, _kp.clone()), 1, _kv.set(muffy.x - p.x, 0, muffy.z - p.z).normalize().clone())); return; } const B = other(A); if (kmode && B.state === 'play' && Math.hypot(B.x - p.x, B.z - p.z) < R + BODY_R(B) && Math.abs(B.root.position.y - p.y) < 40) kStruck(B, _kv.set(B.x - p.x, 0, B.z - p.z).normalize().clone(), kind, power, p); }
+function kQuake(A, p, R, power, kind = 'smash') { R *= ACT.k; if (cmode) { if (Math.hypot(cannon.x - p.x, cannon.z - p.z) < R + 16 && cannon.y - p.y < 30) audio.clear(() => kHitCannon(A, cannon.local(0, 20, 0, _kp.clone()), 24, _kv.set(cannon.x - p.x, 0, cannon.z - p.z).normalize().clone())); return; } if (mmode) { if (Math.hypot(muffy.x - p.x, muffy.z - p.z) < R + 4 && muffy.y - p.y < 20) audio.clear(() => kHitMuffy(A, muffy.local(0, 1, 0, _kp.clone()), 1, _kv.set(muffy.x - p.x, 0, muffy.z - p.z).normalize().clone())); return; } const B = other(A); if (kmode && B.state === 'play' && Math.hypot(B.x - p.x, B.z - p.z) < R + BODY_R(B) && Math.abs(B.root.position.y - p.y) < 40) kStruck(B, _kv.set(B.x - p.x, 0, B.z - p.z).normalize().clone(), kind, power, p); }
 // a kaiju a blow can land on: in the fight, out cold, or standing by (struck, it joins in); not mid-flip or flattened
 const kHittable = (K) => (K.state === 'play' || K.state === 'sleep' || K.state === 'stand') && !K.flat && !K.flip;
 function kStruck(B, dir, kind, power, p) {
@@ -1595,6 +1670,8 @@ function stepAI(K, dt) {
   const prev = kaiju; kaiju = K; kAI = true; audio.muffleOn();
   try {
     const dx = T.x - K.x, dz = T.z - K.z, d = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz), R = Math.random();
+    // (in range: its own reach, about 35 m at full size, plus the other's body)
+    const kk = K.cfg.k || 1, inR = 35 * kk + BODY_R(T);
     let mx = 0, mz = 0, run = d > 140, face = a;
     if (K.act?.holding) { if ((ai.hold -= dt) <= 0) K.release(); }
     else if (T.state !== 'play') { if (!K.act && ai.cd <= 0 && T.sleepT > 3) { ai.cd = 6; K.move(R < 0.5 ? 'dance' : 'peacock'); } } // (taunts only a knockout, not a stumble)
@@ -1602,9 +1679,9 @@ function stepAI(K, dt) {
     else if (K.cfg.climber && K.mode2 === 'wall') { if (ai.cd <= 0) { ai.cd = 0.8; K.jumpPress(a); } } // (leaps at you if you're away from its wall; otherwise hops up)
     else if (K.cfg.climber && K.mode2 === 'air') { mx = dx / d; mz = dz / d; if (K.held && d < 30 && K.vy < 20) K.jumpRelease(); } // (over you: dive)
     else {
-      if (d > 50) { mx = dx / d; mz = dz / d; }
+      if (d > inR - 12) { mx = dx / d; mz = dz / d; }
       if (K.cfg.climber && d > 90 && d < 230 && ai.cd <= 0 && !K.act) { ai.cd = 3; K.jumpPress(a); } // (from range: leap in, dive when over you)
-      else if (d < 62 && ai.cd <= 0 && !K.act) {
+      else if (d < inR && ai.cd <= 0 && !K.act) {
         let df = a - K.face; df = Math.atan2(Math.sin(df), Math.cos(df));
         if (Math.abs(df) < 0.5) {
           // a fixed combo, looped, so it can be learned and countered (see AI_PATTERN)
@@ -1624,6 +1701,7 @@ function stepAI(K, dt) {
 // at the end it often dances or struts. Come within 200-400 m and it stops whatever it's doing, comes at you and
 // swats (punches and headbutts that fling you away if they connect).
 function kSwat(K, p, r, dir) {
+  r *= ACT.k;
   if (kmode || mmode || cmode || p.distanceTo(H.pos) > r + 6) return;
   H.vel.set(dir.x, 0, dir.z).normalize().multiplyScalar(90).setY(35); shake = Math.max(shake, 0.8);
   audio.clap(1, kDist(p), panOf(p.x, p.z)); fx.burstDust(H.pos, 6, 4, 8); toast(`Swatted by ${K.cfg.name}!`);
@@ -1638,8 +1716,9 @@ function stepRoam(K, dt) {
     ai.eng = ai.eng || 200 + Math.random() * 200; // (how far off it notices you: 200-400 m)
     if (hd < ai.eng && hy < 160) { // (the banana's near: go for it and swat)
       face = Math.atan2(hx, hz); if (taunt) K.act = null; ai.route.length = 0;
-      if (hd > 70 && !K.act) { mx = hx / hd; mz = hz / hd; run = hd > 150; }
-      if (hd < 110 && ai.cd <= 0 && !K.act) { let df = face - K.face; df = Math.atan2(Math.sin(df), Math.cos(df)); if (Math.abs(df) < 0.6) { if (Math.random() < 0.7) kPunch(); else kHeadbutt(); ai.cd = 0.6 + Math.random() * 0.6; } }
+      const kk = K.cfg.k || 1;
+      if (hd > 70 * kk && !K.act) { mx = hx / hd; mz = hz / hd; run = hd > 150; }
+      if (hd < 110 * kk && ai.cd <= 0 && !K.act) { let df = face - K.face; df = Math.atan2(Math.sin(df), Math.cos(df)); if (Math.abs(df) < 0.6) { if (Math.random() < 0.7) kPunch(); else kHeadbutt(); ai.cd = 0.6 + Math.random() * 0.6; } }
     } else if (!K.act) {
       if (ai.wait > 0) ai.wait -= dt;
       else if (ai.encore) { ai.encore = false; K.move(Math.random() < 0.5 ? 'dance' : 'peacock'); ai.wait = 1; } // (and often dances again)
@@ -1661,7 +1740,7 @@ function stepRoam(K, dt) {
 const hunt = { on: false, K: null, phase: 'off', t: 0, gx: 0, gz: 0, head: 0, ai: { cd: 0, hold: 0 } };
 const HUNT_MOVES = { Crestback: [['punch', 1.1], ['head', 2.6], ['charge', 3.4], ['tail', 3.4], ['stomp', 3.8]], Cinder: [['punch', 0.9], ['head', 2.4], ['charge', 3.2], ['tail', 3.4], ['leap', 3]] };
 const prey = () => (cmode ? cannon : muffy); // (whom the kaiju hunt: TeMuffy, or Cannon)
-const huntOK = (K) => K && K.ready && (K.state === 'play' || K.state === 'stand');
+const huntOK = (K) => K && K.ready && !K.intro && (K.state === 'play' || K.state === 'stand');
 function huntToggle() {
   if (hunt.on) { hunt.on = false; hunt.phase = 'off'; toast('Hunt off'); return; }
   const C = [crest, cinder].filter(huntOK);
@@ -1669,7 +1748,7 @@ function huntToggle() {
     // (not risen yet: they walk out of the harbour, no cutscene, and the hunt starts once one is ready)
     const y = Math.atan2(prey().x + 1560, prey().z - 640);
     if (crest.state === 'hidden') crest.appear(-1560, 640, y).then(() => { if ((mmode || cmode) && !hunt.on) huntToggle(); }).catch((e) => toast('Crestback failed to load: ' + e.message));
-    if (cinder.state === 'hidden') cinderAppear(-1252, 394, y);
+    if (cinder.state === 'hidden') cinderArrive().catch((e) => { console.error(e); toast('Cinder failed to load: ' + e.message); });
     toast('The kaiju are coming…'); return;
   }
   hunt.on = true; hunt.K = C[(Math.random() * C.length) | 0]; hunt.phase = 'wait'; hunt.t = 3; toast(`Hunt on: ${hunt.K.cfg.name} is coming`);
@@ -1771,8 +1850,9 @@ function stepHunt(dt) {
       else if (K.cfg.climber && K.mode2 === 'wall') { if (ai.cd <= 0) { ai.cd = 0.8; K.jumpPress(a); } }
       else if (K.cfg.climber && K.mode2 === 'air') { mx = dx / d; mz = dz / d; if (K.held && d < 30 && K.vy < 20) K.jumpRelease(); }
       else {
-        if (d > 45) { mx = dx / d; mz = dz / d; run = d > 120; }
-        if (d < 62 && ai.cd <= 0 && !K.act) {
+        const kk = K.cfg.k || 1;
+        if (d > 45 * kk) { mx = dx / d; mz = dz / d; run = d > 120; }
+        if (d < 62 * kk && ai.cd <= 0 && !K.act) {
           let df = a - K.face; df = Math.atan2(Math.sin(df), Math.cos(df));
           if (Math.abs(df) < 0.5) {
             const P = HUNT_MOVES[K.cfg.name], [m, wait] = P[(Math.random() * P.length) | 0];
@@ -1804,7 +1884,7 @@ function stepKaiju(dt) {
   for (const K of [crest, cinder]) K.tailCool = Math.max(0, K.tailCool - dt);
   kGuard(); kVersus(dt);
   const O = other(kaiju); if (O.ready && O.state === 'stand') O.enter(); // (the other kaiju joins the fight)
-  if (O.state === 'play') stepAI(O, dt);
+  if (O.state === 'play' && !O.intro) stepAI(O, dt);
   if (kaiju.state !== 'play') { kaiju.local(0, 40, 0, H.pos); return; } // (knocked out: asleep)
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const r = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
@@ -1825,7 +1905,7 @@ function stepKaiju(dt) {
 function kaijuCamera(dt) {
   camF.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   camR.set(Math.cos(yaw), 0, -Math.sin(yaw));
-  const tgt = _p.set(kaiju.x, kaiju.root.position.y + 44, kaiju.z);
+  const tgt = _p.set(kaiju.x, kaiju.root.position.y + 44 * (kaiju.cfg.k || 1), kaiju.z); // (the camera keeps its distance: a smaller kaiju fills less of the screen)
   const dist = 125 + kaiju.speed * 0.45; // (pulling far back at speed made him feel slower)
   camera.position.copy(tgt).addScaledVector(camF, -dist);
   // deep among buildings the camera climbs (up to 70 m), so it looks down into the streets rather than into walls
@@ -1998,6 +2078,7 @@ function groundImpact(p, R, power) {
   if (n) audio.collapse();
 }
 function shockwave(p, R, power) {
+  R *= ACT.k;
   const onGround = p.y - groundHeight(p.x, p.z) < 4;
   if (onGround) groundImpact(p, R, power);
   city.heroActing = true; city.smash(p, R * 0.45, null, 1); city.heroActing = false;
@@ -2338,7 +2419,7 @@ function frame(now) {
   U.time.value += dt;
   fx.frameStart();
   crumbleBudget = 60;
-  if (started && dt > 0) { if (mmode) stepMuffy(dt); else if (cmode) stepCannon(dt); else if (kmode) stepKaiju(dt); else { stepHero(dt); standStep(); kBowl(); for (const K of [crest, cinder]) { if (K.ready && K.state === 'stand' && !K.cine) K.enter(); if (K.state === 'play') stepRoam(K, dt); } } }
+  if (started && dt > 0) { if (mmode) stepMuffy(dt); else if (cmode) stepCannon(dt); else if (kmode) stepKaiju(dt); else { stepHero(dt); standStep(); kBowl(); for (const K of [crest, cinder]) { if (K.ready && K.state === 'stand' && !K.cine) K.enter(); if (K.state === 'play' && !K.intro) stepRoam(K, dt); } } stepIntro(dt); }
   updateCamera(Math.max(dt, 1e-3));
   updateGroundPatch(camera.position);
   if (dt > 0) {
@@ -2436,4 +2517,4 @@ requestAnimationFrame(frame);
   const wrap = (key, at) => { const f = city[key]; if (!f) return; city[key] = (...a) => { const p = at(...a), m = p && aiNear(p.x, p.z); if (m && !kmode && key !== 'onChunk' && Math.random() < 0.6) return; if (m) audio.muffleOn(kmode ? 0.75 : 0.4); try { return f(...a); } finally { if (m) audio.muffleOff(); } }; };
   wrap('onCreak', (b) => ({ x: b.x0 + b.W / 2, z: b.z0 + b.D / 2 })); wrap('onCrack', (p) => p); wrap('onClap', (p) => p); wrap('onFloorBeat', (c) => c.pos); wrap('onChunk', (c) => c.pos);
 }
-window.__game = { renderer, kFlatStep, kFlipStep, hunt, mFruits, get mFruit() { return mFruit; }, kHitMuffy, cannon, cannonEnter, cannonExit, cannonKey, stepCannon, kHitCannon, get cmode() { return cmode; }, set lmbHold(v) { kDown = performance.now() - v; }, stands, standStep, get menuOpen() { return menuOpen; }, toggleMenu, set mFruit(v) { mFruit = v; }, get mZoom() { return mZoom; }, get mGrow() { return mGrow; }, muffyCamera, muffyEat, muffy, muffyEnter, muffyExit, muffyKey, stepMuffy, get mmode() { return mmode; }, kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
+window.__game = { renderer, stepIntro, cinderSite, cinderArrive, kFlatStep, kFlipStep, hunt, mFruits, get mFruit() { return mFruit; }, kHitMuffy, cannon, cannonEnter, cannonExit, cannonKey, stepCannon, kHitCannon, get cmode() { return cmode; }, set lmbHold(v) { kDown = performance.now() - v; }, stands, standStep, get menuOpen() { return menuOpen; }, toggleMenu, set mFruit(v) { mFruit = v; }, get mZoom() { return mZoom; }, get mGrow() { return mGrow; }, muffyCamera, muffyEat, muffy, muffyEnter, muffyExit, muffyKey, stepMuffy, get mmode() { return mmode; }, kBowl, stepRoam, waterRipple, port, get kaiju() { return kaiju; }, crest, cinder, kaijuSwitch, kHit, kStruck, stepAI, get guardB() { return guardB; }, kaijuRise, stepKaiju, kaijuEnter, kaijuExit, kPunch, kStomp, kHeadbutt, kTail, kRoar, updateRoarWaves, get roarWaves() { return roarWaves.length; }, kBite, kChargeStart, get kmode() { return kmode; }, audio, H, city, wrecks, traffic, grab, save, get locked() { return lockT > 0; }, frags, sky, camera, trams, fx, setStarted: () => { started = true; $('intro').classList.add('gone'); }, shockwave, keys, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; } };
