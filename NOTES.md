@@ -250,6 +250,7 @@
 - v7.09: Bottle-O! icon is now the SWFC itself as the opener (two-tone blade, trapezoid hole with lip), drawn larger in the medal.
 - v7.10: the title taiko plays its pass out in full after Click to start (no fade, ends on the roll and clank); drum groove toggle in play (G, or the speaker button by Tab menu), saved, off by default.
 - v7.11: Drums toggle small at bottom left, Tab menu small at bottom right under the badge tray (tray lifted to fit).
+- v7.12: the drum groove mutes for each character's intro song (0.5 s down) and comes back as the song ends.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

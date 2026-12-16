@@ -153,15 +153,17 @@ export class Audio {
     if (!this.musBus) { this.musBus = c.createGain(); this.musBus.connect(this.sum); }
     this.musBus.gain.value = this.vol * 0.85;
     const old = this.songNow; if (old) { const t = c.currentTime; old.g.gain.cancelScheduledValues(t); old.g.gain.setValueAtTime(old.g.gain.value, t); old.g.gain.linearRampToValueAtTime(0.0001, t + 0.4); try { old.s.stop(t + 0.45); } catch { /* done already */ } this.songNow = null; }
-    const want = this.songWant = name;
+    const want = this.songWant = name, M = this.tkMute(); { const t = c.currentTime; M.gain.cancelScheduledValues(t); M.gain.setValueAtTime(M.gain.value, t); M.gain.linearRampToValueAtTime(0.0001, t + 0.5); } // (the drum groove hushes for a character's song)
     this.songLoad(name).then((buf) => {
       if (this.songWant !== want) return; // (another song was asked for while this one loaded)
       const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), lv = Math.pow(10, (LVL[name] || 0) / 20), end = t + buf.duration;
       s.buffer = buf; s.connect(g); g.connect(this.musBus);
       g.gain.setValueAtTime(lv, t); g.gain.setValueAtTime(lv, Math.max(t, end - 4)); g.gain.linearRampToValueAtTime(0.0001, end); // (the last 4 s fade out)
+      M.gain.setValueAtTime(0.0001, Math.max(t + 0.5, end - 1)); M.gain.linearRampToValueAtTime(1, end + 1.5); // (and comes back as it ends)
       s.start(t); this.songNow = { s, g }; s.onended = () => { if (this.songNow?.s === s) this.songNow = null; };
-    }).catch((e) => console.warn('song', e));
+    }).catch((e) => { console.warn('song', e); const t = c.currentTime; M.gain.cancelScheduledValues(t); M.gain.setValueAtTime(M.gain.value, t); M.gain.linearRampToValueAtTime(1, t + 1); });
   }
+  tkMute() { if (!this.tkM) { this.tkM = this.ctx.createGain(); this.tkM.connect(this.sum); } return this.tkM; } // (between the drums and the mix: songs mute it)
   // play fn's sounds into a priority bus (panners made by panTo inside it land there too)
   // the title screen: a 30 s taiko loop (96 bpm, 12 bars), big odaiko, the shime's "ka", and Seb-bot's own clank
   // in the gaps. Synthesised, scheduled half a second ahead; taiko(false, fade) eases it out.
@@ -169,7 +171,7 @@ export class Audio {
     if (!this.ctx) return; const c = this.ctx;
     if (!on) { const k = this.tk; if (!k) return; this.tk = null; clearInterval(k.iv); const t = c.currentTime; k.bus.gain.cancelScheduledValues(t); k.bus.gain.setValueAtTime(k.bus.gain.value, t); k.bus.gain.linearRampToValueAtTime(0.0001, t + fade); setTimeout(() => k.bus.disconnect(), fade * 1000 + 3000); return; }
     if (this.tk) { this.tk.last = null; return; } // (a pass that was finishing loops on again)
-    const bus = c.createGain(); bus.gain.value = 0.0001; bus.connect(this.sum); bus.gain.setTargetAtTime(0.2 * this.vol / 0.7, c.currentTime, 0.4);
+    const bus = c.createGain(); bus.gain.value = 0.0001; bus.connect(this.tkMute()); bus.gain.setTargetAtTime(0.2 * this.vol / 0.7, c.currentTime, 0.4);
     if (!this.tScore) { // [beat, kind, velocity]; a beat is 0.625 s, the loop 48 beats = 30 s
       const E = [], add = (b, k, v) => E.push([b, k, v]);
       for (let bar = 0; bar < 12; bar++) { const B = bar * 4;
