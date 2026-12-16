@@ -122,7 +122,9 @@ export class Kaiju {
   ragRestore() { const R = this.R; R.dirty = false; this.bone[R.P[0].n].position.copy(R.pp); for (const d of R.D) d.b.quaternion.copy(d.q); }
   ragStep(dt, gy) {
     const R = this.R, P = R.P, hk = this.hitK || 0; this.hitK = 0;
-    if (!R.on && !hk) return;
+    // (out cold is always limp: whatever state the ragdoll was in, asleep it lies down floppy)
+    const zz = this.state === 'sleep'; if (zz) { R.big = true; R.woke = false; R.out = false; }
+    if (!R.on && !hk && !zz) return;
     this.root.updateMatrixWorld(true);
     for (const q of P) q.b.getWorldPosition(q.a); // (the animated pose, this frame)
     if (!R.on) { R.on = true; R.w = 1; R.t = R.up = 0; for (const q of P) { q.p.copy(q.a); q.v.set(0, 0, 0); } R.pa.copy(P[0].a); for (const r of R.rods) r[2] = P[r[0]].a.distanceTo(P[r[1]].a); }
@@ -476,6 +478,8 @@ export class Kaiju {
     if (this.R?.dirty) this.ragRestore();
     this.mixer.update(dt);
     if (this.R) this.ragStep(Math.min(dt, 1 / 30), this.mode2 === 'wall' ? -1e9 : y);
+    // (out cold or standing by, its spheres still follow the body, so a blow lands where it lies; they carry no speed)
+    if ((this.state === 'sleep' || this.state === 'stand') && this.sph) { this.root.updateMatrixWorld(); for (const S of this.sph) { S.b.getWorldPosition(S.p); S.q.copy(S.p); S.v.set(0, 0, 0); S.init = true; } }
     if (this.state === 'play') {
       this.root.updateMatrixWorld();
       for (const S of this.sph) { S.q.copy(S.p); S.b.getWorldPosition(S.p); if (!S.init) { S.q.copy(S.p); S.init = true; } S.v.copy(S.p).sub(S.q).divideScalar(Math.max(dt, 1e-3)); }

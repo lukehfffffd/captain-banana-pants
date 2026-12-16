@@ -765,7 +765,8 @@ function kaijuEnter() {
 }
 function kaijuExit() {
   if (kHeld) kThrow(true);
-  for (const K of [crest, cinder]) if (K.state === 'play' || K.state === 'sleep') K.exit();
+  // (one out cold stays down, limp, and stands by when it wakes; snapping it upright froze it standing mid-knockout)
+  for (const K of [crest, cinder]) { if (K.state === 'play') K.exit(); else if (K.state === 'sleep') K.wakeTo = 'stand'; }
   kmode = false; kaiju = crest; wrecks.velScale = 1; port.velScale = 1; audio.background(false); setCutout(false); warmUp(); hero.setVisible(true); kaiju.local(0, 90, 50, H.pos); H.vel.set(0, 0, 0);
 }
 // K, in kaiju mode: Crestback hands over to Cinder (where he stands), Cinder back to the banana
@@ -906,7 +907,7 @@ function cPredetail(C = cannon) {
 function cStrikes() {
   const A = cannon.act, L = cannon.striking(); if (!L) return;
   for (const K of [crest, cinder]) {
-    if (!K.ready || !K.sph || !(K.state === 'play' || K.state === 'sleep') || K.flat || K.flip || A.hitK.has(K)) continue; // (a kaiju down is still fair game)
+    if (!K.ready || !K.sph || !kHittable(K) || A.hitK.has(K)) continue; // (a kaiju down is still fair game)
     let at = null;
     for (const S of cannon.sph) {
       if (!L.test(S.n)) continue;
@@ -919,7 +920,7 @@ function cStrikes() {
 }
 function cStrike(K, key, at) {
   const dir = _kv.set(K.x - cannon.x, 0, K.z - cannon.z).normalize().add(cannon.fwd(_kd)).normalize().clone();
-  if (key !== 'chargeUpPunch') audio.thwack(key === 'headbutt' ? 1.3 : 1, kDist(at), panOf(at.x, at.z), 2); // (a fist or the head landing)
+  if (key !== 'chargeUpPunch') audio.thwack(key === 'headbutt' ? 1.3 : 1, kDist(at), panOf(at.x, at.z), 4); // (a fist or the head landing)
   if (key === 'chargeUpPunch') { kStruck(K, dir, 'cannon', cannon.act?.pow ?? 1, at.clone()); toast(`Cannonball! ${K.cfg.name} goes flying`); }
   else { kStruck.quiet = true; try { if (key === 'headbutt') kStruck(K, dir, 'push', 0.7, at.clone()); else kStruck(K, dir, 'smash', 1.5, at.clone()); } finally { kStruck.quiet = false; } } // (half a stagger each: a combo keeps it in reach to take the next)
 }
@@ -939,7 +940,7 @@ cannon.onHit = (key, A) => {
   // (kaiju near it: the cannonball's landing throws them as the flight does; the stomp knocks them back and over)
   const R = key === 'chargeUpPunch' ? 45 : 110;
   for (const K of [crest, cinder]) {
-    if (!K.ready || !(K.state === 'play' || K.state === 'sleep') || K.flat || K.flip || A.hitK?.has(K) || Math.hypot(K.x - g.x, K.z - g.z) > R + BODY_R(K)) continue;
+    if (!K.ready || !kHittable(K) || A.hitK?.has(K) || Math.hypot(K.x - g.x, K.z - g.z) > R + BODY_R(K)) continue;
     A.hitK?.add(K);
     if (key === 'chargeUpPunch') cStrike(K, key, K.local(0, 30, 0, _kp.clone()));
     else kStruck(K, _kv.set(K.x - g.x, 0, K.z - g.z).normalize().clone(), 'push', 0.45, K.local(0, 20, 0, _kp.clone()));
@@ -949,7 +950,7 @@ cannon.onLand = () => {
   const g = cannon.local(0, 0, 0, new THREE.Vector3()); g.y = Math.max(groundHeight(g.x, g.z), WATER_Y) + 1;
   shockwave(g, 40, 1.4); shake = Math.max(shake, 0.8);
   if (isWater(g.x, g.z)) { port.surge(g.x, g.z, 0.7); audio.splash(1, kDist(g), 0); }
-  for (const K of [crest, cinder]) if (K.ready && (K.state === 'play' || K.state === 'sleep') && !K.flat && !K.flip && Math.hypot(K.x - g.x, K.z - g.z) < 60 + BODY_R(K)) kStruck(K, _kv.set(K.x - g.x, 0, K.z - g.z).normalize().clone(), 'smash', 2, K.local(0, 10, 0, _kp.clone()));
+  for (const K of [crest, cinder]) if (K.ready && kHittable(K) && Math.hypot(K.x - g.x, K.z - g.z) < 60 + BODY_R(K)) kStruck(K, _kv.set(K.x - g.x, 0, K.z - g.z).normalize().clone(), 'smash', 2, K.local(0, 10, 0, _kp.clone()));
 };
 // a kaiju's blow on Cannon: it must reach one of his spheres. He doesn't fly: a shove and a stagger, unless a strike
 // of his own is in the swing, which parries it (the kaiju reels). After a landed blow the other kaiju takes over.
@@ -1211,10 +1212,32 @@ function muffyBody(dt, x0, z0) {
 // (Crestback and Cinder, while you play TeMuffy or Cannon: held still, dancing and strutting, unless one is hunting)
 function kIdle(dt) {
   for (const K of [crest, cinder]) {
+    if (K.ready && K.state === 'stand' && !K.cine) K.enter(); // (standing by: in the world, milling about)
     if (!K.ready || K.state !== 'play' || (hunt.on && K === hunt.K && hunt.phase !== 'thrown') || K.flip || K.flat) continue;
-    if (!K.act && (K.danceT = (K.danceT ?? 1) - dt) <= 0) { K.move(Math.random() < 0.5 ? 'dance' : 'peacock'); K.danceT = 0.5 + Math.random() * 1.5; }
-    K.control(dt, 0, 0, false, K.face);
+    kMill(K, dt);
   }
+}
+// minding its own business: mostly still; every 4-9 s a short stroll (1-2 s at an amble) on a new heading that's
+// clear of buildings for 80 m (it never wades into one), or now and then a strut
+// (a kaiju only turns as it walks, so the stroll is the look-round too)
+function kMill(K, dt) {
+  const M = K.mill || (K.mill = { t: 1 + Math.random() * 4, face: K.face, walk: 0 });
+  if (K.act) { M.walk = 0; return K.control(dt, 0, 0, false, K.face); }
+  if ((M.t -= dt) <= 0) {
+    M.t = 4 + Math.random() * 5;
+    if (Math.random() < 0.75 && K.mode2 === 'ground') {
+      const y = K.root.position.y;
+      for (let k = 0; k < 4; k++) { // (up to 4 headings tried: a little to either side first, then further round)
+        const h = K.face + (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * (k < 2 ? 0.9 : 2.6)), fx = Math.sin(h), fz = Math.cos(h); let clear = true;
+        for (let d = 20; d <= 80 && clear; d += 20) if (city.cellAt(K.x + fx * d, y + 25, K.z + fz * d) || city.cellAt(K.x + fx * d, y + 50, K.z + fz * d)) clear = false;
+        if (clear) { M.face = h; M.walk = 1 + Math.random(); break; }
+      }
+    } else K.move(Math.random() < 0.5 ? 'dance' : 'peacock');
+  }
+  K.roaming = true; // (an amble: no gallop, slow turns)
+  if (M.walk > 0) { M.walk -= dt; K.control(dt, Math.sin(M.face), Math.cos(M.face), false, M.face); }
+  else K.control(dt, 0, 0, false, K.face);
+  K.roaming = false;
 }
 function stepMuffy(dt) {
   mGrowStep(dt);
@@ -1229,6 +1252,7 @@ function stepMuffy(dt) {
   const mx = Math.sin(yaw) * f + Math.cos(yaw) * r, mz = Math.cos(yaw) * f - Math.sin(yaw) * r;
   const x0 = muffy.x, z0 = muffy.z;
   muffy.update(dt, mx, mz, keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  mVersus();
   if (muffy.size === '40m' && !muffy.busy) { muffy.bigT -= dt; if (muffy.bigT <= 0 && !muffy.toss && !muffy.air && !muffy.act && !muffy.switching) { muffy.bigT = 0; mBoulder = false; muffySize('2m'); } }
   fruitStep(dt);
   muffy.jumpHeld = keys.has('Space');
@@ -1451,7 +1475,10 @@ function kHit(A, p, r, dir, kind, power = 1) {
 }
 // any kaiju within R of a landing (Crestback's stomp, Cinder's dive) takes it
 function kQuake(A, p, R, power, kind = 'smash') { if (cmode) { if (Math.hypot(cannon.x - p.x, cannon.z - p.z) < R + 16 && cannon.y - p.y < 30) audio.clear(() => kHitCannon(A, cannon.local(0, 20, 0, _kp.clone()), 24, _kv.set(cannon.x - p.x, 0, cannon.z - p.z).normalize().clone())); return; } if (mmode) { if (Math.hypot(muffy.x - p.x, muffy.z - p.z) < R + 4 && muffy.y - p.y < 20) audio.clear(() => kHitMuffy(A, muffy.local(0, 1, 0, _kp.clone()), 1, _kv.set(muffy.x - p.x, 0, muffy.z - p.z).normalize().clone())); return; } const B = other(A); if (kmode && B.state === 'play' && Math.hypot(B.x - p.x, B.z - p.z) < R + BODY_R(B) && Math.abs(B.root.position.y - p.y) < 40) kStruck(B, _kv.set(B.x - p.x, 0, B.z - p.z).normalize().clone(), kind, power, p); }
+// a kaiju a blow can land on: in the fight, out cold, or standing by (struck, it joins in); not mid-flip or flattened
+const kHittable = (K) => (K.state === 'play' || K.state === 'sleep' || K.state === 'stand') && !K.flat && !K.flip;
 function kStruck(B, dir, kind, power, p) {
+  if (B.state === 'stand') B.enter(); // (knocked out of standing by: it's in the fight now)
   if (kind === 'tail' && (B.jumpY > 6 || B.lift > 6 || B.mode2 === 'air')) return; // (jumped over the tail)
   // (Cannon's cannonball: a tail launch and more, ~1.1 km, and no jumping over it)
   const push = kind === 'push', can = kind === 'cannon', tail = kind === 'tail' || can, R = Math.random();
@@ -1514,6 +1541,18 @@ function cVersus() {
     const ux = dx / d, uz = dz / d, nx = K.x + ux * o * 0.75, nz = K.z + uz * o * 0.75, y = K.root.position.y;
     const wall = city.cellAt(nx + ux * 12, y + 25, nz + uz * 12) || city.cellAt(nx + ux * 12, y + 50, nz + uz * 12), kk = wall ? 0 : 0.75;
     K.x += ux * o * kk; K.z += uz * o * kk; cannon.x -= ux * o * (1 - kk); cannon.z -= uz * o * (1 - kk);
+  }
+}
+// a 40 m TeMuffy and a kaiju shove apart too (half each; a kaiju with a building behind it stays, she takes it all)
+function mVersus() {
+  if (!muffy.ready || muffy.size !== '40m' || muffy.toss) return;
+  const r = Math.max(8, 0.3 * muffy.h);
+  for (const K of [crest, cinder]) {
+    if (!K.ready || K.state === 'hidden' || K.state === 'rise' || K.mode2 === 'wall' || Math.abs(K.root.position.y - muffy.y) > 45) continue;
+    const dx = K.x - muffy.x, dz = K.z - muffy.z, d = Math.hypot(dx, dz) || 1, o = r + BODY_R(K) - d; if (o <= 0) continue;
+    const ux = dx / d, uz = dz / d, nx = K.x + ux * o * 0.5, nz = K.z + uz * o * 0.5, y = K.root.position.y;
+    const wall = city.cellAt(nx + ux * 12, y + 25, nz + uz * 12) || city.cellAt(nx + ux * 12, y + 50, nz + uz * 12), kk = wall ? 0 : 0.5;
+    K.x += ux * o * kk; K.z += uz * o * kk; muffy.x -= ux * o * (1 - kk); muffy.z -= uz * o * (1 - kk);
   }
 }
 // two kaiju can't stand in one place: their bodies push apart (unless the gecko is up a wall or over its head)
@@ -1683,9 +1722,9 @@ function kHitMuffy(A, p, r, dir) {
 function mHitKaiju(p, r, F, kind, power) {
   if (muffy.size !== '40m') return;
   for (const K of [crest, cinder]) {
-    if (!K.ready || !(K.state === 'play' || K.state === 'sleep') || !K.sph || K.flat || K.flip) continue;
+    if (!K.ready || !kHittable(K) || !K.sph) continue;
     // (her blows land with a thwack, an octave above the Cannon's, in place of the generic clap and wall hit)
-    if (K.sph.some((S) => S.p.distanceToSquared(p) < (r + S.r) ** 2)) { audio.thwack(Math.min(1.5, power), kDist(p), panOf(p.x, p.z), 1); kStruck.quiet = true; try { kStruck(K, F, kind, power, p.clone()); } finally { kStruck.quiet = false; } }
+    if (K.sph.some((S) => S.p.distanceToSquared(p) < (r + S.r) ** 2)) { audio.thwack(Math.min(1.5, power), kDist(p), panOf(p.x, p.z), 3); kStruck.quiet = true; try { kStruck(K, F, kind, power, p.clone()); } finally { kStruck.quiet = false; } }
   }
 }
 // small Boulder rolls into a kaiju's feet: it goes up and over, onto its head, limp, then flops back onto its feet
