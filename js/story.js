@@ -22,11 +22,14 @@ export const LINES = {
   act2: [
     { who: '', text: 'What?!! Another kaiju has arrived! WHAT IS NEXT??' },
   ],
+  act3: [
+    { who: '', text: 'This place is getting trashed! Will anyone save the city??' },
+  ],
 };
 // a line that stays up on screen through an act (under the dialogue box)
 export const STICKY = { act2: 'Switch fighters with K, mash till they crash!' };
 
-export const STORY = { hint: 6000, act1: 100000, act2: 500000, act2Time: 300 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
+export const STORY = { hint: 6000, act1: 100000, act2: 500000, act2Time: 300, act3Time: 600, act3KOs: 3 }; // (lifetime tonnes; Act 2 also after 5 min of kaiju play)
 // codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
 export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', ACT2: 'act2', FREEPLAY: 'free' };
 
@@ -94,13 +97,27 @@ export class Story {
     } else if (S.phase === 'act2') {
       if (!S.seen.act2) { this.startAct2(); return; }
       if (!g.banana) S.t += dt;
+      const ko = S.ko || {}; if (!this.line && (S.t >= STORY.act3Time || Math.max(ko.Crestback || 0, ko.Cinder || 0) >= STORY.act3KOs)) this.startAct3();
+    } else if (S.phase === 'act3') {
+      if (!S.seen.act3) { this.startAct3(); return; }
     }
+    // (as the banana mid-act, the act waits: every 45 s a reminder of the way back into the fight)
+    if (g.banana && (S.phase === 'act1' || S.phase === 'act2') && (this.bt = (this.bt || 0) + dt) > 45) { this.bt = 0; this.api.toast?.('Hit K to get back in the fight (B is the banana)'); }
+    else if (!g.banana) this.bt = 0;
     this.stick(STICKY[S.phase] && !this.line ? STICKY[S.phase] : '');
   }
   stick(t) { if (t === this.stuck) return; this.stuck = t; const e = document.getElementById('stick'); if (e) { e.textContent = t; e.classList.toggle('on', !!t); } }
+  // a knockout in this act (Act 2 moves on after three of one kaiju)
+  ko(name) { const S = this.s; if (S.phase !== 'act2') return; S.ko = S.ko || {}; S.ko[name] = (S.ko[name] || 0) + 1; this.save(); }
+  kos(name) { return (this.s.ko || {})[name] || 0; }
+  startAct3() {
+    const S = this.s; if (S.phase !== 'act3') this.go('act3');
+    S.seen.act3 = true; this.save();
+    this.say('act3', {}, () => this.api.act3?.());
+  }
   startAct2() {
     const S = this.s; if (S.phase !== 'act2') this.go('act2');
-    S.seen.act2 = true; S.t = 0; S.base = this.api.total(); this.save();
+    S.seen.act2 = true; S.t = 0; S.ko = {}; S.base = this.api.total(); this.save();
     this.say('act2', {}, () => this.api.act2());
   }
   startAct1() {

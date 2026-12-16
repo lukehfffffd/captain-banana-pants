@@ -21,7 +21,7 @@ export const BADGES = [
   { id: 'argue', c: 'fight', g: '✋', name: "Don't Argue", text: 'Parried 5 kaiju blows.' },
   { id: 'fodder', c: 'fight', g: '💣', name: 'Cannon fodder', text: 'Hit both kaiju with one cannonball.' },
   { id: 'myki', c: 'city', g: '🚋', name: 'Myki Not Required', text: 'Threw a tram.' },
-  { id: 'ship', c: 'city', g: '📦', name: 'Shipping Ship the Shipping Shippers', text: 'Moved 100 shipping containers.' },
+  { id: 'ship', c: 'city', g: '📦', name: 'Shipping Ship the Shipping Shippers', text: 'Moved 750 shipping containers.' },
   { id: 'cars', c: 'city', g: '🚗', name: 'Car Kicker', text: 'Kicked 250 cars.' },
   { id: 'crane', c: 'city', g: '🔨', name: 'Crane Hammer', text: 'Hit the cranes 40 times.' },
   { id: 'meteor', c: 'city', g: '☄️', name: 'Hold My Banana', text: 'A Meteor Dive from 300 m or higher.' },
@@ -33,7 +33,7 @@ export const BADGES = [
   { id: 't2m', c: 'tonnage', g: '🎵', name: 'one million two million, three million, four', text: '2,000,000 t of wreckage.' },
 ];
 // counts that win a badge when they reach the mark
-export const COUNTS = { ship: 100, cars: 250, crane: 40, argue: 5 };
+export const COUNTS = { ship: 750, cars: 250, crane: 40, argue: 5 };
 const BY = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 
 export class Badges {

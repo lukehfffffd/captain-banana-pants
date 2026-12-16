@@ -784,8 +784,8 @@ function stepIntro(dt) {
   const K = cinder, I = K.intro; if (!I) return;
   if (K === kaiju && kmode) { K.intro = null; return; } // (you've taken it over)
   if (K.state !== 'play') { K.intro = null; return; } // (hit, knocked out)
-  I.T = (I.T || 0) + dt; if (I.T > 30) { K.intro = null; return; }
-  I.t += dt; const ap = Math.atan2(FLAG.x - K.x, FLAG.z - K.z);
+  I.T = (I.T || 0) + dt; if (I.T > 60) { K.intro = null; return; }
+  I.t += dt;
   if (I.phase === 'drop') {
     K.noGrip = K.y > I.S.gripY ? 1 : 0; // (falls past the top half, grips the wall below it)
     K.control(dt, 0, 0, false, K.face, 0, 0);
@@ -795,20 +795,75 @@ function stepIntro(dt) {
     K.control(dt, 0, 0, false, K.face, 1, 0);
     if (K.mode2 === 'ground') { I.phase = 'turn'; I.t = 0; }
     else if (K.mode2 === 'air' || I.t > 20) K.intro = null;
-  } else if (I.phase === 'turn') { // (on the roof: a look round to the park, then the hop)
+  } else if (I.phase === 'turn') { // (on a roof: turn to the next one, or to Crestback, then the hop)
     K.control(dt, 0, 0, false, K.face);
-    let d = ap - K.face; d = Math.atan2(Math.sin(d), Math.cos(d));
-    const tr = 2.5 * dt; K.face += Math.max(-tr, Math.min(tr, d)); K.mdir = K.yaw = K.face; K.root.rotation.y = K.face;
-    if ((Math.abs(d) < 0.05 && I.t > 0.8) || I.t > 3) {
-      if (K.jumpPress(K.face)) { // (aimed to come down in the middle of the park)
-        const fy = K.y - groundHeight(FLAG.x, FLAG.z), T = (K.vy + Math.sqrt(K.vy * K.vy + 2 * 110 * fy)) / 110, v = Math.hypot(FLAG.x - K.x, FLAG.z - K.z) / T;
-        K.vel.set(Math.sin(ap) * v, 0, Math.cos(ap) * v); K.mdir = ap; K.noGrip = 99; I.phase = 'hop'; I.t = 0; }
-      else K.intro = null;
+    if (!I.goal) { I.goal = (I.hops || 0) < 3 ? cinderNextRoof(K, I) : null; if (!I.goal && !I.danced) { I.phase = 'dance'; I.t = 0; return; } if (!I.goal) I.goal = cinderChargeAt(K); }
+    const ga = Math.atan2(I.goal.x - K.x, I.goal.z - K.z);
+    let d = ga - K.face; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const tr = 3 * dt; K.face += Math.max(-tr, Math.min(tr, d)); K.mdir = K.yaw = K.face; K.root.rotation.y = K.face;
+    if ((Math.abs(d) < 0.05 && I.t > 0.5) || I.t > 2.5) {
+      if (!I.goal.charge && !cinderArcClear(K, I.goal.x, I.goal.z, I.goal.y)) { I.goal = null; I.t = 0; return; } // (something's in the way from here: pick again)
+      if (cinderHop(K, I.goal)) { I.phase = 'hop'; I.t = 0; } else K.intro = null;
     }
   } else if (I.phase === 'hop') { // (Space held all the way: a soft landing, no pound)
     K.control(dt, 0, 0, false, K.face);
-    if (K.mode2 !== 'air') { K.noGrip = 0; K.intro = null; }
+    if (K.mode2 !== 'air') {
+      K.noGrip = 0; K.speed = 0; K.vel?.set(0, 0, 0); const roof = K.y > groundHeight(K.x, K.z) + 15, last = I.goal.charge; // (stops dead where he lands)
+      I.goal = null; I.t = 0;
+      if (last || !roof) K.intro = null; // (down in the street: the fight is on)
+      else { I.hops = (I.hops || 0) + 1; I.phase = 'turn'; } // (the next roof; on the last one, a dance first)
+    }
+  } else if (I.phase === 'dance') { // (on the last roof, facing Crestback: a dance, then he charges)
+    if (I.t < 0.1) { const T = crest; K.face = K.mdir = K.yaw = Math.atan2(T.x - K.x, T.z - K.z); K.root.rotation.y = K.face; }
+    if (!I.danced) { I.danced = K.move('dance'); if (I.danced) toast('Cinder dances on the rooftop…'); }
+    if ((I.danced && !K.act) || I.t > 4.5 || (!I.danced && I.t > 1) || K.mode2 !== 'ground') { K.act = null; I.phase = 'charge'; I.t = 0; I.goal = null; }
+    else K.control(dt, 0, 0, false, K.face);
+  } else if (I.phase === 'charge') { // (the leap down at Crestback)
+    I.phase = 'turn'; I.goal = cinderChargeAt(K); I.t = 0;
   }
+}
+// Cinder's next rooftop, toward Crestback where it can: an intact building 50-220 m on, not back the way he came, a roof no more than
+// ~40 m above this one (a jump reaches 60 m) and flat enough to land on. peek: only ask whether there is one
+function cinderNextRoof(K, I) {
+  const T = crest.state === 'hidden' ? FLAG : crest, dT = Math.hypot(T.x - K.x, T.z - K.z);
+  if (dT < 200) return null; // (close enough: down into the street for the fight)
+  const ux = (T.x - K.x) / dT, uz = (T.z - K.z) / dT, c = new THREE.Vector3();
+  let best = null, bs = -1e9;
+  for (const b of city.buildings) {
+    if (b.removed || b.H < 30 || b === I.last) continue;
+    b.toWorld(b.W / 2, 0, b.D / 2, c); const dx = c.x - K.x, dz = c.z - K.z, d = Math.hypot(dx, dz);
+    if (d < 50 || d > 220 || Math.min(b.W, b.D) < 16) continue;
+    const gy = groundHeight(c.x, c.z), ry = gy + b.H; if (ry > K.y + 40) continue; // (b.H is above its own ground)
+    const along = dx * ux + dz * uz; if (along < -d * 0.2) continue; // (not back the way it came)
+    const sc = along - Math.abs(ry - K.y) * 0.5; if (sc <= bs) continue;
+    const top = K.topBelow(c.x, c.z, ry + 10); if (top < ry - 4) continue; // (an intact roof there)
+    let flat = true; for (const [ox, oz] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) if (Math.abs(K.topBelow(c.x + ox, c.z + oz, ry + 10) - top) > 3) flat = false;
+    if (flat && cinderArcClear(K, c.x, c.z, top)) { bs = sc; best = { x: c.x, z: c.z, y: top, b }; }
+  }
+  if (best) I.last = best.b;
+  return best;
+}
+// nothing in the way of the jump's arc (sampled along it, 12 m of clearance under the body)
+function cinderArcClear(K, x, z, y) {
+  const vy = K.cfg.jumpV || 100, disc = vy * vy + 2 * 110 * (K.y - y); if (disc < 0) return false;
+  const T = (vy + Math.sqrt(disc)) / 110;
+  for (let i = 1; i < 10; i++) { const f = i / 10, t = f * T, px = K.x + (x - K.x) * f, pz = K.z + (z - K.z) * f, py = K.y + vy * t - 55 * t * t;
+    if (K.topBelow(px, pz, py + 20) > py - 12) return false; }
+  return true;
+}
+// the leap down: to the street, 45 m short of Crestback (or as far as a jump goes)
+function cinderChargeAt(K) {
+  const T = crest.state === 'hidden' ? FLAG : crest, d = Math.hypot(T.x - K.x, T.z - K.z) || 1, r = Math.max(0, Math.min(d - 45, 160));
+  const x = K.x + (T.x - K.x) / d * r, z = K.z + (T.z - K.z) / d * r;
+  return { x, z, y: groundHeight(x, z), charge: true };
+}
+// a hop from where Cinder stands to land on G: the jump's own height, the speed across set to arrive as it comes down
+function cinderHop(K, G) {
+  const ap = Math.atan2(G.x - K.x, G.z - K.z);
+  if (!K.jumpPress(ap)) return false;
+  const fy = K.y - G.y, disc = K.vy * K.vy + 2 * 110 * fy; if (disc < 0) return true; // (too high: a jump straight up, and he tries again)
+  const T = (K.vy + Math.sqrt(disc)) / 110, v = Math.hypot(G.x - K.x, G.z - K.z) / T;
+  K.vel.set(Math.sin(ap) * v, 0, Math.cos(ap) * v); K.mdir = K.face = ap; K.noGrip = 99; return true;
 }
 function kaijuRise(withCinder = true) {
   if (kaiju.state === 'rise') return;
@@ -837,7 +892,7 @@ function kaijuEnter() {
   if (kaiju.state === 'stand') kaiju.enter(); else { kaiju.act = null; kaiju.roam = null; } kmode = true; audio.background(true); setCutout(true); warmUp(); kLift = 0; wrecks.velScale = 0.34; port.velScale = 0.5; hero.setVisible(false); H.vel.set(0, 0, 0); if (H.held) throwHeld();
   if (cinder.ready && cinder.state === 'stand') cinder.enter();
   yaw = kaiju.face; pitch = -0.12;
-  toast('I LIKE FOOTY');
+  toast(story.phase === 'act1' ? 'I LIKE FOOTY' : 'You are Crestback.');
 }
 function kaijuExit() {
   if (kHeld) kThrow(true);
@@ -1982,9 +2037,12 @@ const story = new Story({
   total: () => save.earned + city.tonnes,
   load: () => store.get('story', null), save: (s) => store.set('story', s),
   act1: () => { if (crest.state === 'hidden') kaijuRise(false); else if (!kmode) kaijuEnter(); },
+  toast: (t) => toast(t),
+  act3: () => toast('TeMuffy and Seb-bot are unlocked: [ and ]'), // (Act 3 proper, the defender's entrance, is still to come)
   act2: () => { // (Crestback up if he isn't, then Cinder drops in over Flagstaff and goes for him)
-    if (crest.state === 'hidden') kaijuRise(true);
-    else if (cinder.state === 'hidden') cinderArrive().catch((e) => { console.error(e); toast('Cinder failed to load: ' + e.message); });
+    if (crest.state === 'hidden') kaijuRise(true); // (he rises, you take him over, and Cinder follows)
+    else { if (!kmode && !mmode && !cmode && ['stand', 'play', 'sleep'].includes(crest.state)) kaijuEnter(); // (you're Crestback when Cinder comes for him)
+      if (cinder.state === 'hidden') cinderArrive().catch((e) => { console.error(e); toast('Cinder failed to load: ' + e.message); }); }
   },
 });
 function storyCode(c) {
@@ -1996,12 +2054,26 @@ function storyCode(c) {
   if (ph === 'act1') story.startAct1(); else if (ph === 'act2') story.startAct2(); story.save(); persist(); renderMenu();
   return ph === 'free' ? 'Free play: everyone unlocked' : ph === 'act2' ? 'Act 2 begins when you go back (banana maxed)' : 'Act 1 begins when you go back';
 }
+// ---------- the fight bar: health (blows left before a knockout) and knockouts this act, street-fighter style ----------
+let fightKey = '';
+function fightHud(force) {
+  const on = started && (story.at('act2') || kmode) && crest.state !== 'hidden' && crest.state !== 'rise' && cinder.state !== 'hidden' && cinder.ready && !menuOpen;
+  const side = (K) => { const z = K.state === 'sleep' && !K.wakeTo; return [z ? 0 : Math.max(0, 10 - (K.hitsTaken || 0)), z ? 1 : 0, story.kos(K.cfg.name)]; };
+  const key = on ? JSON.stringify([side(crest), side(cinder), kaiju === crest && kmode, kaiju === cinder && kmode]) : '';
+  if (key === fightKey && !force) return; fightKey = key;
+  const el = $('fight'); el.classList.toggle('on', on); if (!on) return;
+  for (const [K, s] of [[crest, 'l'], [cinder, 'r']]) {
+    const [hp, zz, ko] = side(K), S = el.querySelector('.' + s);
+    S.querySelector('i').style.width = hp * 10 + '%'; S.classList.toggle('zz', !!zz); S.classList.toggle('you', kmode && kaiju === K);
+    S.querySelector('.pips').innerHTML = [0, 1, 2].map((j) => `<b class="${j < ko ? 'k' : ''}"></b>`).join('');
+  }
+}
 // ---------- badges (js/badges.js): what wins each one ----------
 const badges = new Badges(store);
 let kBy = null; // (who is landing the blow: 'banana' while Captain Banana Pants bowls a kaiju)
 const KO_AT = {};
 function badgeKO(B) { // (a kaiju just knocked out)
-  const n = B.cfg.name, o = n === 'Crestback' ? 'Cinder' : 'Crestback', t = U.time.value;
+  const n = B.cfg.name, o = n === 'Crestback' ? 'Cinder' : 'Crestback', t = U.time.value; story.ko(n); fightHud(true);
   badges.n['ko_' + n] = (badges.n['ko_' + n] || 0) + 1; badges.save();
   if ((badges.n.ko_Crestback || 0) >= 2 && (badges.n.ko_Cinder || 0) >= 2) badges.give('grudge');
   if (kBy === 'banana') { badges.flag('pest_' + n); if (badges.flags.pest_Crestback && badges.flags.pest_Cinder) badges.give('pest'); }
@@ -2514,7 +2586,7 @@ $('go').addEventListener('click', () => {
   requestLock();
 });
 setInterval(persist, 5000);
-addEventListener('beforeunload', persist);
+addEventListener('beforeunload', () => { persist(); badges.save(); }); // (badge counts too: they're saved only now and then while playing)
 
 // ---------- loop ----------
 let last = performance.now(), frames = 0, frameMs = 16, lodT = 0;
@@ -2554,6 +2626,7 @@ function frame(now) {
   crumbleBudget = 60;
   if (started && dt > 0) { if (mmode) stepMuffy(dt); else if (cmode) stepCannon(dt); else if (kmode) stepKaiju(dt); else { stepHero(dt); standStep(); kBowl(); for (const K of [crest, cinder]) { if (K.ready && K.state === 'stand' && !K.cine) K.enter(); if (K.state === 'play' && !K.intro) stepRoam(K, dt); } } stepIntro(dt); }
   if (started && dt > 0) badgeTick(dt);
+  fightHud();
   if (started) story.update(dt, { banana: !kmode && !mmode && !cmode, kaijuUp: kmode && crest.state === 'play' });
   updateCamera(Math.max(dt, 1e-3));
   if (epic.t > 0) epicLook();

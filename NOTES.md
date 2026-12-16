@@ -219,6 +219,7 @@
 - v6.78: badges (27; centre reveal, bottom-right tray, menu page; epic camera on topples/pancakes/laser collapses). Collapses and topples add tonnage. Upgrades total 150k. Per-creature key bars with Shift Run. Act 2: after 5 min or +150k t in Act 1, title line, Crestback up, Cinder drops at Flagstaff; sticky "Switch fighters with K" line; ACT2 code (banana maxed).
 - v6.79: Reset upgrades refunds the spend to the bank and keeps the tonnage.
 - v6.80: Reset game (two clicks; wipes tonnage, upgrades, story, badges, TeMuffy forms; keeps settings). Story at 100k (Act 1) and 500k or 5 min kaiju play (Act 2). Arrival camera follows Cinder's drop and climb (Esc hands back). A kaiju out cold stays flat when hit (shoved, no lift or tumble, sleeps on). Shipping badge counts containers moved (5,348 on site), not thrown.
+- v6.81: Act 2 finished: Cinder drops, climbs, hops 3 rooftops (arc checked clear), dances, leaps at Crestback; you are put in as Crestback. Fight bar (health, ZZZ, 3 KO pips per kaiju). Act 3 after 10 min or 3 KOs of one kaiju (title only so far; unlocks [ and ]). K/B reminder every 45 s as the banana. Container badge 750; badge counts saved on leaving.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
