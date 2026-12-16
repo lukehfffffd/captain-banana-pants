@@ -84,6 +84,26 @@ button.ghost{background:transparent;color:var(--paper);border:1px solid rgba(255
 #upgrades.away .up button{cursor:not-allowed}
 .upnote{margin:0 0 8px;min-height:1.2em;font-family:Bangers,Impact,sans-serif;font-size:22px;letter-spacing:.04em;color:var(--ban);transition:transform .15s}
 .upnote.pop{transform:scale(1.08) rotate(-1deg)}
+#gear{position:absolute;right:18px;top:50%;transform:translateY(-50%);display:none;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;z-index:3}
+#gear.on{display:flex}
+#gear .gup{font-family:Bangers,Impact,sans-serif;font-size:30px;letter-spacing:.06em;color:var(--ink);background:var(--ban);border:3px solid var(--ink);padding:0 14px;box-shadow:4px 4px 0 var(--blue);transform:rotate(-3deg);visibility:hidden}
+#gear.new .gup{visibility:visible;animation:blink .7s ease-in-out infinite}
+#gear .gkeys{display:flex;flex-direction:column;gap:6px}
+#gear .gk{display:flex;align-items:center;gap:8px;font:800 14px Archivo,sans-serif;color:var(--paper);background:rgba(15,17,21,.72);border:2px solid rgba(255,255,255,.18);border-radius:10px;padding:4px 10px 4px 4px}
+#gear .gk kbd{font-size:15px;min-width:22px;text-align:center}
+#gear .gk.lock{opacity:.4}
+#gear .gk.cur{border-color:var(--ban);color:var(--ban)}
+#gear .gk.new{border-color:var(--ban);background:rgba(255,210,63,.25);animation:blink .7s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+#meet{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%) scale(.6) rotate(-3deg);opacity:0;pointer-events:none;z-index:4;text-align:center;transition:opacity .35s,transform .45s cubic-bezier(.2,1.6,.4,1)}
+#meet.on{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-3deg)}
+#meet .mcap{display:inline-block;font-family:Bangers,Impact,sans-serif;font-size:clamp(22px,2.6vw,34px);letter-spacing:.14em;color:var(--ink);background:var(--ban);border:3px solid var(--ink);padding:0 14px;transform:rotate(-4deg);box-shadow:4px 4px 0 var(--blue)}
+#meet .mname{font-family:Bangers,Impact,sans-serif;font-size:clamp(56px,9vw,128px);line-height:.95;letter-spacing:.03em;color:var(--ban);-webkit-text-stroke:3px var(--ink);paint-order:stroke;text-shadow:6px 7px 0 var(--blue),0 0 30px rgba(0,0,0,.5);white-space:nowrap;margin-top:4px}
+#meet .mstats{display:flex;gap:10px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+#meet .ms{font:800 14px Archivo,sans-serif;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:8px;padding:4px 10px;box-shadow:3px 3px 0 var(--blue);display:flex;align-items:center;gap:8px}
+#meet .ms b{font-family:Bangers,Impact,sans-serif;font-weight:400;font-size:20px;letter-spacing:.04em}
+#meet .pw{display:inline-block;width:90px;height:10px;border:2px solid var(--ink);border-radius:5px;background:#fff;overflow:hidden}
+#meet .pw i{display:block;height:100%;background:linear-gradient(90deg,#ffd23f,#ff7a1a)}
 .mclose{position:sticky;top:0;float:right;margin:-12px -12px 0 8px;z-index:2;width:44px;min-height:44px;padding:0;border-radius:50%;font:400 30px/1 Archivo,sans-serif;background:var(--ban);color:var(--ink);box-shadow:3px 3px 0 var(--blue)}
 .mclose:hover{transform:scale(1.08)}
 .mrow2{border-top:1px solid rgba(255,255,255,.12);padding-top:12px}
@@ -163,10 +183,12 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
   <div id="tabhint"><b>Tab</b> menu</div>
   <div id="abar"></div>
   <div id="btray"></div><div id="bpop"></div>
-  <div id="fight"><div class="side l"><span class="nm">Crestback</span><div class="bar"><i></i></div><span class="pips"></span></div><div class="vs">VS</div><div class="side r"><span class="nm">Cinder</span><div class="bar"><i></i></div><span class="pips"></span></div></div>
+  <div id="fight"><div class="side l"><span class="nm">Stompa</span><div class="bar"><i></i></div><span class="pips"></span></div><div class="vs">VS</div><div class="side r"><span class="nm">Klimba</span><div class="bar"><i></i></div><span class="pips"></span></div></div>
   <div id="stick"></div>
   <div id="dlg"><span class="who"></span><div class="txt"></div><span class="more">Click or Enter ▸ · Esc skips</span></div>
 </div>
+<div id="gear"><div class="gup">Gear up!</div><div class="gkeys"></div></div>
+<div id="meet" aria-live="polite"><div class="mcap">Meet</div><div class="mname"></div><div class="mstats"></div></div>
 <div id="intro"><div class="card tcard">
   <svg class="logo" viewBox="-20 30 560 130" role="img" aria-label="Captain Banana Pants">
     <defs><path id="arc" d="M-10 158 Q260 0 530 158"/></defs>

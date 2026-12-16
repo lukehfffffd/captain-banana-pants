@@ -31,7 +31,7 @@ const CREST_SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9],
   ['Elbow_L', 7], ['Elbow_R', 7], ['Wrist_L', 7], ['Wrist_R', 7], ['Tail_02', 10], ['Tail_05', 8], ['Tail_08', 7], ['Tail_10', 6]];
 // each character: its files, body spheres, bone names main.js asks for, speeds (m/s) and its clips' natural paces
 // (the planted foot's speed, measured). Crestback: walk 100 km/h, gallop 300 (paces 26.6 and 80).
-export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: { WL: 'Wrist_L', WR: 'Wrist_R', JAW: 'Jaw', HEAD: 'Skull', AL: 'Ankle_L', AR: 'Ankle_R', LEG: ['Ankle', 'Knee'], TRUNK: ['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], TAIL: { Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 } },
+export const CREST = { name: 'Crestback', label: 'Stompa', file: 'crestback', sph: CREST_SPH, B: { WL: 'Wrist_L', WR: 'Wrist_R', JAW: 'Jaw', HEAD: 'Skull', AL: 'Ankle_L', AR: 'Ankle_R', LEG: ['Ankle', 'Knee'], TRUNK: ['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], TAIL: { Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 } },
   walk: 27.8, run: 83.3, strafe: 16, back: 13, pace: { walk: 26.6, run: 80, strafe: 10.7 }, gallopAt: 46,
   // swagger on the walk (radians, added over the clip): the hip over the planted foot rides up, the shoulders roll against the stride, chest out, tail swings
   swag: { hip: 0.11, hipYaw: 0.07, chest: 0.1, chestYaw: 0.12, back: 0.07, head: 0.06, tail: 0.12 },
@@ -46,7 +46,7 @@ export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: 
 // (shrunk by a third to 49 m, k = 0.66: the model, its spheres, ragdoll, reach, climbing and stride all scale by k;
 // its speeds, jump (60 m), launch and blow power do not)
 const CK = 0.66;
-export const CINDER = { name: 'Cinder', file: 'cinder', climber: true, turnToMove: true, turn: 5, k: CK, jumpV: Math.sqrt(2 * 110 * 60),
+export const CINDER = { name: 'Cinder', label: 'Klimba', file: 'cinder', climber: true, turnToMove: true, turn: 5, k: CK, jumpV: Math.sqrt(2 * 110 * 60),
   sph: [['FootL', 3.96], ['FootR', 3.96], ['KneeL', 5.28], ['KneeR', 5.28], ['ThighL', 5.94], ['ThighR', 5.94], ['Pelvis', 7.92], ['Spine', 7.92], ['ShoulderL', 5.94], ['ShoulderR', 5.94], ['Casque', 6.6],
     ['ElbowL', 3.96], ['ElbowR', 3.96], ['WristL', 3.96], ['WristR', 3.96], ['Tail02', 5.94], ['Tail05', 4.62], ['Tail08', 3.96], ['Tail11', 3.3]],
   B: { WL: 'WristL', WR: 'WristR', JAW: 'Casque', HEAD: 'Casque', AL: 'FootL', AR: 'FootR', LEG: ['Foot', 'Knee'], TRUNK: ['Pelvis', 'Spine', 'ThighL', 'ThighR'], TAIL: { Tail05: 4.6, Tail08: 4.3, Tail11: 3.6 } },

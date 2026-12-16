@@ -40,7 +40,7 @@ export class Cannon {
     this.vy = 0; this.air = false; this.av = new THREE.Vector2(); this.push = new THREE.Vector2();
     // (what the kaiju code reads: no toss, no ball, never jumping in its sense, never climbing)
     this.toss = null; this.ball = false; this.rollR = 0; this.jumpY = 0; this.tailOn = false; this.flungT = 0; this.kb = new THREE.Vector3();
-    this.cfg = { name: 'Cannon', B: { TRUNK: ['Chassis', 'Leg_L', 'Leg_R'], TAIL: {}, LEG: ['Leg'] } };
+    this.cfg = { name: 'Cannon', label: 'Seb-bot', B: { TRUNK: ['Chassis', 'Leg_L', 'Leg_R'], TAIL: {}, LEG: ['Leg'] } };
     this.sph = [];
     // hooks, set by the game: a move's moment (name, act); a jump comes down; the floor under him
     this.onHit = null; this.onLand = null; this.floorAt = null;

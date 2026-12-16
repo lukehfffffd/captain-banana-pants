@@ -16,7 +16,7 @@ export const LINES = {
     { who: '', text: "Oh no, what's this? The City is under Kaiju Attack!?" },
   ],
   act1b: [
-    { who: '', text: 'Crestback loves the footy.' },
+    { who: '', text: 'Stompa loves the footy.' },
     { who: '', text: "Let's see if he can find some friends at the stadium to play with… I mean, crush." },
   ],
   act2: [
@@ -111,7 +111,7 @@ export class Story {
     if (this.s.mode === 'free' || this.s.phase === 'free') { this.stick(''); return; }
     const S = this.s, T = this.api.total();
     if (S.phase === 'prologue') {
-      if (!S.seen.intro) { S.seen.intro = true; this.save(); if (T < STORY.act1) this.say('intro', { freeze: true }); }
+      if (!S.seen.intro) { S.seen.intro = true; this.save(); if (T < STORY.act1) { this.say('intro', { freeze: true }); this.api.meet?.('banana'); } }
       else if (!S.seen.hint && T >= STORY.hint && !this.line) { S.seen.hint = true; this.save(); this.say('hint'); }
       if (T >= STORY.act1 && !this.line) this.startAct1();
     } else if (S.phase === 'act1') {
