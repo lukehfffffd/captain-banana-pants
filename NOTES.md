@@ -230,6 +230,7 @@
 - v6.89: upgrades total 400k; Act 1 at 600k, Act 2 at 1.3M; Cinder dances twice on the last roof; kaiju taunts on 6 and 7 (as TeMuffy and Seb-bot).
 - v6.90: every story line that moves on by itself stays on screen at least 4 s (Enter still skips).
 - v6.91: after Cinder's Act 2 entrance you take him over: 'Go get that ugly kaiju!'
+- v6.92: Crestback's walk swaggers (procedural hip roll, shoulder counter-roll, chest out, tail swing; cfg.swag)
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.

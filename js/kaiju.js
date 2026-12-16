@@ -23,6 +23,7 @@ const REACH0 = 27.4; // root to wall while clinging, at full size: where Cinder'
 const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q0 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _M1 = new THREE.Matrix4(), _M2 = new THREE.Matrix4(), _ca = new THREE.Vector3(), _cp = new THREE.Vector3();
+const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sr = new THREE.Quaternion(), _sp = new THREE.Quaternion(), _se = new THREE.Euler();
 const HEIGHT = 74, DEPTH = 95; // (how far under the floor it starts)
 const JUMP = 45; // (jump height: its shoulders)
 const WADE = WATER_Y - 30; // (its feet, standing in open water: about half of it under)
@@ -32,6 +33,8 @@ const CREST_SPH = [['Ankle_L', 7], ['Ankle_R', 7], ['Knee_L', 9], ['Knee_R', 9],
 // (the planted foot's speed, measured). Crestback: walk 100 km/h, gallop 300 (paces 26.6 and 80).
 export const CREST = { name: 'Crestback', file: 'crestback', sph: CREST_SPH, B: { WL: 'Wrist_L', WR: 'Wrist_R', JAW: 'Jaw', HEAD: 'Skull', AL: 'Ankle_L', AR: 'Ankle_R', LEG: ['Ankle', 'Knee'], TRUNK: ['Pelvis', 'Chest', 'Hip_L', 'Hip_R'], TAIL: { Tail_05: 8, Tail_08: 7.5, Tail_10: 6.5 } },
   walk: 27.8, run: 83.3, strafe: 16, back: 13, pace: { walk: 26.6, run: 80, strafe: 10.7 }, gallopAt: 46,
+  // swagger on the walk (radians, added over the clip): the hip over the planted foot rides up, the shoulders roll against the stride, chest out, tail swings
+  swag: { hip: 0.11, hipYaw: 0.07, chest: 0.1, chestYaw: 0.12, back: 0.07, head: 0.06, tail: 0.12 },
   // move timings (clip seconds): fist furthest forward, charge wind-up top and strike, headbutt, bite, fling; held item offset (ahead, up) from the jaw
   body: { g: 110, P: [['Pelvis', 12, 10], ['Chest', 12, 10], ['Skull', 8, 6], ['Shoulder_L', 6, 5], ['Shoulder_R', 6, 5], ['Elbow_L', 5, 1.5], ['Elbow_R', 5, 1.5], ['Wrist_L', 4, 1], ['Wrist_R', 4, 1],
     ['Hip_L', 8, 10], ['Hip_R', 8, 10], ['Knee_L', 6, 2], ['Knee_R', 6, 2], ['Ankle_L', 4, 1.5], ['Ankle_R', 4, 1.5], ['Tail_03', 8, 4], ['Tail_06', 6, 2.5], ['Tail_10', 4, 1.5]],
@@ -89,6 +92,27 @@ export class Kaiju {
     if (a === this.cur && !force) { a.timeScale = speed; return; }
     if (a === this.cur) { a.stop(); }
     a.reset(); a.timeScale = speed; a.play(); if (this.cur && this.cur !== a) a.crossFadeFrom(this.cur, fade, false); this.cur = a;
+  }
+  // swagger: on the walk clip only, eased in and out; the feet say which side is planted and which is ahead
+  swagger(dt) {
+    const W = this.acts?.walk, on = this.state === 'play' && this.cur === W && W.timeScale > 0 && !this.act && this.jumpT < 0 && !this.lift && this.mode2 !== 'air' && this.mode2 !== 'wall';
+    this.swW = (this.swW || 0) + ((on ? 1 : 0) - (this.swW || 0)) * Math.min(1, dt * 4); const w = this.swW; if (w < 0.01) return;
+    const S = this.cfg.swag, b = this.bone, r = this.root; r.updateMatrixWorld();
+    const aL = r.worldToLocal(b.Ankle_L.getWorldPosition(_sa)), aR = r.worldToLocal(b.Ankle_R.getWorldPosition(_sb));
+    const up = Math.tanh((aL.y - aR.y) / 4), ahead = Math.tanh((aL.z - aR.z) / 12); // (left foot raised; left foot ahead)
+    this.swUp = (this.swUp || 0) + (up - (this.swUp || 0)) * Math.min(1, dt * 10); this.swAh = (this.swAh || 0) + (ahead - (this.swAh || 0)) * Math.min(1, dt * 10);
+    const u = -this.swUp * w, a = -this.swAh * w;
+    // (the model's left is +x, so the signs flip: +roll lifts its right side, +yaw turns it right)
+    this.swTurn('Pelvis', u * S.hip, a * S.hipYaw, 0);
+    this.swTurn('Chest', -u * (S.hip + S.chest), -a * S.chestYaw, -w * S.back);
+    this.swTurn('Skull', u * (S.chest + S.head), a * S.head * 0.5, w * S.back * 0.6);
+    if (b.Tail_03) this.swTurn('Tail_03', 0, -a * S.tail, 0); if (b.Tail_06) this.swTurn('Tail_06', 0, -a * S.tail * 0.8, 0);
+  }
+  // turn a bone by roll (about forward), yaw (about up) and pitch (about right; + noses down), in the kaiju's frame
+  swTurn(n, roll, yaw, pitch) {
+    const B = this.bone[n]; if (!B) return; const r = this.root;
+    _sq.setFromEuler(_se.set(pitch, yaw, roll, 'YXZ')); r.getWorldQuaternion(_sr); _sq.premultiply(_sr).multiply(_sr.invert()); // (the turn, in world space)
+    B.parent.getWorldQuaternion(_sp); B.quaternion.premultiply(_sp).premultiply(_sq).premultiply(_sp.invert()); B.updateMatrixWorld(true);
   }
   // world position of a bone, or of a point in the kaiju's own frame (x right, y up, z forward)
   bonePos(name, out = _v) { this.root.updateMatrixWorld(); return this.bone[name].getWorldPosition(out); }
@@ -483,6 +507,7 @@ export class Kaiju {
     this.root.rotation.x = lean + this.tiltX; this.root.rotation.z = this.tiltZ;
     if (this.R?.dirty) this.ragRestore();
     this.mixer.update(dt);
+    if (this.cfg.swag) this.swagger(dt);
     if (this.R) this.ragStep(Math.min(dt, 1 / 30), this.mode2 === 'wall' ? -1e9 : y);
     // (out cold or standing by, its spheres still follow the body, so a blow lands where it lies; they carry no speed)
     if ((this.state === 'sleep' || this.state === 'stand') && this.sph) { this.root.updateMatrixWorld(); for (const S of this.sph) { S.b.getWorldPosition(S.p); S.q.copy(S.p); S.v.set(0, 0, 0); S.init = true; } }
