@@ -2014,13 +2014,13 @@ city.onChunk = (c) => {
 
 // ---------- upgrades ----------
 const UPG = [
-  { id: 'smash', name: 'Peel Force', key: 'Ram', desc: 'Wider hole when you ram through a building.', costs: [1500, 6500] },
-  { id: 'speed', name: 'Top Speed', key: 'Shift', desc: 'Faster boost flight. Faster means harder hits.', costs: [1000, 4500] },
-  { id: 'grab', name: 'Grab & Throw', key: 'F', desc: 'Lift a tram or a car overhead and hurl it. Thrown, they carve through buildings.', costs: [500] },
-  { id: 'pound', name: 'Ground Pound', key: 'E', desc: 'Drop straight down through every floor, then a shockwave.', costs: [2000, 8500] },
-  { id: 'heat', name: 'Heat Vision', key: 'Right mouse', desc: 'Hold to cut concrete at the crosshair.', costs: [3500, 11500] },
-  { id: 'charge', name: 'Charged Dash', key: 'Hold left mouse', desc: 'Hold to charge, release to launch. Ends in a blast.', costs: [5500, 13000] },
-  { id: 'meteor', name: 'Meteor Dive', key: 'R', desc: 'From above 40 m, dive at the crosshair. Impact grows with height.', costs: [6500, 10500] },
+  { id: 'smash', name: 'Peel Force', key: 'Ram', desc: 'Wider hole when you ram through a building.', costs: [3e3, 13e3] },
+  { id: 'speed', name: 'Top Speed', key: 'Shift', desc: 'Faster boost flight. Faster means harder hits.', costs: [2e3, 9e3] },
+  { id: 'grab', name: 'Grab & Throw', key: 'F', desc: 'Lift a tram or a car overhead and hurl it. Thrown, they carve through buildings.', costs: [1e3] },
+  { id: 'pound', name: 'Ground Pound', key: 'E', desc: 'Drop straight down through every floor, then a shockwave.', costs: [4e3, 17e3] },
+  { id: 'heat', name: 'Heat Vision', key: 'Right mouse', desc: 'Hold to cut concrete at the crosshair.', costs: [7e3, 23e3] },
+  { id: 'charge', name: 'Charged Dash', key: 'Hold left mouse', desc: 'Hold to charge, release to launch. Ends in a blast.', costs: [11e3, 26e3] },
+  { id: 'meteor', name: 'Meteor Dive', key: 'R', desc: 'From above 40 m, dive at the crosshair. Impact grows with height.', costs: [13e3, 21e3] },
 ];
 const save = Object.assign({ spent: 0, earned: 0, lv: {} }, store.get('save', {}));
 // (two levels a skill, 150k t for the lot; level 2 is as strong as the old top level, so each bought level counts
