@@ -1490,13 +1490,21 @@ crest.onStep = cinder.onStep = (K, ankle) => {
   const d = kDist(p), F = K.fwd(_kd).clone();
   audio.step?.(d, panOf(p.x, p.z), K.speed > 30 ? 1.3 : 1); shake = Math.max(shake, K.speed > 60 ? 0.42 : K.speed > 25 ? 0.3 : 0.18);
   if (isWater(p.x, p.z) && K.floor < WATER_Y) { port.splash(p, true); waterRipple(p.x, p.z, 0.7); } else { fx.burstDust(p, 7, 5, 8); fx.stamp(p.x, p.z, 7, 0.4, 0.3); }
-  if (roof) return; // (on a roof it treads lightly: it walks on it, not through it)
+  if (roof || kSoft(K)) return; // (on a roof it treads lightly: it walks on it, not through it; nor with Space held)
   city.heroActing = true; city.smash(p.setY(p.y + 3), K.cfg.climber ? 5 * K.cfg.k : 7, F, 1); city.heroActing = false;
   _kv.copy(F).multiplyScalar(K.speed + 8).setY(-6); port.shove(p, 9, _kv, 2); traffic.hit(p, 10, F); wrecks.hit(p, 10, F);
 };
 const SWEEP = new THREE.Vector3();
+// Cinder, yours, with Space held: harmless to buildings. It still can't walk through them: it stops at the wall.
+// (not when a blow has flung it: then it smashes what it hits)
+const kSoft = (K) => K.cfg.climber && kmode && !kAI && K === kaiju && keys.has('Space') && !(K.flungT > 0);
 function kSphereHits(dt, x0, z0) {
   if (!kaiju.sph) return;
+  if (kSoft(kaiju)) {
+    if (kaiju.mode2 === 'ground' && kaiju.speed > 0.5) { const F = kaiju.fwd(_kd), roof = kaiju.floor > groundHeight(kaiju.x, kaiju.z) + 10;
+      for (const S of kaiju.sph) if (kaiju.cfg.B.TRUNK.includes(S.n) && !(roof && S.p.y - S.r < kaiju.floor + 2) && city.cellAt(S.p.x + F.x * S.r, S.p.y, S.p.z + F.z * S.r)) { kaiju.x = x0; kaiju.z = z0; kaiju.speed = Math.min(kaiju.speed, 1.5); kaiju.root.position.x = x0; kaiju.root.position.z = z0; break; } }
+    return;
+  }
   if (kaiju.cfg.climber && ((kaiju.mode2 !== 'ground' && !(kaiju.flungT > 0)) || kaiju.graceT > 0)) return; // (flung by a push it does smash what it hits) // (the gecko jumping or clinging touches walls without harm)
   const B = kaiju.cfg.B, TRUNK = B.TRUNK, TAIL_R = B.TAIL, roof = kaiju.cfg.climber && kaiju.floor > groundHeight(kaiju.x, kaiju.z) + 10;
   let blocked = false;
