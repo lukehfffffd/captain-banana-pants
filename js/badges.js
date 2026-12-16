@@ -3,6 +3,8 @@
 // at the bottom right. The menu shows the whole set, the ones still to win greyed out. main.js decides when a badge
 // is won (Badges.give) and keeps the counts (Badges.add).
 // c: colour group. collapse: orange; landmark: violet; fight: red; city: teal; tonnage: gold
+// (no bottle-opener emoji exists: drawn here, a flat opener whose hole is a trapezoid like the tower's, with its lip)
+const BOTTLE_OPENER = '<svg viewBox="0 0 24 24" width="1.25em" height="1.25em" aria-hidden="true"><g transform="rotate(-38 12 12)"><path d="M8.6 1.8h6.8a3 3 0 0 1 3 3v4.6a3 3 0 0 1-1.6 2.6l-1.2.7v9a1.5 1.5 0 0 1-1.5 1.5h-4.2a1.5 1.5 0 0 1-1.5-1.5v-9l-1.2-.7a3 3 0 0 1-1.6-2.6V4.8a3 3 0 0 1 3-3z" fill="#d7dbe2" stroke="#0f1115" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.3 4.3h5.4l1.1 4.3h-7.6z" fill="#0f1115"/><path d="M10.6 8.6l1.4-1.7 1.4 1.7z" fill="#d7dbe2"/><path d="M10 14.5h4M10 17h4M10 19.5h4" stroke="#9aa1ab" stroke-width=".9" stroke-linecap="round"/></g></svg>';
 export const BADGES = [
   { id: 'heat', c: 'collapse', g: '🔥', name: 'Heat Seeker', text: 'Brought a building down with Heat Vision.' },
   { id: 'pancake', c: 'collapse', g: '🥞', name: 'Short Stack', text: 'A building pancaked all the way to the street.' },
@@ -27,7 +29,7 @@ export const BADGES = [
   { id: 'meteor', c: 'city', g: '☄️', name: 'Hold My Banana', text: 'A Meteor Dive from 300 m or higher.' },
   { id: 'vanity', c: 'city', g: '🦎', name: 'Vanity Peak', text: 'A kaiju stood on the very top of the Burj.' },
   { id: 'footy', c: 'city', g: '🏉', name: 'Footy Fan', text: 'Wrecked the stadium.' },
-  { id: 'bottle', c: 'city', g: '🍺', name: 'Bottle-O!', text: 'Flew Captain Banana Pants through the bottle opener at the top of the Shanghai WFC.' },
+  { id: 'bottle', c: 'city', g: '🍺', svg: BOTTLE_OPENER, name: 'Bottle-O!', text: 'Flew Captain Banana Pants through the bottle opener at the top of the Shanghai WFC.' },
   { id: 'gears', c: 'city', g: '⚙️', name: 'FULL GEARS!', text: 'TeMuffy reached all four forms.' },
   { id: 't100k', c: 'tonnage', g: '💯', name: 'first 100k, good on yah', text: '100,000 t of wreckage.' },
   { id: 't1m', c: 'tonnage', g: '🏋️', name: '1 Metric F-Ton, well done', text: '1,000,000 t of wreckage.' },
@@ -50,7 +52,7 @@ export class Badges {
   has(id) { return !!this.got[id]; }
   medal(b, big = false) {
     const m = document.createElement('span');
-    m.className = `bd ${b.c}${big ? ' big' : ''}`; m.textContent = b.g; m.dataset.tip = `${b.name}: ${b.text}`;
+    m.className = `bd ${b.c}${big ? ' big' : ''}`; if (b.svg) m.innerHTML = b.svg; else m.textContent = b.g; m.dataset.tip = `${b.name}: ${b.text}`;
     return m;
   }
   // won: returns true the first time only
@@ -79,6 +81,6 @@ export class Badges {
   // the menu's page: every badge, the ones still to win greyed
   page(el) {
     const n = Object.keys(this.got).length;
-    el.innerHTML = `<div class="bhead">Badges <span class="num">${n} / ${BADGES.length}</span></div><div class="bgrid">${BADGES.map((b) => `<span class="bcell${this.got[b.id] ? '' : ' off'}"><span class="bd ${b.c}">${b.g}</span><span><b>${b.name}</b><br>${b.text}${COUNTS[b.id] && !this.got[b.id] ? ` (${Math.min(this.n[b.id] || 0, COUNTS[b.id])} / ${COUNTS[b.id]})` : ''}</span></span>`).join('')}</div>`;
+    el.innerHTML = `<div class="bhead">Badges <span class="num">${n} / ${BADGES.length}</span></div><div class="bgrid">${BADGES.map((b) => `<span class="bcell${this.got[b.id] ? '' : ' off'}"><span class="bd ${b.c}">${b.svg || b.g}</span><span><b>${b.name}</b><br>${b.text}${COUNTS[b.id] && !this.got[b.id] ? ` (${Math.min(this.n[b.id] || 0, COUNTS[b.id])} / ${COUNTS[b.id]})` : ''}</span></span>`).join('')}</div>`;
   }
 }
