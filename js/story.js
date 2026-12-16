@@ -54,6 +54,7 @@ export const STORY = { hint: 6000, act1: 600000, act2: 1300000, act2Time: 300, a
 // codes typed in the menu: jump to a point in the story (past the prologue, the banana is maxed out)
 export const CODES = { NEWSTORY: 'prologue', ACT1: 'act1', ACT2: 'act2', ACT3: 'act3', FIGHT3: 'act3', FREEPLAY: 'free' };
 
+const MIN_MS = 4000; // every line that moves on by itself stays up at least this long (real time; Enter still skips ahead)
 const ORDER = ['prologue', 'act1', 'act2', 'act3', 'free'];
 
 export class Story {
@@ -83,7 +84,7 @@ export class Story {
     while (this.q.length && this.q[0].fn) this.q.shift().fn();
     const l = this.q.shift();
     if (!l) { this.el.classList.remove('on'); return; }
-    this.line = l; this.shown = 0; this.lt = 0;
+    this.line = l; this.shown = 0; this.lt = 0; this.l0 = performance.now();
     this.el.classList.toggle('title', !l.who); this.el.classList.toggle('wait', !!l.hold);
     this.who.textContent = l.who; this.txt.textContent = '';
     const bar = document.getElementById('abar'); this.el.style.bottom = ((bar ? bar.offsetHeight : 0) + 28) + 'px'; // (above the key bar, however many rows it wraps to)
@@ -101,7 +102,7 @@ export class Story {
       this.lt += dt;
       const n = Math.min(l.text.length, Math.floor(this.lt * 45));
       if (n !== this.shown && this.shown < l.text.length) { this.shown = n; this.txt.textContent = l.text.slice(0, n); }
-      if (!l.hold && this.shown >= l.text.length && this.lt > (l.text.length / 45 + 1.6 + l.text.length * 0.03) * (l.slow || 1)) this.next(); // (slow: stays up longer)
+      if (!l.hold && this.shown >= l.text.length && this.lt > (l.text.length / 45 + 1.6 + l.text.length * 0.03) * (l.slow || 1) && performance.now() - this.l0 >= MIN_MS) this.next(); // (slow: stays up longer; never under 4 s on screen)
     }
     this.cam += ((this.freeze && this.s.phase === 'prologue' ? 1 : 0) - this.cam) * Math.min(1, dt * 2.2); // (the intro: the camera swings round to his face)
     if (this.s.mode === 'free' || this.s.phase === 'free') { this.stick(''); return; }
