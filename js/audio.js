@@ -54,7 +54,12 @@ export class Audio {
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5;
     this.eqDip = c.createBiquadFilter(); this.eqDip.type = 'peaking';
     this.eqTop = c.createBiquadFilter(); this.eqTop.type = 'lowpass'; this.eqTop.Q.value = 0.5;
-    this.master.connect(this.eqDip); this.eqDip.connect(this.eqTop); this.eqTop.connect(comp); // final sum: main mix + hurricane bus meet here, then a hard limiter just under full scale (no clipping)
+    // priority: three ways into the mix. The metal clank (top) plays clear; a thwack (mid) sits under it; everything
+    // else (the bed: debris, thumps, smashes, wind, storm) ducks under both for a moment, so a hit always reads
+    this.mainG = this.master; this.bedDuck = c.createGain(); this.master.connect(this.bedDuck); this.bedDuck.connect(this.eqDip);
+    this.midG = c.createGain(); this.midDuck = c.createGain(); this.midG.connect(this.midDuck); this.midDuck.connect(this.eqDip);
+    this.topG = c.createGain(); this.topG.connect(this.eqDip);
+    this.eqDip.connect(this.eqTop); this.eqTop.connect(comp); // final sum: main mix + hurricane bus meet here, then a hard limiter just under full scale (no clipping)
     this.sum = c.createGain(); this.lim = c.createDynamicsCompressor(); this.lim.knee.value = 0; this.lim.ratio.value = 20; this.lim.attack.value = 0.002; this.lim.release.value = 0.15;
     comp.connect(this.sum); this.duck = c.createGain(); this.sum.connect(this.duck); this.duck.connect(this.lim); // duck: the whole game mix, lowered under the elevator music
     // safety: linear to 0.8, then a soft knee that never passes 0.98 (catches the few ms the limiter lets through)
@@ -82,7 +87,7 @@ export class Audio {
       const f = c.createBiquadFilter(); f.type = type; const g = c.createGain(); g.gain.value = 0; const p = c.createStereoPanner ? c.createStereoPanner() : null;
       s.connect(f); f.connect(g); if (p) { g.connect(p); p.connect(this.sBus); } else g.connect(this.sBus); s.start(Math.random()); return { f, g, p }; };
     // (the hurricane has its own limiter into the output, so its roar never squashes the thunder and bangs)
-    this.sBus = c.createGain(); this.sBus.gain.value = this.vol; const sc = c.createDynamicsCompressor(); sc.threshold.value = -10; sc.ratio.value = 4; this.sBus.connect(sc); sc.connect(this.sum); this.eqSet();
+    this.sBus = c.createGain(); this.sBus.gain.value = this.vol; const sc = c.createDynamicsCompressor(); sc.threshold.value = -10; sc.ratio.value = 4; this.sBus.connect(sc); this.sDuck = c.createGain(); sc.connect(this.sDuck); this.sDuck.connect(this.sum); this.eqSet();
     this.sLow = sl('lowpass'); this.sHowl = sl('bandpass'); this.sLvl = 0; this.sG = 0; this.sGV = 0;
     this.tSub = bl('lowpass'); this.tRoll = bl('bandpass');
     if (c.createStereoPanner) { this.tRollP = c.createStereoPanner(); this.tRoll.g.disconnect(); this.tRoll.g.connect(this.tRollP); this.tRollP.connect(this.master); } this.tLvl = 0; this.tRollW = 0; this.tRollV = 0; // (the roll drifts slowly round you)
@@ -124,7 +129,7 @@ export class Audio {
     const K = this.kEQ;
     this.eqDip.frequency.value = K ? 2800 : P('master', 'dipF'); this.eqDip.gain.value = K ? -10 : P('master', 'dip'); this.eqDip.Q.value = K ? 0.6 : P('master', 'dipQ');
     this.eqTop.frequency.value = K ? 5000 : P('master', 'top');
-    const g = this.vol * Math.pow(10, (P('master', 'trim') - (K ? 3 : 0)) / 20); this.master.gain.value = g; if (this.sBus) this.sBus.gain.value = g;
+    const g = this.vol * Math.pow(10, (P('master', 'trim') - (K ? 3 : 0)) / 20); (this.mainG || this.master).gain.value = g; if (this.midG) this.midG.gain.value = this.topG.gain.value = g; if (this.sBus) this.sBus.gain.value = g; // (mainG: the real master, even while the muffle stands in for it)
     this.lim.threshold.value = P('master', 'limit');
   }
   // where a sound sits left-right (-1..1): its own equal-power panner into the mix. Only the upper parts of a sound
@@ -134,6 +139,15 @@ export class Audio {
     const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(this.master); return p;
   }
   setVolume(v) { this.vol = v; this.eqSet(); }
+  // play fn's sounds into a priority bus (panners made by panTo inside it land there too)
+  via(bus, fn) { if (!bus) return fn(); const m = this.master; this.master = bus; try { return fn(); } finally { this.master = m; } }
+  // pull a duck gain down to lvl now, hold it, then let it back up (a deeper or longer duck already running wins)
+  duckNode(n, lvl, hold, rel = 0.35) {
+    if (!n) return; const now = this.ctx.currentTime, st = n._d || { l: 1, u: 0 };
+    if (now < st.u) lvl = Math.min(lvl, st.l); const end = Math.max(st.u, now + hold);
+    n.gain.cancelScheduledValues(now); n.gain.setValueAtTime(n.gain.value, now); n.gain.setTargetAtTime(lvl, now, 0.008); n.gain.setTargetAtTime(1, end, rel / 3);
+    n._d = { l: lvl, u: end };
+  }
   // kaiju mode: the collapse bangs, booms, thunder and storm duck back and dull (as if heard from further off)
   // a big character (a kaiju, Cannon, TeMuffy at 40 m): the city's crashes sit back, and the damage hits (smash, debris,
   // claps) go 60% down on top (dmg); wall damage (city smash hits and debris) drops to 5% (wall); collapses keep
@@ -528,6 +542,10 @@ export class Audio {
   // would last seconds) and the floors halve, down to 15 Hz: felt more than heard on small speakers
   thwack(k = 1, dist = 100, pan = 0, oct = 0) {
     if (!this.ctx) return;
+    if (!this.mufD) { this.duckNode(this.bedDuck, 0.35, 0.3 + 0.05 * Math.min(oct, 4)); this.duckNode(this.sDuck, 0.35, 0.3); return this.via(this.midG, () => this.thwack0(k, dist, pan, oct)); } // (heard over the rest; muffled AI blows stay in the muffle)
+    return this.thwack0(k, dist, pan, oct);
+  }
+  thwack0(k, dist, pan, oct) {
     const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 3.6 * Math.min(1.5, k) * (0.4 + 0.6 * far), r = 0.85 + Math.random() * 0.3, pn = this.panTo(pan);
     const f = r / 2 ** oct, L = 2 ** Math.min(oct, 4), sL = Math.sqrt(L), lo = oct > 4 ? 0.5 : 1;
     // a breathy 'th' just before contact (air pushed out of the way; dropped only half as far, so it stays a hiss)
@@ -544,6 +562,10 @@ export class Audio {
   clank(k = 1, dist = 100, pan = 0) {
     if (!this.ctx) return;
     const now = performance.now(); if (now - (this.lastClank || 0) < 110) return; this.lastClank = now; // (a run of hits rings once, not in a pile)
+    this.duckNode(this.bedDuck, 0.25, 0.6, 0.6); this.duckNode(this.sDuck, 0.25, 0.6, 0.6); this.duckNode(this.midDuck, 0.5, 0.35); // (the metal on top: the thwack half down, everything else to a quarter)
+    this.via(this.topG, () => this.clank0(k, dist, pan));
+  }
+  clank0(k, dist, pan) {
     const t = this.ctx.currentTime + dist / 343 * 0.3, far = 1 / (1 + dist / 400), G = 2.2 * Math.min(1.3, k) * (0.4 + 0.6 * far), f = 31 * (0.9 + Math.random() * 0.2), pn = this.panTo(pan); // (an octave under the first, twice as loud)
     this.burst(0.06, 1500, 0.5 * G, 'bandpass', 0.8, t, 0.002, this.noise, pn); // (the strike)
     this.resonate(pn, this.noise, [[f, 1], [f * 2.76, 0.7], [f * 5.4, 0.45], [f * 8.93, 0.25]], 40, 0.5 * G, t, 2.4, 0.01); // (the hull ringing)
