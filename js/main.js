@@ -43,12 +43,15 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// sharpness: up to 1.5x on a Retina screen; under load it steps down a quarter at a time, never below 1x there
+// (a normal laptop's sharpness: softer, but no blocky pixels), and climbs back once frames are quick again
 let maxDPR = settings.quality === 'high' ? Math.min(devicePixelRatio, 1.5) : 1;
+const minDPR = maxDPR > 1 ? 1 : 0.7;
 let dpr = maxDPR;
 renderer.setPixelRatio(dpr);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, 1, 0.3, 12000);
-const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: settings.quality === 'high' ? 4 : 0 });
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: settings.quality === 'high' ? (devicePixelRatio >= 2 ? 2 : 4) : 0 }); // (a Retina screen's fine pixels hide jaggies: 2x MSAA there, half the cost)
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.85);
@@ -941,7 +944,8 @@ function muffyEnter() {
 }
 // (TeMuffy's sound follows his size: at 2 m the banana's full, open mix; at 40 m a big character's)
 function mAudio() { if (mmode) audio.background(muffy.size === '40m'); }
-function muffyEnterHunt() { mAudio(); if (!hunt.on && !holdHunt) huntToggle(); }
+// (the hunt begins only once he's yours to steer: loaded, not mid-growth, no entrance playing)
+function muffyEnterHunt() { mAudio(); const go = () => { if (!mmode || hunt.on || holdHunt) return; if (!muffy.ready || muffy.switching || intro.D) { setTimeout(go, 250); return; } huntToggle(); }; go(); }
 let holdHunt = false, cinderIntroWas = false; // (Act 3: the hunt waits until the defender has said his piece)
 function muffyExit() {
   audio.elevator(false); if (muffy.riseTo != null) { muffy.y = muffy.riseTo; muffy.riseTo = null; }
@@ -1848,7 +1852,7 @@ function huntToggle() {
   if (!C.length) {
     // (not risen yet: they walk out of the harbour, no cutscene, and the hunt starts once one is ready)
     const y = Math.atan2(prey().x + 1560, prey().z - 640);
-    if (crest.state === 'hidden') crest.appear(-1560, 640, y).then(() => { if ((mmode || cmode) && !hunt.on) huntToggle(); }).catch((e) => toast('Stompa failed to load: ' + e.message));
+    if (crest.state === 'hidden') crest.appear(-1560, 640, y).then(() => { if (mmode) muffyEnterHunt(); else if (cmode && !hunt.on) huntToggle(); }).catch((e) => toast('Stompa failed to load: ' + e.message));
     if (cinder.state === 'hidden') cinderAppear(-1560, 640, y); // (walks out like Stompa: his drop-in with its camera is the Act 2 story's, and would take the view off the hero you're playing)
     toast('The kaiju are coming…'); return;
   }
@@ -2159,7 +2163,7 @@ function introStep(dt) {
   }
   if (I.skip || (I.len && I.dance >= I.len * n && I.said)) { if (I.song) { audio.song(I.song); I.song = ''; } // (skipped before he danced: his song all the same)
     if (dk() === 'dance') D.act = null;
-    I.D = null; holdHunt = false; if ((mmode || cmode) && !hunt.on) huntToggle();
+    I.D = null; holdHunt = false; if (mmode) muffyEnterHunt(); else if (cmode && !hunt.on) huntToggle();
   }
 }
 const intro = { D: null, last: null, t: 0, w: 0, skip: false }, _ic = new THREE.Vector3(), _il = new THREE.Vector3();
@@ -2748,7 +2752,7 @@ setInterval(persist, 5000);
 addEventListener('beforeunload', () => { persist(); badges.save(); }); // (badge counts too: they're saved only now and then while playing)
 
 // ---------- loop ----------
-let last = performance.now(), frames = 0, frameMs = 16, lodT = 0;
+let last = performance.now(), lodT = 0, resT = 0;
 resize();
 setStatus('');
 $('go').disabled = false; $('go').textContent = 'Click to start';
@@ -2773,7 +2777,6 @@ function frame(now) {
   // real frame time (the lock fixes dt): the Burj's heavy dust thins when the device can't keep up
   if (prevReal) realMs = realMs * 0.9 + Math.min(100, now - prevReal) * 0.1; prevReal = now;
   fx.slow = realMs > (lock ? 37 : 25);
-  frameMs = frameMs * 0.95 + (dt * 1000) * 0.05;
   if (menuOpen) dt = 0;
   if (hitStop > 0) { hitStop -= dt; dt *= 0.25; }
   // bullet time: a charge held in the air slows the world to ~0.45x (eased in and out), while the kaiju hangs
@@ -2852,10 +2855,12 @@ function frame(now) {
   if (city.blocks.length) { let near = 1e9; for (const c of city.blocks) near = Math.min(near, c.pos.distanceTo(H.pos)); const fall = Math.max(0, 1 - near / 450); shake = Math.max(shake, Math.min(0.7, city.rumble * 0.004) * fall * fall); } // collapse rumble fades out by 450 m
   lodT -= dt; if (lodT <= 0) { const bm = (mmode && muffy.form === 2) || cmode; city.lodNear = bm ? 250 : 380; city.lodFurn = bm ? 80 : 130; city.shadowFar = bm ? 180 : Infinity; city.lod(camera.position); lodT = 0.5; }
   // adaptive resolution
-  if (++frames % 60 === 0) {
-    if (frameMs > 24 && dpr > 0.6) { dpr = Math.max(0.6, dpr - 0.1); resize(); }
-    else if (frameMs < 13 && dpr < maxDPR) { dpr = Math.min(maxDPR, dpr + 0.05); resize(); }
-  }
+  // (on real frame time: fx.slow is already true when frames run long. Drop after 0.3 s slow, so a big smash eases off
+  // within a moment; climb back after 5 s quick. Whole quarter steps: each change reallocates the buffers, a hitch itself)
+  { const rs = Math.min(0.1, realMs / 1000);
+    if (fx.slow) { resT = Math.max(0, resT) + rs; if (resT > 0.3 && dpr > minDPR) { dpr = Math.max(minDPR, dpr - 0.25); resize(); resT = 0; } }
+    else if (realMs < 19) { resT = Math.min(0, resT) - rs; if (resT < -5 && dpr < maxDPR) { dpr = Math.min(maxDPR, dpr + 0.25); resize(); resT = 0; } }
+    else resT = 0; }
   hud(dt);
   composer.render();
 }
