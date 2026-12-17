@@ -192,6 +192,19 @@ export class Kaiju {
       basis(p0.a, P[d0.t].a, P[d0.l].a, P[d0.r].a, _M1); basis(p0.p, P[d0.t].p, P[d0.l].p, P[d0.r].p, _M2);
       Q.setFromRotationMatrix(_M2.multiply(_M1.transpose()));
       _ca.set(0, 0, 0); _cp.set(0, 0, 0); let n = 0; for (const q of P) if (q.core) { _ca.add(q.a); _cp.add(q.p); n++; } _ca.divideScalar(n); _cp.divideScalar(n); // (about the core's centroid: the shape pull never moves the body as a whole)
+      // asleep, never upright. The core is held to its shape, and that hold also smothers any turn, so a body that lands
+      // balanced on its pelvis (a straight drop, or its first sleep, which starts from the standing pose at rest) stays
+      // propped up, one lying down can be levered back up, and one knocked out into the air flies stiff as a statue.
+      // While the trunk stands more than ~15 degrees off flat, the shape it is held to is tipped a little further over, the
+      // way it leans (backwards if it doesn't): it tumbles in flight and goes down on the ground
+      if (zz) {
+        _v.subVectors(P[d0.t].p, p0.p); const L = _v.length() || 1, upY = _v.y / L;
+        if (upY > 0.25) {
+          let hx = _v.x, hz = _v.z; const hm = Math.hypot(hx, hz);
+          if (hm < 0.1 * L) { hx = -Math.sin(this.face); hz = -Math.cos(this.face); } else { hx /= hm; hz /= hm; }
+          _q.setFromAxisAngle(_w.set(hz, 0, -hx), 0.2 * Math.min(1, 0.5 + (upY - 0.25) * 2)); Q.premultiply(_q);
+        }
+      }
     }
     const G = air ? 0 : this.cfg.body.g, damp = Math.exp(-(air ? 0.3 : 1.2) * dt);
     for (const q of P) {

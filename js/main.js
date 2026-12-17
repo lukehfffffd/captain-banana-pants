@@ -2102,7 +2102,7 @@ function meetStats(who) {
 }
 function meet(who) {
   const S = meetStats(who), el = $('meet'), p = MEET_POW[who] || 50;
-  const PIC = { banana: 'banana', crest: 'stompa', cinder: 'klimba', seb: 'sebbot', muffy: 'temuffy' }; if (PIC[who]) el.querySelector('.mpic').src = `assets/portraits/${PIC[who]}.webp`; else el.querySelector('.mpic').removeAttribute('src'); // (the portrait breaks out of the card's top right)
+  const PIC = { banana: 'banana', crest: 'stompa', cinder: 'klimba', seb: 'sebbot', muffy: 'temuffy' }; if (PIC[who]) el.querySelector('.mpic').src = `assets/portraits/${PIC[who]}.webp`; else el.querySelector('.mpic').removeAttribute('src'); // (the portrait sits in the card's top right)
   el.querySelector('.mname').textContent = who === 'banana' ? 'Captain\nBanana\nPants' : S.name; // (a tall card, not a wide one)
   el.querySelector('.mstats').innerHTML = `<span class="ms">Height <b>${S.h}</b></span><span class="ms">Top speed <b>${S.v}</b></span><span class="ms">Power <b>${p}%</b><span class="pw"><i style="width:${p}%"></i></span></span>`;
   el.classList.add('on'); clearTimeout(meetT); meetT = setTimeout(() => el.classList.remove('on'), 4550); // (slides in, 4 s, slides out to the left)
@@ -2131,13 +2131,14 @@ async function act3Begin(def) {
   for (let i = 0; i < 120 && !D.ready; i++) await wait(250);
   meet(def);
   // TeMuffy is just there: his song at once, the camera from high above (a speck) zooming down to 1 m.
-  // Seb-bot drops out of the sky, very fast, into a ground pound; his song starts as the crater forms
+  // Seb-bot drops out of the sky, very fast, into a ground pound; his song starts as his dance does
   let fall = false;
   if (def === 'muffy') audio.song('temuffy');
   else { cannon.air = true; cannon.y = cannon.floor() + 900; cannon.vy = -320; cannon.av.set(0, 0); cannon.speed = 0; cannon.act = null; fall = true; }
   // his big entrance: the camera low on the ground looking up, then a slow rising circle; he dances three times through his
   // lines; nothing else moves, and your keys wait (Esc skips it)
-  keys.clear(); Object.assign(intro, { D, last: D, t: 0, dance: 0, len: 0, skip: false, said: false, fall, high: def === 'muffy', n: def === 'seb' ? 1 : 3, h: 0 }); // (Seb-bot's dance runs 9 s: once) if (intro.high) intro.w = 1; // (TeMuffy's opens on a cut to the high shot, not a blend)
+  keys.clear(); Object.assign(intro, { D, last: D, t: 0, dance: 0, len: 0, skip: false, said: false, fall, high: def === 'muffy', n: def === 'seb' ? 1 : 3, h: 0, song: def === 'seb' ? 'sebbot' : '' }); // (Seb-bot's dance runs 9 s: once)
+  if (intro.high) intro.w = 1; // (TeMuffy's opens on a cut to the high shot, not a blend)
   story.say(def === 'muffy' ? 'act3muffy' : 'act3seb', {}, () => { intro.said = true; });
 }
 // the entrance, in game time: three full turns of the dance at least (restarted if anything cuts it short), on until his lines are said
@@ -2149,15 +2150,14 @@ function introStep(dt) {
     const g = D.local(0, 0, 0, new THREE.Vector3()); g.y = Math.max(groundHeight(g.x, g.z), WATER_Y) + 1;
     shockwave(g, 90, 3); shake = Math.max(shake, 1.6); audio.boom(1.6); fx.burstDust(g, 30, 14, 30);
     D.down(1.6); // (knocked flat by his own landing: he rights himself, then dances)
-    setTimeout(() => audio.song('sebbot'), 150); // (his song just after the hit, as the crater forms)
     return;
   }
   const n = I.n || 3, dk = () => D.act?.key || D.act?.name; // (heroes' acts have a key, the kaiju's a name)
   if (D.ready && (!I.len || I.dance < I.len * n || !I.said)) { // (dances on through his lines: n times at least)
     if (dk() !== 'dance') D.move('dance');
-    if (dk() === 'dance') { I.len = I.len || D.act.a?.getClip?.().duration || 3; I.dance += dt; }
+    if (dk() === 'dance') { I.len = I.len || D.act.a?.getClip?.().duration || 3; I.dance += dt; if (I.song) { audio.song(I.song); I.song = ''; } } // (Seb-bot's song starts with his dance)
   }
-  if (I.skip || (I.len && I.dance >= I.len * n && I.said)) {
+  if (I.skip || (I.len && I.dance >= I.len * n && I.said)) { if (I.song) { audio.song(I.song); I.song = ''; } // (skipped before he danced: his song all the same)
     if (dk() === 'dance') D.act = null;
     I.D = null; holdHunt = false; if ((mmode || cmode) && !hunt.on) huntToggle();
   }

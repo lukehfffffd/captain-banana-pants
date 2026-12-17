@@ -252,6 +252,7 @@
 - v7.11: Drums toggle small at bottom left, Tab menu small at bottom right under the badge tray (tray lifted to fit).
 - v7.12: the drum groove mutes for each character's intro song (0.5 s down) and comes back as the song ends.
 - v7.13: Meet card portraits (assets/portraits/*.webp, 512x768 cut-outs, ~480 KB) breaking out of the card's top right, preloaded on start; start screen subtitle "faces" -> "vs.", and 40 px wider so it sits on two lines.
+- v7.14: Meet card grows to hold its portrait inside (portraits unscaled). Out-cold kaiju always tip over limp (in flight too), never prop up on the pelvis. Seb-bot's song starts with his dance. Fixed TeMuffy's high-shot cut, which sat inside a comment.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
