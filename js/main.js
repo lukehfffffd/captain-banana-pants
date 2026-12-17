@@ -2102,6 +2102,7 @@ function meetStats(who) {
 }
 function meet(who) {
   const S = meetStats(who), el = $('meet'), p = MEET_POW[who] || 50;
+  const PIC = { banana: 'banana', crest: 'stompa', cinder: 'klimba', seb: 'sebbot', muffy: 'temuffy' }; if (PIC[who]) el.querySelector('.mpic').src = `assets/portraits/${PIC[who]}.webp`; else el.querySelector('.mpic').removeAttribute('src'); // (the portrait breaks out of the card's top right)
   el.querySelector('.mname').textContent = who === 'banana' ? 'Captain\nBanana\nPants' : S.name; // (a tall card, not a wide one)
   el.querySelector('.mstats').innerHTML = `<span class="ms">Height <b>${S.h}</b></span><span class="ms">Top speed <b>${S.v}</b></span><span class="ms">Power <b>${p}%</b><span class="pw"><i style="width:${p}%"></i></span></span>`;
   el.classList.add('on'); clearTimeout(meetT); meetT = setTimeout(() => el.classList.remove('on'), 4550); // (slides in, 4 s, slides out to the left)
@@ -2730,7 +2731,8 @@ $('go').addEventListener('click', () => {
   $('intro').classList.add('gone');
   audio.start(); audio.setVolume(settings.volume); if (settings.drums) audio.taiko(true); else audio.taikoFinish(); // (the title drums play their pass out in full, ending and all; with the groove on they keep going)
   drumHud();
-  for (const n of ['stompa', 'klimba', 'sebbot', 'temuffy']) audio.songLoad(n).catch(() => {}); // (decoded ahead, so each starts on its cue)
+  for (const n of ['stompa', 'klimba', 'sebbot', 'temuffy']) audio.songLoad(n).catch(() => {});
+  for (const n of ['banana', 'stompa', 'klimba', 'sebbot', 'temuffy']) new Image().src = `assets/portraits/${n}.webp`; // (the Meet card portraits, fetched ahead) // (decoded ahead, so each starts on its cue)
   requestLock();
 });
 // the title screen's taiko: starts with the click on the Click for Adventure! overlay (browsers hold sound until a click)

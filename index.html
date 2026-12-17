@@ -65,7 +65,7 @@ button.ghost{background:transparent;color:var(--paper);border:1px solid rgba(255
 .arch{font-family:Bangers,Impact,sans-serif;font-size:58px;letter-spacing:.04em;fill:var(--ban);stroke:var(--ink);stroke-width:7px;paint-order:stroke;stroke-linejoin:round}
 .arch.shadow{fill:var(--blue);stroke:var(--blue);transform:translate(5px,6px)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.tsub{max-width:560px;margin:2px auto 4px;font-size:17px;color:var(--paper)}
+.tsub{max-width:600px;margin:2px auto 4px;font-size:17px;color:var(--paper)}
 .trow{justify-content:center;flex-direction:column;align-items:center;margin:16px 0 22px}
 .trow #go{font-family:Bangers,Impact,sans-serif;font-size:30px;letter-spacing:.06em;min-width:260px;min-height:58px;box-shadow:5px 5px 0 var(--blue);transform:rotate(-1.5deg)}
 .trow #go:not(:disabled):hover{transform:rotate(-1.5deg) scale(1.05)}
@@ -103,8 +103,9 @@ button.ghost{background:transparent;color:var(--paper);border:1px solid rgba(255
 #gate.gone{opacity:0;pointer-events:none}
 @keyframes gpulse{50%{transform:scale(1.05)}}
 @media(prefers-reduced-motion:reduce){#gate .g1{animation:none}}
-#meet{position:fixed;left:12px;top:10px;background:#fff;border:4px solid var(--ink);border-radius:16px;padding:12px 18px 16px;box-shadow:8px 8px 0 var(--blue);transform:translateX(calc(-100% - 80px)) rotate(-2deg);pointer-events:none;z-index:4;text-align:left;transition:transform .55s cubic-bezier(.2,1.25,.4,1)}
+#meet{position:fixed;left:12px;top:10px;background:#fff;border:4px solid var(--ink);border-radius:16px;padding:12px 64px 16px 18px;box-shadow:8px 8px 0 var(--blue);transform:translateX(calc(-100% - 220px)) rotate(-2deg);pointer-events:none;z-index:4;text-align:left;transition:transform .55s cubic-bezier(.2,1.25,.4,1)}
 #meet.on{transform:translateX(0) rotate(-2deg)}
+#meet .mpic{position:absolute;right:-104px;top:-26px;height:218px;width:auto;transform:rotate(5deg);pointer-events:none}#meet .mpic:not([src]){display:none}
 #meet .mcap{display:inline-block;font-family:Bangers,Impact,sans-serif;font-size:clamp(22px,2.6vw,34px);letter-spacing:.14em;color:var(--ink);background:var(--ban);border:3px solid var(--ink);padding:0 14px;transform:rotate(-4deg);box-shadow:4px 4px 0 var(--blue)}
 #meet .mname{font-family:Bangers,Impact,sans-serif;font-size:clamp(36px,5.25vw,78px);line-height:.92;letter-spacing:.03em;color:var(--ban);-webkit-text-stroke:3px var(--ink);paint-order:stroke;text-shadow:6px 7px 0 var(--blue),0 0 30px rgba(0,0,0,.5);white-space:pre-line;margin-top:4px}
 #meet .mstats{display:flex;flex-direction:column;align-items:flex-start;gap:7px;margin-top:10px}
@@ -196,7 +197,7 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
   <div id="dlg"><span class="who"></span><div class="txt"></div><span class="more">Click or Enter ▸ · Esc skips</span></div>
 </div>
 <div id="gear"><div class="gup">Gear up!</div><div class="gkeys"></div></div>
-<div id="meet" aria-live="polite"><div class="mcap">Meet</div><div class="mname"></div><div class="mstats"></div></div>
+<div id="meet" aria-live="polite"><img class="mpic" alt=""><div class="mcap">Meet</div><div class="mname"></div><div class="mstats"></div></div>
 <button id="gate" type="button" autofocus><span class="g1">Click for Adventure!</span><span class="g2">(and turn your sound up)</span></button>
 <div id="intro"><div class="card tcard">
   <svg class="logo" viewBox="-20 30 560 130" role="img" aria-label="Captain Banana Pants">
@@ -205,7 +206,7 @@ select,input[type=range]{font:16px Archivo,sans-serif;min-height:40px;background
     <text class="arch"><textPath href="#arc" startOffset="50%" text-anchor="middle">Captain Banana Pants</textPath></text>
   </svg>
   <h1 class="sr">Captain Banana Pants</h1>
-  <p class="sub tsub">A banana in budgie smugglers faces a Melbourne-ish CBD of toppleable towers, with a few surprises. Ram through floors, drop slabs, and earn new powers.</p>
+  <p class="sub tsub">A banana in budgie smugglers vs. a Melbourne-ish CBD of toppleable towers, with a few surprises. Ram through floors, drop slabs, and earn new powers.</p>
   <div class="row trow"><button id="go" disabled>Loading…</button><span id="status">Loading three.js…</span></div>
   <ul class="keys">
     <li><kbd>Mouse</kbd> look and aim</li>
