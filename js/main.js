@@ -938,13 +938,15 @@ function muffyEnter() {
   mmode = true; mLift = 0;
   if (muffy.state === 'hidden') {
     toast(muffy.ready ? 'You are TeMuffy.' : 'TeMuffy is on his way… (loading)');
-    muffy.appear(200, 400, Math.PI, '2m').then(() => { muffyGround(); if (mmode) { yaw = muffy.face; toast('You are TeMuffy. 1-4: form · E: eat fruit · H: hunt on/off · B: Captain Banana Pants'); muffyEnterHunt(); } }).catch((e) => { console.error(e); toast('TeMuffy failed to load: ' + e.message); });
+    muffy.appear(MUFFY_HOME.x, MUFFY_HOME.z, MUFFY_HOME.face, '2m').then(() => { muffyGround(); if (mmode) { yaw = muffy.face; toast('You are TeMuffy. 1-4: form · E: eat fruit · H: hunt on/off · B: Captain Banana Pants'); muffyEnterHunt(); } }).catch((e) => { console.error(e); toast('TeMuffy failed to load: ' + e.message); });
   } else { toast('You are TeMuffy. 1-4: form · E: eat fruit · H: hunt on/off · B: Captain Banana Pants'); muffyEnterHunt(); }
   yaw = muffy.face; pitch = -0.12;
 }
 // (TeMuffy's sound follows his size: at 2 m the banana's full, open mix; at 40 m a big character's)
 function mAudio() { if (mmode) audio.background(muffy.size === '40m'); }
 // (the hunt begins only once he's yours to steer: loaded, not mid-growth, no entrance playing)
+// TeMuffy turns up in Fitzroy Gardens: fruit trees all round, and the far side of the city from the harbour the kaiju come out of
+const MUFFY_HOME = { x: 1050, z: -35, face: -Math.PI / 2 }; // (facing west, toward the towers)
 function muffyEnterHunt() { mAudio(); const go = () => { if (!mmode || hunt.on || holdHunt) return; if (!muffy.ready || muffy.switching || intro.D) { setTimeout(go, 250); return; } huntToggle(); }; go(); }
 let holdHunt = false, cinderIntroWas = false; // (Act 3: the hunt waits until the defender has said his piece)
 function muffyExit() {
@@ -2128,7 +2130,7 @@ async function act3Begin(def) {
   if (def === 'muffy') { if (cmode) cannonExit(); if (cannon.state !== 'hidden') cannon.hide(); }
   else { if (mmode) muffyExit(); if (muffy.state !== 'hidden') muffy.hide(); }
   if (def === 'muffy') {
-    if (muffy.state === 'hidden') { await muffy.appear(sp.x, sp.z, fy, '2m'); muffyGround(); }
+    if (muffy.state === 'hidden') { await muffy.appear(MUFFY_HOME.x, MUFFY_HOME.z, MUFFY_HOME.face, '2m'); muffyGround(); } // (in Fitzroy Gardens, among the fruit, away from the fight)
     muffyEnter();
   } else { if (cannon.state === 'hidden') { H.pos.set(sp.x, H.pos.y, sp.z); yaw = fy; } cannonEnter(); } // (he appears where the banana is, facing the camera's way)
   const D = def === 'muffy' ? muffy : cannon, wait = (ms) => new Promise((r) => setTimeout(r, ms));

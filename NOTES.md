@@ -254,6 +254,7 @@
 - v7.13: Meet card portraits (assets/portraits/*.webp, 512x768 cut-outs, ~480 KB) breaking out of the card's top right, preloaded on start; start screen subtitle "faces" -> "vs.", and 40 px wider so it sits on two lines.
 - v7.14: Meet card grows to hold its portrait inside (portraits unscaled). Out-cold kaiju always tip over limp (in flight too), never prop up on the pelvis. Seb-bot's song starts with his dance. Fixed TeMuffy's high-shot cut, which sat inside a comment.
 - v7.15: Hunt starts only once TeMuffy is controllable (loaded, not mid-growth, no entrance). Resolution: 1.5x on Retina, drops a quarter step after 0.3 s of slow frames (floor 1x on Retina, 0.7x elsewhere), climbs back after 5 s quick; 2x MSAA on Retina (was 4x).
+- v7.16: TeMuffy appears in Fitzroy Gardens (1050, -35, facing the towers), free play and Act 3: fruit all round, far from the harbour.
 
 ## Plan: v6.x kaiju campaign (agreed 2026-12-13)
 - 6.0 kaiju rises from the bay → you play the kaiju; goal: wreck the soccer game (stadium). 6.1 meet robot → play the robot. 6.2 robot vs kaiju. 6.3 new kaiju in the city.
